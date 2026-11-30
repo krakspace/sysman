@@ -88,29 +88,30 @@ class UserManagementTest extends TestCase
         $user = User::factory()->create();
         $viewer = Role::findOrCreate('viewer', 'web');
         $administrator = Role::findOrCreate('Administrator', 'web');
-        $otherGuardRole = Role::findOrCreate('simulation-viewer', 'simulation');
+        $otherGuardRole = Role::findOrCreate('secondary-viewer', 'secondary');
+        config(['auth.guards.secondary' => ['driver' => 'session', 'provider' => 'users']]);
         $user->assignRole($viewer, $otherGuardRole);
 
         $form = $this->get(route('admin.users.edit', $user))->assertOk()
-            ->assertSeeText('Administrator')->assertSeeText('viewer')->assertDontSeeText('simulation-viewer');
+            ->assertSeeText('Administrator')->assertSeeText('viewer')->assertDontSeeText('secondary-viewer');
         $this->assertMatchesRegularExpression('~</legend>\s*<div class="form-check">~', $form->getContent());
 
         $details = $user->only(['name', 'username', 'email', 'is_active']);
         $details['is_active'] = true;
         $this->patch(route('admin.users.update', $user), $details + ['role_ids' => ['', $administrator->uuid]])
             ->assertRedirect(route('admin.users.index'));
-        $this->assertEqualsCanonicalizing(['Administrator', 'simulation-viewer'], $user->fresh()->getRoleNames()->all());
+        $this->assertEqualsCanonicalizing(['Administrator', 'secondary-viewer'], $user->fresh()->getRoleNames()->all());
 
         $this->patch(route('admin.users.update', $user), $details + ['role_ids' => ['']])
             ->assertRedirect(route('admin.users.index'));
-        $this->assertSame(['simulation-viewer'], $user->fresh()->getRoleNames()->all());
+        $this->assertSame(['secondary-viewer'], $user->fresh()->getRoleNames()->all());
     }
 
     public function test_role_update_rejects_wrong_guard_and_removing_own_super_admin_role(): void
     {
         $admin = $this->signInAsSuperAdmin();
         $details = $admin->only(['username', 'email', 'is_active']) + ['name' => 'Nama yang tidak tersimpan'];
-        $otherGuardRole = Role::findOrCreate('simulation-viewer', 'simulation');
+        $otherGuardRole = Role::findOrCreate('secondary-viewer', 'secondary');
 
         $this->patch(route('admin.users.update', $admin), $details + ['role_ids' => [$otherGuardRole->uuid]])
             ->assertSessionHasErrors('role_ids');
@@ -206,11 +207,11 @@ class UserManagementTest extends TestCase
 
         $this->signInAsSuperAdmin();
         $adminRole = Role::findOrCreate('Administrator', 'web');
-        $simulationRole = Role::findOrCreate('Koordinator', 'simulation');
+        $secondaryRole = Role::findOrCreate('Koordinator', 'secondary');
         $this->get(route('admin.roles.index'))->assertSee('aria-label="Hapus peran Koordinator"', false)
             ->assertDontSee('aria-label="Hapus peran Administrator"', false);
         $this->delete(route('admin.roles.destroy', $adminRole))->assertForbidden();
-        $this->delete(route('admin.roles.destroy', $simulationRole))->assertForbidden();
+        $this->delete(route('admin.roles.destroy', $secondaryRole))->assertForbidden();
         $this->delete($delete)->assertRedirect(route('admin.roles.index', ['from' => 'matrix']));
 
         $this->assertModelMissing($role);
@@ -227,18 +228,13 @@ class UserManagementTest extends TestCase
         $admin->assignRole($adminRole);
         $user = User::factory()->create(['is_active' => true]);
         $manager = Role::findOrCreate('Manager', 'web');
-        $manager->givePermissionTo(Permission::findOrCreate('akses.audit.log-aktivitas', 'web'));
         $user->assignRole($manager);
         $user->givePermissionTo(Permission::findOrCreate('akses.pengelolaan.draf-sop', 'web'));
 
         $this->actingAs($admin, 'web')->get(route('admin.users.index'))->assertOk();
-        $audit = route('audit.log-aktivitas');
-        $this->get($audit)->assertOk();
         $this->put(route('admin.users.permissions.update', $adminRole))->assertForbidden();
 
-        $this->actingAs($user, 'web')->get($audit)->assertForbidden();
-        $this->get(route('pengelolaan.draf-sop'))->assertForbidden();
+        $this->actingAs($user, 'web')->get(route('pengelolaan.draf-sop'))->assertForbidden();
         $this->get(route('admin.users.index'))->assertForbidden();
-        $this->get(route('dashboard'))->assertDontSee($audit);
     }
 }

@@ -21,6 +21,7 @@ class SidebarTest extends TestCase
             ->assertDontSeeText('Draf Unit')
             ->assertDontSeeText('Antrean Supervisor')
             ->assertDontSeeText('Pemeriksaan SOP')
+            ->assertDontSeeText('Log Aktivitas')
             ->assertSeeTextInOrder([
                 'Beranda',
                 'Pengelolaan SOP',
@@ -35,8 +36,6 @@ class SidebarTest extends TestCase
                 'Administrasi',
                 'Pengguna',
                 'Aturan Penomoran',
-                'Audit',
-                'Log Aktivitas',
             ])
             ->assertSeeHtmlInOrder([
                 'class="sidebar-link sidebar-home"',
@@ -79,6 +78,17 @@ class SidebarTest extends TestCase
                 'href="'.route('pengelolaan.perlu-revisi').'"',
                 'Perlu Revisi',
             ]);
+    }
+
+    public function test_simulation_and_audit_pages_are_removed(): void
+    {
+        $this->authenticateSuperAdmin();
+
+        $this->get(route('admin.users.index'))->assertOk()->assertDontSeeText('Akun Simulasi');
+        $this->get(route('account.login'))->assertOk()->assertDontSeeText('Masuk ke Simulasi SOP');
+        $this->get('/administrasi/pengguna/simulasi')->assertNotFound();
+        $this->get('/simulasi')->assertNotFound();
+        $this->get('/audit/log-aktivitas')->assertNotFound();
     }
 
     public function test_draf_sop_breadcrumb_links_back_to_the_dashboard(): void

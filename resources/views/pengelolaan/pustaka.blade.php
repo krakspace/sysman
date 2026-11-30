@@ -6,7 +6,7 @@
     @include('partials.sop.assets')
     @php
         $query = trim(request()->string('q')->toString());
-        $catalog = collect(config('sop_demo.documents'))->map(fn ($document, $id) => [
+        $catalog = collect(config('sop.documents'))->map(fn ($document, $id) => [
             ...\Illuminate\Support\Arr::only($document, ['number', 'title', 'revision', 'unit', 'status', 'effective', 'statusNote', 'parentId']),
             'id' => $id,
             'detailUrl' => route('verifikasi.publik', $id),

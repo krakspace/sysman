@@ -21,12 +21,13 @@ class SopCatalogTest extends TestCase
 
     public function test_archive_and_current_library_show_the_corresponding_revisions(): void
     {
+        $documents = $this->registerDocuments();
         $current = $this->get(route('pustaka.sop-berlaku'))->assertOk();
         $archiveUrl = route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku']);
         $archive = $this->get($archiveUrl)->assertOk();
         $this->get(route('pustaka.arsip-sop'))->assertRedirect($archiveUrl);
 
-        foreach (config('sop_demo.documents') as $uuid => $document) {
+        foreach ($documents as $uuid => $document) {
             $link = 'href="'.route('verifikasi.publik', $uuid).'"';
             if ($document['status'] === 'Berlaku') {
                 $current->assertSee($link, false);
@@ -38,24 +39,52 @@ class SopCatalogTest extends TestCase
         }
 
         $current->assertSeeText('Versi sebelumnya')->assertSee('id="catalogLineage"', false);
-        $this->get(route('pustaka.sop-berlaku', ['q' => 'SOP-ADM-001', 'status' => 'tidak-berlaku']))
-            ->assertOk()->assertSeeText('Revisi 1')->assertDontSee('<strong>Peminjaman Ruang Rapat</strong>', false);
+        $this->get(route('pustaka.sop-berlaku', ['q' => 'UNIT-001', 'status' => 'tidak-berlaku']))
+            ->assertOk()->assertSeeText('Revisi 1');
         $this->get(route('pustaka.sop-berlaku', ['q' => 'nomor-tidak-ada']))
             ->assertOk()->assertSeeText('Dokumen tidak ditemukan.');
     }
 
-    public function test_verification_identifies_each_pdf_by_its_bytes_and_revision(): void
+    public function test_verification_displays_the_registered_revision_and_pdf_hash(): void
     {
-        foreach (config('sop_demo.documents') as $uuid => $document) {
-            $hash = hash_file('sha256', public_path('modul-sop-pdf/contoh/'.$uuid.'.pdf'));
+        foreach ($this->registerDocuments() as $uuid => $document) {
             $this->get(route('verifikasi.publik', $uuid))->assertOk()
                 ->assertSeeText($document['title'])->assertSeeText($document['status'])
-                ->assertSee('data-hash="'.$hash.'"', false);
+                ->assertSee('data-hash="'.$document['sha256'].'"', false);
         }
 
         $this->get(route('verifikasi.publik', 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'))->assertNotFound();
         $this->get(route('verifikasi.periksa-pdf', ['uuid' => 'unknown']))->assertOk()
             ->assertSeeText('UUID tidak ditemukan')->assertDontSee('id="verifyPdf"', false);
+    }
+
+    private function registerDocuments(): array
+    {
+        $parent = '893ef4c1-363d-46ce-b7b0-4b1845c1131d';
+        $common = [
+            'title' => 'Dokumen terdaftar',
+            'number' => 'UNIT-001',
+            'unit' => 'Administrasi',
+            'effective' => '2026-01-01',
+            'decisions' => [],
+        ];
+        $documents = [
+            $parent => $common + [
+                'revision' => '1',
+                'status' => 'Tergantikan',
+                'statusNote' => 'Digantikan oleh Revisi 2.',
+                'sha256' => hash('sha256', 'revisi-1'),
+            ],
+            '31560a8d-2ea5-40ca-8e13-d57b4ce7aa31' => $common + [
+                'revision' => '2',
+                'status' => 'Berlaku',
+                'parentId' => $parent,
+                'sha256' => hash('sha256', 'revisi-2'),
+            ],
+        ];
+        config(['sop.documents' => $documents]);
+
+        return $documents;
     }
 
     public function test_archive_only_role_opens_the_shared_library_with_the_archive_filter(): void

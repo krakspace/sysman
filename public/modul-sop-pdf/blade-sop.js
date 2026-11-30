@@ -6,13 +6,7 @@
 
   const pageMode = root.dataset.pageMode || "draft";
   const summaryPage = pageMode === "dashboard";
-  const databaseWorkspace = pageMode.startsWith("simulation_");
   const reviewStages = ["Kepala Unit", "Atasan", "Direktur"];
-  const demoReviewerNames = new Map([
-    ["Kepala Unit", "Bima Santoso"],
-    ["Atasan", "Ratih Wulandari"],
-    ["Direktur", "Arif Pratama"]
-  ]);
   const recordStatuses = ["draft", "in_review", "needs_revision", "rejected", "superseded", "approved", "signed", "expired", "revoked", "archived"];
   const reviewStatus = window.sopReviewStatus;
   const reviewLabels = {
@@ -27,7 +21,12 @@
     ["revision", reviewStatus.Revision],
     ["rejected", reviewStatus.Rejected]
   ]);
-  const signatureRole = "Tanda tangan Direktur (simulasi)";
+  const legacySignatureRole = "Tanda tangan Direktur (simulasi)";
+  const legacyExamples = new Map([
+    ["sop-seed-draft-1", ["Pro_KM.75.003", "Permohonan Pengembangan Sistem Aplikasi"]],
+    ["sop-seed-review-1", ["Pro_KM.75.008", "Pengelolaan Hak Akses Pengguna Sistem Informasi Rumah Sakit"]],
+    ["sop-seed-revision-1", ["Pro_KM.75.012", "Pencadangan (Backup) dan Pemulihan Basis Data"]]
+  ]);
   const libraryStatuses = {
     signed: "Berlaku",
     superseded: "Tergantikan",
@@ -83,15 +82,6 @@
     return String((parseInt(normalizeRevision(rev), 10) || 1) + 1);
   }
 
-  function defaultData(revision = "1") {
-    return {
-      ...example,
-      revision: normalizeRevision(revision),
-      organization: ORG_NAME,
-      procedure: plainProcedure(example.procedure, true)
-    };
-  }
-
   function blankData(revision = "1") {
     return {
       title: "",
@@ -108,7 +98,7 @@
   }
 
   function sanitizeData(raw) {
-    if (!raw || typeof raw !== "object") return defaultData("1");
+    if (!raw || typeof raw !== "object") return blankData();
     const clean = blankData(raw.revision);
     clean.organization = ORG_NAME;
     for (const section of sections) {
@@ -130,75 +120,42 @@
     return "sop-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
   }
 
-  function buildSeedRecords() {
-    const now = Date.now();
-    return [
-      {
-        id: "sop-seed-draft-1",
-        status: "draft",
-        parentId: null,
-        parentRevision: null,
-        childDraftId: null,
-        updatedAt: new Date(now - 15 * 60 * 1000).toISOString(),
-        submittedAt: null,
-        revisionNote: null,
-        data: summaryPage ? undefined : defaultData("1")
-      },
-      {
-        id: "sop-seed-review-1",
-        status: "in_review",
-        parentId: null,
-        parentRevision: null,
-        childDraftId: null,
-        updatedAt: new Date(now - 3 * 3600 * 1000).toISOString(),
-        submittedAt: new Date(now - 3 * 3600 * 1000).toISOString(),
-        revisionNote: null,
-        data: summaryPage ? undefined : {
-          title: "Pengelolaan Hak Akses Pengguna Sistem Informasi Rumah Sakit",
-          number: "Pro_KM.75.008",
-          revision: "1",
-          unit: "Information, Communication & Technology",
-          organization: ORG_NAME,
-          definition: "Prosedur pemberian, perubahan, dan pencabutan hak akses pengguna pada Sistem Informasi Rumah Sakit.",
-          purpose: "1. Menjamin keamanan akses data pasien dan operasional.\n2. Memastikan setiap akun memiliki otorisasi sesuai jabatan.",
-          policy: "SK Direktur tentang Kebijakan Keamanan Informasi PT Krakatau Medika.",
-          procedure: plainProcedure(
-            "Unit Pemohon:\n1. Ajukan formulir permintaan hak akses yang disetujui Kepala Unit.\n2. Serahkan formulir kepada tim ICT.\n\nTim ICT:\n1. Verifikasi kesesuaian peran dan kewenangan pengguna.\n2. Konfigurasi akun pada aplikasi sesuai matriks akses.\n3. Dokumentasikan berita acara serah terima akun.",
-            true
-          ),
-          related: "1. Seluruh Unit Kerja\n2. Bagian SDM"
+  function cleanLegacyRecords(records) {
+    const byId = new Map(records.filter(record => record?.id).map(record => [record.id, record]));
+    let changed = false;
+    const remaining = records.filter(record => {
+      const visited = new Set();
+      let current = record;
+      while (current?.id && !visited.has(current.id)) {
+        visited.add(current.id);
+        const example = legacyExamples.get(current.id);
+        if (example) {
+          const [number, title] = example;
+          const matches = item => item.data?.number === number && item.data?.title === title;
+          if (matches(current) && matches(record)) {
+            changed = true;
+            return false;
+          }
         }
-      },
-      {
-        id: "sop-seed-revision-1",
-        status: "needs_revision",
-        parentId: null,
-        parentRevision: null,
-        childDraftId: null,
-        updatedAt: new Date(now - 6 * 3600 * 1000).toISOString(),
-        submittedAt: new Date(now - 24 * 3600 * 1000).toISOString(),
-        revisionNote: {
-          reviewer: "Komite Mutu & Manajemen Risiko",
-          returnedAt: new Date(now - 6 * 3600 * 1000).toISOString(),
-          note: "Mohon lengkapi batas waktu (SLA) pemulihan cadangan data pada langkah ke-3 di bagian Prosedur, serta tambahkan Unit Rekam Medis pada kolom Unit Terkait."
-        },
-        data: summaryPage ? undefined : {
-          title: "Pencadangan (Backup) dan Pemulihan Basis Data",
-          number: "Pro_KM.75.012",
-          revision: "1",
-          unit: "Information, Communication & Technology",
-          organization: ORG_NAME,
-          definition: "Tata cara pelaksanaan backup berkala dan uji pemulihan (restore) basis data aplikasi.",
-          purpose: "1. Mencegah kehilangan data kritikal operasional.\n2. Menjamin ketersediaan data saat terjadi gangguan sistem.",
-          policy: "SK Direktur No. 94/Dir-KM/Kpts/X/2022 tentang Pedoman Pelayanan ICT.",
-          procedure: plainProcedure(
-            "Administrator Basis Data:\n1. Pastikan jadwal backup harian otomatis berjalan pada server penyimpanan cadangan.\n2. Periksa log keberhasilan backup setiap pagi.\n3. Lakukan uji pemulihan (restore test) secara berkala pada lingkungan pengujian.",
-            true
-          ),
-          related: "1. Unit Infrastruktur TI"
-        }
+        current = byId.get(current.parentId);
       }
-    ];
+      return true;
+    }).map(record => {
+      if (!Array.isArray(record?.decisions) || !record.decisions.some(decision => decision?.role === legacySignatureRole)) {
+        return record;
+      }
+      changed = true;
+      const signed = record.status === "signed";
+      return {
+        ...record,
+        status: signed ? "approved" : record.status,
+        effectiveAt: signed ? null : record.effectiveAt,
+        decisions: record.decisions.filter(decision => decision?.role !== legacySignatureRole)
+      };
+    });
+
+    if (changed) saveRecords(remaining);
+    return remaining;
   }
 
   let lastStoredSnapshot = null;
@@ -210,7 +167,7 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          const validRecords = parsed.filter(record => record &&
+          const validRecords = cleanLegacyRecords(parsed).filter(record => record &&
             typeof record.id === "string" && recordStatuses.includes(record.status));
           if (summaryPage) return validRecords;
 
@@ -229,7 +186,7 @@
               statusNote: r.statusNote || null,
               reviewers: Array.isArray(r.reviewers) ? r.reviewers.filter(reviewer => reviewer && typeof reviewer.id === "string" && typeof reviewer.name === "string") : [],
               decisions: Array.isArray(r.decisions) ? r.decisions.map(decision => {
-                if (!decision || decision.role === signatureRole || Number.isInteger(decision.status)) return decision;
+                if (!decision || Number.isInteger(decision.status)) return decision;
                 migratedDecisions = true;
                 const status = decision.status == null ? reviewStatus.Approved
                   : legacyReviewStatuses.get(decision.status) ?? reviewStatus.Pending;
@@ -243,9 +200,7 @@
         }
       }
     } catch {}
-    const seeded = buildSeedRecords();
-    if (!summaryPage) saveRecords(seeded);
-    return seeded;
+    return [];
   }
 
   function saveRecords(list) {
@@ -275,9 +230,8 @@
     }
   }
 
-  let records = databaseWorkspace ? [] : loadRecords();
+  let records = loadRecords();
   window.addEventListener("storage", event => {
-    if (databaseWorkspace) return;
     if (event.key !== STORAGE_KEY && event.key !== null) return;
     if (summaryPage) {
       refreshDashboard();
@@ -316,7 +270,7 @@
   }
 
   let activeRecordId = null;
-  let data = defaultData("1");
+  let data = blankData();
   let modalPreviewData = null;
   let step = 0;
   let pageIndex = 0;
@@ -415,9 +369,9 @@
   }
 
   function persistActiveEdit() {
-    if (databaseWorkspace || pageMode === "needs_revision") {
+    if (pageMode === "needs_revision") {
       if (editingRevision) editingRevision.dirty = true;
-      get("save").textContent = pageMode === "needs_revision" ? "Perubahan disimpan saat revisi diajukan" : "Perubahan belum disimpan";
+      get("save").textContent = "Perubahan disimpan saat revisi diajukan";
       return false;
     }
     const now = new Date().toISOString();
@@ -776,7 +730,6 @@
 
   function submitCurrentSop() {
     if (!valid()) return;
-    if (databaseWorkspace) return saveSimulationDraft(true);
     if (pageMode === "needs_revision") return submitRevision();
     if (hasDraftConflict) {
       notify("Draf berubah di tab lain. Buka versi terbaru sebelum mengajukan.");
@@ -838,14 +791,14 @@
 
   function decisionReviewer(record) {
     const reviewers = assignedReviewers(record);
-    const reviewer = record.status === "approved" ? reviewers.at(-1)
-      : record.status === "in_review" ? reviewers.find(item => reviewDecision(record, item).status === reviewStatus.Pending) : null;
+    const reviewer = record.status === "in_review"
+      ? reviewers.find(item => reviewDecision(record, item).status === reviewStatus.Pending) : null;
     return reviewer && (!reviewer.userId || reviewer.userId === root.dataset.reviewUser) ? reviewer : null;
   }
 
   function reviewerDisplayName(reviewer) {
     if (!reviewer.userId && reviewer.id === reviewer.role && reviewer.name === reviewer.role) {
-      return demoReviewerNames.get(reviewer.role) || "Nama belum tersedia";
+      return "Nama belum tersedia";
     }
     return reviewer.name;
   }
@@ -909,7 +862,7 @@
       actions.className = "d-flex gap-2 flex-wrap justify-content-end";
       actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data)));
       if (get("decisionDialog") && decisionReviewer(item)) {
-        actions.append(makeButton(item.status === "approved" ? "Tanda tangan" : "Beri keputusan",
+        actions.append(makeButton("Beri keputusan",
           () => openReviewDecision(item), "btn btn-sm btn-primary"));
       }
       tr.append(
@@ -1034,32 +987,22 @@
     const reviewer = decisionReviewer(record);
     if (!reviewer) return;
     pendingReviewId = record.id;
-    const signing = record.status === "approved";
     const context = [record.data.title, "Revisi " + record.data.revision, reviewer.name];
-    get("decisionTitle").textContent = signing ? "Tanda tangan SOP" : "Keputusan pemeriksaan";
     get("decisionSummary").textContent = context.join(" · ");
     get("reviewNote").value = "";
     get("reviewNote").removeAttribute("aria-invalid");
     get("reviewNote").setAttribute("aria-describedby", "reviewNoteHint");
     get("reviewNoteError").hidden = true;
     get("reviewFeedback").hidden = true;
-    get("reviewNoteGroup").hidden = signing;
-    const dialog = get("decisionDialog");
-    dialog.querySelectorAll("[data-review-decision]").forEach(button => {
-      const approval = Number(button.dataset.reviewDecision) === reviewStatus.Approved;
-      button.hidden = signing && !approval;
-      if (approval) button.textContent = signing ? "Simulasikan tanda tangan" : "Setujui";
-    });
-    dialog.showModal();
+    get("decisionDialog").showModal();
   }
 
   function saveReviewDecision(result) {
     const record = findRecord(pendingReviewId);
     const reviewer = record && decisionReviewer(record);
     if (!reviewer) return;
-    const signing = record.status === "approved";
     const noteInput = get("reviewNote");
-    const note = signing ? "" : noteInput.value.trim();
+    const note = noteInput.value.trim();
     if (result !== reviewStatus.Approved && !note) {
       noteInput.setAttribute("aria-invalid", "true");
       noteInput.setAttribute("aria-describedby", "reviewNoteHint reviewNoteError");
@@ -1072,26 +1015,17 @@
     const reviewers = assignedReviewers(record);
     const decisions = record.decisions || [];
     const needsNote = result === reviewStatus.Revision || result === reviewStatus.Rejected;
-    const status = signing ? "signed" : result === reviewStatus.Revision ? "needs_revision" : result === reviewStatus.Rejected ? "rejected"
+    const status = result === reviewStatus.Revision ? "needs_revision" : result === reviewStatus.Rejected ? "rejected"
       : reviewers.every(item => item.id === reviewer.id || reviewDecision(record, item).status === reviewStatus.Approved) ? "approved" : "in_review";
     const updated = {
       ...record,
       status,
       updatedAt: now,
       reviewers,
-      decisions: [...decisions, signing ? { role: signatureRole, at: now }
-        : { reviewerId: reviewer.id, role: reviewer.role, status: result, at: now, note }],
-      effectiveAt: signing ? now : null,
+      decisions: [...decisions, { reviewerId: reviewer.id, role: reviewer.role, status: result, at: now, note }],
       revisionNote: needsNote ? { reviewer: reviewer.name, returnedAt: now, note } : null
     };
-    const ancestorIds = signing ? new Set(catalogAncestors(record).map(item => item.id)) : new Set();
-    const next = records.map(item => {
-      if (item.id === updated.id) return updated;
-      if (item.status === "signed" && ancestorIds.has(item.id)) {
-        return { ...item, status: "superseded", updatedAt: now, statusNote: "Digantikan oleh Revisi " + record.data.revision + "." };
-      }
-      return item;
-    });
+    const next = records.map(item => item.id === updated.id ? updated : item);
     if (!saveRecords(next)) {
       const feedback = get("reviewFeedback");
       feedback.hidden = false;
@@ -1102,7 +1036,7 @@
     get("decisionDialog").close();
     renderInReviewTable();
     get("reviewSearchInput").focus();
-    notify(signing ? "SOP sudah ditandatangani dan tersedia di Pustaka." : "Keputusan pemeriksaan disimpan.");
+    notify("Keputusan pemeriksaan disimpan.");
   }
 
   function catalogAncestors(documentRecord) {
@@ -1176,11 +1110,10 @@
       const badge = document.createElement("span");
       badge.className = "badge rounded-pill " + (active ? "text-bg-success" : "text-bg-secondary");
       badge.textContent = status;
-      const signed = (item.decisions || []).find(decision => decision?.role === signatureRole);
       row.append(
         tableCell(documentTitle(itemData), "ps-3 py-3"),
         tableCell(itemData.unit || "—"),
-        tableCell(formatTimestamp(item.effectiveAt || signed?.at)),
+        tableCell(formatTimestamp(item.effectiveAt)),
         tableCell(badge)
       );
       if (!active) {
@@ -1215,7 +1148,6 @@
   if (nextBtn) {
     nextBtn.onclick = () => {
       if (step === 0) switchStep(1, true);
-      else if (databaseWorkspace) saveSimulationDraft(false);
     };
   }
 
@@ -1243,9 +1175,6 @@
       showDraftList();
     };
   }
-
-  const saveDraftBtn = get("saveDraftBtn");
-  if (saveDraftBtn) saveDraftBtn.onclick = () => saveSimulationDraft(false);
 
   const submitSopBtn = get("submitSopBtn");
   if (submitSopBtn) submitSopBtn.onclick = submitCurrentSop;
@@ -1415,35 +1344,6 @@
     modalDownloadPdfBtn.onclick = () => downloadPDF(modalPreviewData || data);
   }
 
-  let savingSimulation = false;
-  async function saveSimulationDraft(submit) {
-    if (savingSimulation) return;
-    savingSimulation = true;
-    const snapshot = JSON.stringify(data);
-    const status = get("save");
-    status.textContent = "Menyimpan...";
-    try {
-      const response = await fetch(root.dataset.saveUrl, {
-        method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-TOKEN": root.dataset.token },
-        body: JSON.stringify({ data, token: root.dataset.version, revision: root.dataset.revision, submit })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message);
-      root.dataset.version = result.token;
-      if (submit) window.location.reload();
-      status.textContent = JSON.stringify(data) === snapshot ? "Tersimpan di database" : "Perubahan belum disimpan";
-    } catch (error) {
-      status.textContent = error.message || "Gagal menyimpan draf.";
-    } finally {
-      savingSimulation = false;
-    }
-  }
-
-  // --- INITIALIZE BY PAGE MODE ---
-  if (databaseWorkspace) {
-    loadRecordIntoWorkspace({ id: root.dataset.revision, data: sanitizeData(window.simulationDraft) });
-    return;
-  }
   if (pageMode === "draft") {
     const params = new URLSearchParams(window.location.search);
     const editId = params.get("edit");

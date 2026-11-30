@@ -6,8 +6,8 @@
             <path class="toggle-chevron" d="m16 9-3 3 3 3"/>
         </svg>
     </button>
-    <a class="site-brand" href="{{ route(request()->routeIs('sim.*') ? 'sim.index' : 'dashboard') }}">Sistem Management</a>
-    @php($account = Auth::guard(request()->routeIs('sim.*') ? 'simulation' : 'web')->user())
+    <a class="site-brand" href="{{ route('dashboard') }}">Sistem Management</a>
+    @php($account = Auth::guard('web')->user())
     @if ($account)
         <span class="header-account" title="{{ $account->name }}">{{ $account->name }}</span>
     @else

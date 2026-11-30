@@ -5,7 +5,7 @@
 @section('content')
     @php
         $access = \App\Http\Middleware\EnsurePageAccess::class;
-        $libraryTotals = collect(config('sop_demo.documents'))->countBy(fn ($document) => $document['status'] === 'Berlaku' ? 'active' : 'inactive');
+        $libraryTotals = collect(config('sop.documents'))->countBy(fn ($document) => $document['status'] === 'Berlaku' ? 'active' : 'inactive');
         $cards = [
             'active' => [
                 'SOP Berlaku', 'Tersedia untuk digunakan', 'check', 'green',

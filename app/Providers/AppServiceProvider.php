@@ -25,8 +25,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function (User $user): ?bool {
             $request = request();
 
-            if ($request->hasSession() && ! $request->routeIs('sim.*')
-                && $user->is($request->user('web')) && EnsureSuperAdmin::allows($request)) {
+            if ($request->hasSession() && $user->is($request->user('web')) && EnsureSuperAdmin::allows($request)) {
                 return true;
             }
 

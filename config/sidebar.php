@@ -21,7 +21,4 @@ return [
         'Rute Persetujuan' => 'administrasi.rute-persetujuan',
         'Aturan Penomoran' => 'administrasi.aturan-penomoran',
     ],
-    'Audit' => [
-        'Log Aktivitas' => 'audit.log-aktivitas',
-    ],
 ];
