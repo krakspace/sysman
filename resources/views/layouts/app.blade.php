@@ -10,46 +10,43 @@
     integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX"
     crossorigin="anonymous"
     >
-    <style>
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            grid-template-rows: auto 1fr auto;
-            font-family: system-ui, sans-serif;
-        }
-
-        .site-header, .site-footer {
-            padding: 1rem;
-            background: #172554;
-            color: white;
-        }
-
-
-        .sidebar, main {
-            padding: 1rem;
-        }
-
-        .sidebar {
-            background: #eff6ff;
-        }
-
-
-    </style>
+    <link rel="stylesheet" href="{{ asset('theme.css') }}">
+    <link rel="stylesheet" href="{{ asset('app-shell.css') }}">
+    @stack('styles')
+    <script src="{{ asset('app-shell.js') }}"></script>
 </head>
 <body>
-    @include('partials.header')
+    <div class="app-shell">
+        @include('partials.header')
 
-    <div class="d-flex flex-row">
-    <aside class="flex-shrink-0 bg-light border-end" style="width: 12rem;">
-        @include('partials.sidebar')
-    </aside>
+        <aside class="app-sidebar" id="app-sidebar">
+            @include('partials.sidebar')
+        </aside>
 
-    <main class="flex-grow-1 p-3">
-        @yield('content')
-    </main>
+        <button class="sidebar-backdrop" type="button" aria-label="Tutup sidebar" tabindex="-1"></button>
+
+        <main class="app-main" id="app-main">
+            <div class="page-content">
+                @unless (request()->routeIs('sim.*'))
+                    @auth('web')
+                        @if (session()->has(\App\Http\Controllers\UserImpersonationController::SESSION_KEY))
+                            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span>Anda sedang masuk sebagai <strong>{{ Auth::guard('web')->user()->name }}</strong>.</span>
+                                <form method="post" action="{{ route('admin.impersonation.destroy') }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button class="btn btn-sm btn-outline-dark" type="submit">Kembali ke Super Admin</button>
+                                </form>
+                            </div>
+                        @endif
+                    @endauth
+                @endunless
+                @yield('breadcrumbs')
+                @yield('content')
+            </div>
+        </main>
     </div>
 
-    @include('partials.footer')
+    @stack('scripts')
 </body>
 </html>

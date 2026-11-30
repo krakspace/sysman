@@ -3,7 +3,6 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -16,20 +15,30 @@ use Spatie\Permission\Traits\HasRoles;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
-    /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, HasUuids, Notifiable;
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
+    public const SUPER_ADMIN_ROLE = 'super-admin';
+
+    public const ADMIN_ROLES = [self::SUPER_ADMIN_ROLE, 'Administrator'];
+
+    public function isAdministrator(): bool
+    {
+        return $this->hasRole(self::ADMIN_ROLES, 'web');
+    }
+
+    protected $fillable = [
+        'username', 'name', 'email', 'phone_number', 'employee_code',
+        'organization_id', 'organization_code', 'password', 'is_active',
+    ];
+
+    protected $hidden = ['password', 'remember_token'];
+
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'locked_until' => 'datetime',
         ];
     }
 }

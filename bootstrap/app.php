@@ -14,7 +14,11 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Middleware $middleware): void {
+    ->withMiddleware(function (Middleware $middleware) {
+        $middleware->redirectGuestsTo(fn () => route('account.login'));
+        $draftSave = fn (Request $request) => $request->isMethod('put') && $request->is('pengelolaan/simpanan-draf/*', 'simulasi/sop/*/draf');
+        $middleware->trimStrings(except: [$draftSave]);
+        $middleware->convertEmptyStringsToNull(except: [$draftSave]);
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,

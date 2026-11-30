@@ -1,3 +1,2 @@
-<footer class="site-footer">
-    <small>Sistem Management</small>
-</footer>
+{{-- <footer class="site-footer">
+</footer> --}}
