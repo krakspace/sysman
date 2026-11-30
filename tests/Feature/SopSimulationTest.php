@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\SimulationDatabase;
 use Illuminate\Support\Str;
 use PDO;
 use Tests\TestCase;
@@ -42,6 +43,7 @@ class SopSimulationTest extends TestCase
         $this->assertSame('APPROVED', $db->query('select status from sops where sop_code = \'SIM-ADM-001\'')->fetchColumn());
         $this->assertEquals(4, $db->query("select count(*) from audit_trails where entity_id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001')")->fetchColumn());
         $this->assertEquals(3, $db->query("select count(distinct approval_uuid) from approval_steps where revision_id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001')")->fetchColumn());
+        $this->assertSame([20, 20, 20], $db->query("select decision from approval_steps where revision_id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001') order by level")->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function test_rejection_requires_a_note_and_stops_the_current_revision(): void
@@ -53,6 +55,32 @@ class SopSimulationTest extends TestCase
         $db = new PDO('sqlite:'.database_path('sop-simulation.sqlite'));
         $this->assertSame('REVISION_REQUIRED', $db->query("select revision_status from sop_revisions where id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001')")->fetchColumn());
         $this->assertSame('Perjelas prosedur', $db->query("select note from approval_steps where level = 1 and revision_id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001')")->fetchColumn());
+        $this->assertSame([30, 10, 10], $db->query("select decision from approval_steps where revision_id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001') order by level")->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function test_existing_review_decisions_round_trip_without_changing_notes_or_references(): void
+    {
+        $this->artisan('sop:simulate', ['--as' => 'kepala-unit', '--decision' => 'setuju'])->assertSuccessful();
+        $this->artisan('sop:simulate', ['--as' => 'atasan', '--decision' => 'tolak', '--note' => 'Perjelas prosedur'])->assertSuccessful();
+        $db = new PDO('sqlite:'.database_path('sop-simulation.sqlite'));
+        $steps = "select decision, note, approval_uuid from approval_steps where revision_id = (select current_revision_id from sops where sop_code = 'SIM-ADM-001') order by level";
+        $before = $db->query($steps)->fetchAll(PDO::FETCH_ASSOC);
+
+        SimulationDatabase::run(fn () => $this->artisan('migrate:rollback', [
+            '--database' => 'sop_simulation',
+            '--path' => ['database/simulation/migrations'],
+            '--step' => 1,
+        ])->assertSuccessful());
+
+        $legacy = $db->query($steps)->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame(['setuju', 'tolak', null], array_column($legacy, 'decision'));
+        $this->artisan('sop:simulate')->assertSuccessful();
+
+        $this->assertSame($before, $db->query($steps)->fetchAll(PDO::FETCH_ASSOC));
+        $column = $db->query("select type, dflt_value from pragma_table_info('approval_steps') where name = 'decision'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('INTEGER', strtoupper($column['type']));
+        $this->assertSame('10', trim($column['dflt_value'], "'"));
+        $this->assertEmpty($db->query('pragma foreign_key_check')->fetchAll());
     }
 
     public function test_reseeding_preserves_progress_and_the_published_pdf(): void

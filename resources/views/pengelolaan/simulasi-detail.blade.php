@@ -85,7 +85,7 @@
         <div class="card card-body shadow-sm mt-4"><h2 class="h5">Riwayat pemeriksaan</h2><div class="table-responsive">
             <table class="table table-sm"><thead><tr><th>Revisi</th><th>Pemeriksa</th><th>Keputusan</th><th>Catatan</th></tr></thead><tbody>
                 @foreach ($history as $step)
-                    <tr><td>{{ $step->revision_number }}</td><td>{{ $step->name }} · {{ $step->role }}</td><td>{{ $step->decision ?? 'Belum diputuskan' }}</td><td>{{ $step->note }}</td></tr>
+                    <tr><td>{{ $step->revision_number }}</td><td>{{ $step->name }} · {{ $step->role }}</td><td>{{ \App\SopReviewStatus::tryFrom($step->decision)?->label() ?? 'Status '.$step->decision }}</td><td>{{ $step->note }}</td></tr>
                 @endforeach
             </tbody></table>
         </div></div>

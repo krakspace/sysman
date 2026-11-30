@@ -66,6 +66,10 @@ class SopCatalogTest extends TestCase
         $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ARCHIVE), 'web'));
         $this->actingAs($user, 'web');
 
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSee('class="dashboard-card" href="'.route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'tidak-berlaku']).'"', false)
+            ->assertSee('data-sop-count="inactive"', false)
+            ->assertDontSee('data-sop-count="active"', false);
         $this->get(route(EnsurePageAccess::SOP_LIBRARY))->assertOk()
             ->assertSee('data-library-filter="tidak-berlaku"', false);
         $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']))->assertForbidden();

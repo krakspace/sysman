@@ -14,6 +14,8 @@ class SidebarTest extends TestCase
         $response = $this->get(route('dashboard'));
 
         $response->assertOk()
+            ->assertSeeText('Masuk untuk melihat ringkasan SOP')
+            ->assertDontSee('data-sop-count=', false)
             ->assertDontSeeText('Tugas Saya')
             ->assertDontSeeText('Buat SOP')
             ->assertDontSeeText('Draf Unit')

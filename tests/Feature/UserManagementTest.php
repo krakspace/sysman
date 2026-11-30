@@ -160,7 +160,8 @@ class UserManagementTest extends TestCase
         $this->actingAs($user->fresh(), 'web')->get($draftPage)->assertOk();
         $this->getJson($backupPage)->assertOk();
         $this->get(route('dashboard'))
-            ->assertSee('class="dashboard-shortcut" href="'.$draftPage.'"', false)
+            ->assertSee('class="dashboard-card" href="'.$draftPage.'"', false)
+            ->assertSee('data-sop-count="draft"', false)
             ->assertDontSee(route('pustaka.sop-berlaku'))
             ->assertDontSee(route('pustaka.arsip-sop'));
         $this->get(route('pustaka.arsip-sop'))->assertForbidden();

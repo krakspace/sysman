@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Services\SimulationDatabase;
 use App\Services\SimulationWorkflow;
+use App\SopReviewStatus;
 use Database\Seeders\SopSimulationSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +67,8 @@ class SimulateSop extends Command
 
                 return self::FAILURE;
             }
-            if (! app(SimulationWorkflow::class)->decide($sop->id, $sop->current_revision_id, $user, $decision, $note)) {
+            $status = $decision === 'tolak' ? SopReviewStatus::Revision : SopReviewStatus::Approved;
+            if (! app(SimulationWorkflow::class)->decide($sop->id, $sop->current_revision_id, $user, $status, $note)) {
                 $this->error('Akun tidak ditugaskan pada tahap aktif atau revisi sudah selesai diperiksa.');
 
                 return self::FAILURE;
@@ -75,7 +77,9 @@ class SimulateSop extends Command
 
         $this->line('Status revisi: '.DB::table('sop_revisions')->where('id', $sop->current_revision_id)->value('revision_status'));
         $steps = DB::table('approval_steps')->where('revision_id', $sop->current_revision_id)->orderBy('level')->get();
-        $this->table(['Tahap', 'Pemeriksa', 'Keputusan'], $steps->map(fn ($step) => [$step->level, $step->role, $step->decision ?? 'Belum diputuskan']));
+        $this->table(['Tahap', 'Pemeriksa', 'Kode', 'Keputusan'], $steps->map(fn ($step) => [
+            $step->level, $step->role, $step->decision, SopReviewStatus::tryFrom($step->decision)?->label() ?? 'Status '.$step->decision,
+        ]));
 
         return self::SUCCESS;
     }

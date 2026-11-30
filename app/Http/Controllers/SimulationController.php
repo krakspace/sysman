@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\SimulationActivity;
 use App\Services\SimulationWorkflow;
+use App\SopReviewStatus;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -58,7 +59,7 @@ class SimulationController extends Controller
         abort_unless($user->can('sop.sign'), 403);
         $documents = $this->visible()->where('status', 'APPROVED')
             ->whereIn('current_revision_id', DB::table('approval_steps')->select('revision_id')
-                ->where('role', 'direktur')->where('decision', 'setuju')->where('approver_user_id', $user->id))
+                ->where('role', 'direktur')->where('decision', SopReviewStatus::Approved->value)->where('approver_user_id', $user->id))
             ->orderByDesc('updated_at')->get();
 
         return view('pengelolaan.simulasi-index', ['documents' => $documents, 'user' => $user, 'signingQueue' => true]);
@@ -104,7 +105,7 @@ class SimulationController extends Controller
         $user = $this->user();
         $editable = $document->status === 'DRAFT' && $document->created_by === $user->id && $user->can('sop.draft');
         $canReview = $document->status === 'IN_REVIEW' && $user->can('sop.review')
-            && $current->firstWhere('decision', null)?->approver_user_id === $user->id;
+            && $current->firstWhere('decision', SopReviewStatus::Pending->value)?->approver_user_id === $user->id;
         $canFinalize = $document->status === 'APPROVED' && $user->can('sop.sign')
             && $current->firstWhere('role', 'direktur')?->approver_user_id === $user->id;
 
@@ -179,7 +180,7 @@ class SimulationController extends Controller
             DB::table('sop_revisions')->insert(['id' => $id, 'sop_id' => $sop, 'template_id' => $old->template_id,
                 'revision_number' => $old->revision_number + 1, 'version' => (string) ($old->revision_number + 1),
                 'content' => $old->content, 'revision_status' => 'DRAFT', 'change_notes' => DB::table('approval_steps')
-                    ->where('revision_id', $revision)->where('decision', 'tolak')->value('note')]);
+                    ->where('revision_id', $revision)->where('decision', SopReviewStatus::Revision->value)->value('note')]);
             DB::table('sops')->where('id', $sop)->update(['current_revision_id' => $id, 'status' => 'DRAFT', 'updated_at' => now()]);
             SimulationActivity::record($id, $this->user(), 'revised', [
                 'parent_revision' => $old->revision_number,
@@ -193,7 +194,8 @@ class SimulationController extends Controller
     {
         $data = $request->validate(['revision' => 'required|uuid', 'decision' => 'required|in:setuju,tolak', 'note' => 'required_if:decision,tolak|nullable|string|max:3000']);
         $this->visible()->where('id', $sop)->firstOrFail();
-        abort_unless($workflow->decide($sop, $data['revision'], $this->user(), $data['decision'], trim($data['note'] ?? '')), 403);
+        $decision = $data['decision'] === 'tolak' ? SopReviewStatus::Revision : SopReviewStatus::Approved;
+        abort_unless($workflow->decide($sop, $data['revision'], $this->user(), $decision, trim($data['note'] ?? '')), 403);
 
         return redirect()->route('sim.show', $sop);
     }
@@ -211,7 +213,7 @@ class SimulationController extends Controller
             $id = $document->current_revision_id;
             abort_unless($document->status === 'APPROVED' && $id === $data['revision'], 409);
             abort_unless(DB::table('approval_steps')->where('revision_id', $id)->where('role', 'direktur')
-                ->where('decision', 'setuju')->where('approver_user_id', $user->id)->exists(), 403);
+                ->where('decision', SopReviewStatus::Approved->value)->where('approver_user_id', $user->id)->exists(), 403);
             $template = DB::table('sop_revisions')->where('id', $id)->value('template_id');
             $slot = DB::table('signature_slots')->where('template_id', $template)->where('role', 'direktur')->firstOrFail();
             abort_unless(in_array('simulation', json_decode($slot->allowed_modes, true), true), 403);

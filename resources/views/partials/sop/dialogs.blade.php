@@ -35,9 +35,9 @@
             </div>
             <p id="reviewFeedback" class="small text-danger" role="status" hidden></p>
             <div class="d-flex flex-wrap justify-content-end gap-2">
-                <button type="button" class="btn btn-outline-danger" data-review-decision="rejected">Tolak</button>
-                <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="revision">Perlu revisi</button>
-                <button type="button" class="btn btn-primary" data-review-decision="approved">Setujui</button>
+                <button type="button" class="btn btn-outline-danger" data-review-decision="{{ \App\SopReviewStatus::Rejected->value }}">Tolak</button>
+                <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="{{ \App\SopReviewStatus::Revision->value }}">Perlu revisi</button>
+                <button type="button" class="btn btn-primary" data-review-decision="{{ \App\SopReviewStatus::Approved->value }}">Setujui</button>
             </div>
         </div>
     </dialog>
