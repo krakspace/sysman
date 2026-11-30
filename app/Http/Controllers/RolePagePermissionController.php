@@ -24,12 +24,17 @@ class RolePagePermissionController extends Controller
             ? $roles->firstWhere('uuid', $roleId)
             : null;
         $selectedRole ??= $roles->first();
+        $selectedPermissions = $selectedRole?->permissions->where('guard_name', 'web')->pluck('name')->all() ?? [];
+        if (in_array(EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ALL), $selectedPermissions, true)) {
+            $selectedPermissions[] = EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY);
+            $selectedPermissions[] = EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ARCHIVE);
+        }
 
         return view('administrasi.matriks-izin', [
             'roles' => $roles,
             'selectedRole' => $selectedRole,
             'groups' => EnsurePageAccess::userPages(),
-            'selectedPermissions' => $selectedRole?->permissions->where('guard_name', 'web')->pluck('name')->all() ?? [],
+            'selectedPermissions' => $selectedPermissions,
         ]);
     }
 
@@ -44,7 +49,7 @@ class RolePagePermissionController extends Controller
 
         DB::transaction(function () use ($role, $pages, $validated) {
             $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
-            $managedPermissions = array_map(EnsurePageAccess::permission(...), $pages);
+            $managedPermissions = array_map(EnsurePageAccess::permission(...), [...$pages, EnsurePageAccess::SOP_LIBRARY_ALL]);
             $permissions = $role->permissions->reject(fn (Permission $permission): bool => $permission->guard_name === 'web'
                 && in_array($permission->name, $managedPermissions, true));
 

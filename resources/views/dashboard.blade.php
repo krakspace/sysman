@@ -8,8 +8,7 @@
             'pengelolaan.draf-sop' => ['Draf SOP', 'Susun SOP baru atau lanjutkan draf yang tersimpan.'],
             'pengelolaan.dalam-pengajuan' => ['Dalam Pengajuan', 'Pantau SOP yang sedang diajukan untuk persetujuan.'],
             'pengelolaan.perlu-revisi' => ['Perlu Revisi', 'Perbaiki SOP yang dikembalikan untuk revisi.'],
-            'pemeriksaan.antrean-supervisor' => ['Antrean Supervisor', 'Periksa SOP yang menunggu tinjauan supervisor.'],
-            'pustaka.sop-berlaku' => ['SOP Berlaku', 'Cari SOP yang berlaku dan buka dokumennya.'],
+            'pustaka.sop-berlaku' => ['Pustaka SOP', 'Cari SOP yang berlaku dan lihat versi sebelumnya.'],
             'verifikasi.cek-status-sop' => ['Cek Status SOP', 'Lihat status dan riwayat versi dokumen.'],
         ];
 

@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsurePageAccess;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,21 +22,24 @@ class SopCatalogTest extends TestCase
     public function test_archive_and_current_library_show_the_corresponding_revisions(): void
     {
         $current = $this->get(route('pustaka.sop-berlaku'))->assertOk();
-        $archive = $this->get(route('pustaka.arsip-sop'))->assertOk();
+        $archiveUrl = route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku']);
+        $archive = $this->get($archiveUrl)->assertOk();
+        $this->get(route('pustaka.arsip-sop'))->assertRedirect($archiveUrl);
 
         foreach (config('sop_demo.documents') as $uuid => $document) {
-            $url = route('verifikasi.publik', $uuid);
+            $link = 'href="'.route('verifikasi.publik', $uuid).'"';
             if ($document['status'] === 'Berlaku') {
-                $current->assertSee($url);
-                $archive->assertDontSee($url);
+                $current->assertSee($link, false);
+                $archive->assertDontSee($link, false);
             } else {
-                $archive->assertSee($url);
-                $current->assertDontSee($url);
+                $archive->assertSee($link, false)->assertSeeText($document['statusNote']);
+                $current->assertDontSee($link, false);
             }
         }
 
-        $this->get(route('pustaka.seluruh-sop-terbit', ['q' => 'SOP-ADM-001']))
-            ->assertOk()->assertSeeText('Revisi 2')->assertDontSeeText('Peminjaman Ruang Rapat');
+        $current->assertSeeText('Versi sebelumnya')->assertSee('id="catalogLineage"', false);
+        $this->get(route('pustaka.sop-berlaku', ['q' => 'SOP-ADM-001', 'status' => 'tidak-berlaku']))
+            ->assertOk()->assertSeeText('Revisi 1')->assertDontSee('<strong>Peminjaman Ruang Rapat</strong>', false);
         $this->get(route('pustaka.sop-berlaku', ['q' => 'nomor-tidak-ada']))
             ->assertOk()->assertSeeText('Dokumen tidak ditemukan.');
     }
@@ -51,11 +58,31 @@ class SopCatalogTest extends TestCase
             ->assertSeeText('UUID tidak ditemukan')->assertDontSee('id="verifyPdf"', false);
     }
 
-    public function test_only_the_supervisor_workspace_offers_review_decisions(): void
+    public function test_archive_only_role_opens_the_shared_library_with_the_archive_filter(): void
     {
-        $this->get(route('pengelolaan.dalam-pengajuan'))->assertOk()
-            ->assertDontSee('id="decisionDialog"', false)->assertDontSee('id="requestRevisionDialog"', false);
-        $this->get(route('pemeriksaan.antrean-supervisor'))->assertOk()
-            ->assertSee('id="decisionDialog"', false)->assertSee('id="requestRevisionDialog"', false);
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::findOrCreate('Pengelola arsip', 'web');
+        $user->assignRole($role);
+        $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ARCHIVE), 'web'));
+        $this->actingAs($user, 'web');
+
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY))->assertOk()
+            ->assertSee('data-library-filter="tidak-berlaku"', false);
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']))->assertForbidden();
+    }
+
+    public function test_only_authorized_reviewers_can_see_decision_controls_in_dalam_pengajuan(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::findOrCreate('Supervisor', 'web');
+        $user->assignRole($role);
+        $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission('pengelolaan.dalam-pengajuan'), 'web'));
+        $page = route('pengelolaan.dalam-pengajuan');
+
+        $this->actingAs($user, 'web')->get($page)->assertOk()->assertDontSee('id="decisionDialog"', false);
+        $role->syncPermissions([Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_REVIEW), 'web')]);
+        $this->actingAs($user->fresh(), 'web')->get($page)->assertOk()
+            ->assertSee('id="decisionDialog"', false)->assertSeeText('Tolak');
+        $this->get('/pemeriksaan/antrean-supervisor')->assertNotFound();
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\SimulationActivity;
 use App\Services\SimulationWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -51,6 +52,18 @@ class SimulationController extends Controller
         return view('pengelolaan.simulasi-index', ['documents' => $this->visible()->orderByDesc('updated_at')->get(), 'user' => $this->user()]);
     }
 
+    public function signatures(): View
+    {
+        $user = $this->user();
+        abort_unless($user->can('sop.sign'), 403);
+        $documents = $this->visible()->where('status', 'APPROVED')
+            ->whereIn('current_revision_id', DB::table('approval_steps')->select('revision_id')
+                ->where('role', 'direktur')->where('decision', 'setuju')->where('approver_user_id', $user->id))
+            ->orderByDesc('updated_at')->get();
+
+        return view('pengelolaan.simulasi-index', ['documents' => $documents, 'user' => $user, 'signingQueue' => true]);
+    }
+
     public function create(): RedirectResponse
     {
         $user = $this->user();
@@ -66,7 +79,7 @@ class SimulationController extends Controller
                 'template_id' => DB::table('sop_templates')->where('is_active', true)->firstOrFail()->id,
                 'revision_number' => 1, 'version' => '1', 'revision_status' => 'DRAFT', 'content' => '{}']);
             DB::table('sops')->where('id', $id)->update(['current_revision_id' => $revision]);
-            $this->audit($revision, 'created');
+            SimulationActivity::record($revision, $user, 'created');
         });
 
         return redirect()->route('sim.show', $id);
@@ -131,6 +144,9 @@ class SimulationController extends Controller
             abort_unless(hash_equals(hash('sha256', $revision->content), $input['token']), 409, 'Draf telah berubah. Muat ulang untuk membandingkan.');
             $data['revision'] = (string) $revision->revision_number;
             $content = json_encode($data, JSON_THROW_ON_ERROR);
+            if (! $submit && $content === $revision->content) {
+                return hash('sha256', $content);
+            }
             $status = $submit ? 'IN_REVIEW' : 'DRAFT';
             DB::table('sop_revisions')->where('id', $revision->id)->update(['content' => $content, 'revision_status' => $status]
                 + ($submit ? ['submitted_by' => $user->id, 'submitted_at' => now(), 'locked_at' => now()] : []));
@@ -142,8 +158,8 @@ class SimulationController extends Controller
                     DB::table('approval_steps')->insert(['id' => (string) Str::uuid(), 'level' => $index + 1,
                         'role' => $index === 0 ? 'head_unit' : $username, 'approver_user_id' => $reviewer->id, 'revision_id' => $revision->id]);
                 }
-                $this->audit($revision->id, 'submitted');
             }
+            SimulationActivity::record($revision->id, $user, $submit ? 'submitted' : 'saved');
 
             return hash('sha256', $content);
         });
@@ -165,7 +181,9 @@ class SimulationController extends Controller
                 'content' => $old->content, 'revision_status' => 'DRAFT', 'change_notes' => DB::table('approval_steps')
                     ->where('revision_id', $revision)->where('decision', 'tolak')->value('note')]);
             DB::table('sops')->where('id', $sop)->update(['current_revision_id' => $id, 'status' => 'DRAFT', 'updated_at' => now()]);
-            $this->audit($id, 'revised');
+            SimulationActivity::record($id, $this->user(), 'revised', [
+                'parent_revision' => $old->revision_number,
+            ]);
         });
 
         return redirect()->route('sim.show', $sop);
@@ -198,14 +216,16 @@ class SimulationController extends Controller
             $slot = DB::table('signature_slots')->where('template_id', $template)->where('role', 'direktur')->firstOrFail();
             abort_unless(in_array('simulation', json_decode($slot->allowed_modes, true), true), 403);
             $pdf = $data['pdf']->getContent();
+            $signature = (string) Str::uuid();
             DB::table('signature_logs')->insert(['id' => (string) Str::uuid(), 'revision_id' => $id,
                 'slot_id' => $slot->id,
                 'signer_user_id' => $user->id, 'signer_snapshot' => json_encode(['name' => $user->name, 'unit' => $user->organization_code]),
-                'sign_mode' => 'simulation', 'sign_uuid' => (string) Str::uuid(), 'signed_at' => now('UTC')]);
+                'sign_mode' => 'simulation', 'sign_uuid' => $signature, 'signed_at' => now('UTC')]);
+            SimulationActivity::record($id, $user, 'signed', ['sign_uuid' => $signature]);
             DB::table('sop_revisions')->where('id', $id)->update(['revision_status' => 'PUBLISHED', 'published_at' => now(),
                 'final_pdf' => base64_encode($pdf), 'sha256_hash' => hash('sha256', $pdf)]);
             DB::table('sops')->where('id', $sop)->update(['status' => 'PUBLISHED', 'effective_date' => today(), 'updated_at' => now()]);
-            $this->audit($id, 'published');
+            SimulationActivity::record($id, $user, 'published', ['sign_uuid' => $signature]);
         });
 
         return redirect()->route('sim.show', $sop);
@@ -218,11 +238,5 @@ class SimulationController extends Controller
 
         return response(base64_decode($revision->final_pdf, true), 200, ['Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="SOP-'.$revision->id.'.pdf"', 'Cache-Control' => 'private, no-store']);
-    }
-
-    private function audit(string $revision, string $action): void
-    {
-        DB::table('audit_trails')->insert(['entity_type' => 'sop_revision', 'entity_id' => $revision,
-            'actor_id' => $this->user()->id, 'action' => $action, 'metadata' => '{}', 'created_at' => now('UTC')]);
     }
 }

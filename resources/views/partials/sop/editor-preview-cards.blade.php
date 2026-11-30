@@ -36,6 +36,9 @@
                         Kembali
                     </button>
                     <button id="next" type="button" class="btn btn-primary btn-sm px-3"></button>
+                    @isset($submitLabel)
+                        <button id="submitSopBtn" type="button" class="btn btn-primary btn-sm px-3" hidden>{{ $submitLabel }}</button>
+                    @endisset
                 </div>
             </div>
         </section>

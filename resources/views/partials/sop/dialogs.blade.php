@@ -19,77 +19,25 @@
     <iframe id="pdfViewer" class="sop-dialog-pdf-viewer" title="Dokumen SOP dalam format PDF" hidden></iframe>
 </dialog>
 
-{{-- Help Dialog --}}
-<dialog id="helpDialog" class="sop-dialog" aria-labelledby="helpTitle">
-    <div class="sop-dialog-head">
-        <h2 id="helpTitle" class="h6 fw-bold mb-0">Panduan Pengelolaan SOP</h2>
-        <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close" aria-label="Tutup">
-            <i data-icon="x"></i>
-        </button>
-    </div>
-    <div class="p-4">
-        <ol class="ps-3 mb-3 d-grid gap-2 small">
-            <li>
-                <strong>Susun di Draf SOP.</strong> Isi bagian <em>Identitas</em> dan <em>Isi SOP</em> di bagian atas halaman, lalu klik <em>Simpan Draf</em> untuk menyimpannya ke tabel draf di bagian bawah.
-            </li>
-            <li>
-                <strong>Ajukan Persetujuan.</strong> Setelah seluruh bagian lengkap dan pratinjau PDF sesuai, klik <em>Ajukan SOP</em> agar dokumen masuk ke antrean <strong>Dalam Pengajuan</strong>.
-            </li>
-            <li>
-                <strong>Tindak Lanjut Revisi.</strong> Jika pemeriksa mengembalikan dokumen dengan catatan koreksi, perbaiki langsung melalui halaman <strong>Perlu Revisi</strong> lalu klik <em>Ajukan Ulang</em>.
-            </li>
-        </ol>
-        <div class="alert alert-light border small mb-0">
-            Seluruh perubahan formulir otomatis menyesuaikan pembagian halaman pada <strong>Pratinjau PDF</strong> kertas Letter.
-        </div>
-    </div>
-</dialog>
-
-@if (!empty($includeRevisionRequestModal))
+@if (!empty($includeReviewModal))
     <dialog id="decisionDialog" class="sop-dialog" aria-labelledby="decisionTitle">
-        <div class="sop-dialog-head"><h2 id="decisionTitle" class="h6 fw-bold mb-0"></h2></div>
-        <div class="p-4">
-            <p id="decisionSummary"></p>
-            <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-outline-secondary sop-dialog-close">Batal</button>
-                <button id="confirmDecision" type="button" class="btn btn-primary"></button>
-            </div>
-        </div>
-    </dialog>
-    <dialog id="requestRevisionDialog" class="sop-dialog" aria-labelledby="requestRevisionTitle">
         <div class="sop-dialog-head">
-            <h2 id="requestRevisionTitle" class="h6 fw-bold mb-0">Kembalikan untuk Revisi</h2>
-            <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close" aria-label="Tutup">
-                <i data-icon="x"></i>
-            </button>
+            <h2 id="decisionTitle" class="h6 fw-bold mb-0">Keputusan pemeriksaan</h2>
+            <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close">Tutup</button>
         </div>
-        <div class="p-4">
-            <div class="mb-3">
-                <label for="revisionReviewerInput" class="form-label fw-semibold small">Pemeriksa / Tahap</label>
-                <input
-                    id="revisionReviewerInput"
-                    type="text"
-                    class="form-control"
-                    readonly
-                >
+        <div class="p-3 p-md-4">
+            <p id="decisionSummary"></p>
+            <div id="reviewNoteGroup" class="mb-3">
+                <label for="reviewNote" class="form-label">Catatan pemeriksa</label>
+                <textarea id="reviewNote" class="form-control" rows="4" maxlength="3000" aria-describedby="reviewNoteHint"></textarea>
+                <p id="reviewNoteHint" class="small text-muted mt-1 mb-0">Wajib diisi jika SOP perlu revisi atau ditolak.</p>
+                <p id="reviewNoteError" class="small text-danger mt-1 mb-0" role="status" hidden>Isi catatan pemeriksa sebelum menyimpan keputusan.</p>
             </div>
-            <div class="mb-3">
-                <label for="revisionNoteInput" class="form-label fw-semibold small">
-                    Catatan Pemeriksa <span class="text-danger">*</span>
-                </label>
-                <textarea
-                    id="revisionNoteInput"
-                    rows="4"
-                    class="form-control"
-                    placeholder="Tuliskan bagian yang perlu diperbaiki oleh penyusun SOP..."
-                ></textarea>
-                <div class="invalid-feedback">Catatan revisi wajib diisi sebelum mengembalikan dokumen.</div>
-            </div>
-            <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-outline-secondary sop-dialog-close">Batal</button>
-                <button id="confirmRequestRevisionBtn" type="button" class="btn btn-warning fw-semibold">
-                    Kirim ke Perlu Revisi
-                </button>
+            <p id="reviewFeedback" class="small text-danger" role="status" hidden></p>
+            <div class="d-flex flex-wrap justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-danger" data-review-decision="rejected">Tolak</button>
+                <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="revision">Perlu revisi</button>
+                <button type="button" class="btn btn-primary" data-review-decision="approved">Setujui</button>
             </div>
         </div>
     </dialog>

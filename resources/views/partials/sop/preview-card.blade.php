@@ -10,11 +10,10 @@
             id="expand"
             type="button"
             class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-            aria-label="Perbesar pratinjau"
-            title="Perbesar pratinjau PDF"
+            aria-label="Buka pratinjau PDF"
         >
             <i data-icon="expand"></i>
-            <span class="d-none d-sm-inline">Layar Penuh</span>
+            <span>Buka PDF</span>
         </button>
     </div>
 

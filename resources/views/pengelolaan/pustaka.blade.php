@@ -1,45 +1,98 @@
 @extends('pengelolaan.katalog-layout')
 
-@section('description', 'Telusuri versi SOP dan tanggal berlakunya menggunakan koleksi contoh unit Administrasi.')
+@section('description', 'Temukan SOP yang berlaku dan telusuri versi yang sudah tidak berlaku.')
 
 @section('workspace')
+    @include('partials.sop.assets')
     @php
         $query = trim(request()->string('q')->toString());
-        $documents = collect(config('sop_demo.documents'))->filter(function ($doc) use ($query) {
-            $visible = match (request()->route()->getName()) {
-                'pustaka.sop-berlaku' => $doc['status'] === 'Berlaku',
-                'pustaka.arsip-sop' => $doc['status'] !== 'Berlaku',
-                default => true,
-            };
-
-            return $visible && str_contains(strtolower(implode(' ', [$doc['number'], $doc['title'], $doc['unit']])), strtolower($query));
-        });
+        $catalog = collect(config('sop_demo.documents'))->map(fn ($document, $id) => [
+            ...\Illuminate\Support\Arr::only($document, ['number', 'title', 'revision', 'unit', 'status', 'effective', 'statusNote', 'parentId']),
+            'id' => $id,
+            'detailUrl' => route('verifikasi.publik', $id),
+        ]);
+        $documents = $catalog->filter(fn ($document) =>
+            ($document['status'] === 'Berlaku') === ($filter === 'berlaku')
+            && str_contains(strtolower(implode(' ', [$document['number'], $document['title'], $document['unit']])), strtolower($query))
+        );
     @endphp
-    <section class="card sop-card shadow-sm">
+
+    <section id="sop-module-root" class="card sop-card shadow-sm" aria-label="Daftar SOP"
+        data-page-mode="library" data-library-filter="{{ $filter }}" data-library-query="{{ $query }}"
+        data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
+        <script>window.sopCatalog = {{ Js::from($catalog->values()) }};</script>
+
         <div class="card-header d-flex flex-wrap gap-3 align-items-center justify-content-between">
-            <h2 class="h6 fw-bold mb-0">Daftar dokumen <span class="badge rounded-pill text-bg-light border">{{ $documents->count() }}</span></h2>
-            <form class="d-flex gap-2" method="get">
-                <input class="form-control form-control-sm" type="search" name="q" value="{{ $query }}" placeholder="Judul, nomor, atau unit" aria-label="Cari dokumen">
-                <button class="btn btn-sm btn-outline-primary">Cari</button>
+            <nav class="btn-group" aria-label="Status SOP">
+                @foreach (['berlaku' => 'Berlaku', 'tidak-berlaku' => 'Tidak berlaku'] as $value => $text)
+                    @continue(!in_array($value, $filters, true))
+                    <a href="{{ route('pustaka.sop-berlaku', ['status' => $value, 'q' => $query ?: null]) }}"
+                        class="btn btn-sm {{ $filter === $value ? 'btn-primary' : 'btn-outline-primary' }}"
+                        @if ($filter === $value) aria-current="page" @endif>{{ $text }}</a>
+                @endforeach
+            </nav>
+            <form class="d-flex gap-2" method="get" action="{{ route('pustaka.sop-berlaku') }}">
+                <input type="hidden" name="status" value="{{ $filter }}">
+                <input class="form-control form-control-sm" type="search" name="q" value="{{ $query }}"
+                    placeholder="Judul, nomor, atau unit" aria-label="Cari dokumen">
+                <button class="btn btn-sm btn-outline-secondary">Cari</button>
             </form>
         </div>
+
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0 sop-table">
-                <thead><tr><th class="ps-3">Dokumen</th><th>Unit</th><th>Tanggal efektif</th><th>Status</th><th>Detail</th></tr></thead>
-                <tbody>
-                    @forelse ($documents as $uuid => $doc)
+                <thead>
+                    <tr>
+                        <th scope="col" class="ps-3">Dokumen</th>
+                        <th scope="col">Unit</th>
+                        <th scope="col">Tanggal efektif</th>
+                        <th scope="col">Status</th>
+                        @if ($filter === 'tidak-berlaku')
+                            <th scope="col">Catatan</th>
+                        @endif
+                        <th scope="col">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="catalogRows">
+                    @foreach ($documents as $id => $document)
                         <tr>
-                            <td class="ps-3 py-3"><strong>{{ $doc['title'] }}</strong><div class="small text-muted">{{ $doc['number'] }} · Revisi {{ $doc['revision'] }}</div></td>
-                            <td>{{ $doc['unit'] }}</td><td>{{ $doc['effective'] }}</td>
-                            <td><span class="badge rounded-pill {{ $doc['status'] === 'Berlaku' ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $doc['status'] }}</span></td>
-                            <td><a class="btn btn-sm btn-outline-primary" href="{{ route('verifikasi.publik', $uuid) }}">Detail versi</a>
-                                <a class="btn btn-sm btn-outline-secondary" download href="{{ asset('modul-sop-pdf/contoh/'.$uuid.'.pdf') }}">Unduh PDF</a></td>
+                            <td class="ps-3 py-3"><strong>{{ $document['title'] }}</strong>
+                                <div class="small text-muted">{{ $document['number'] }} · Revisi {{ $document['revision'] }}</div>
+                            </td>
+                            <td>{{ $document['unit'] }}</td>
+                            <td>{{ $document['effective'] }}</td>
+                            <td><span class="badge rounded-pill {{ $filter === 'berlaku' ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $document['status'] }}</span></td>
+                            @if ($filter === 'tidak-berlaku')
+                                <td class="sop-note">{{ $document['statusNote'] ?? '—' }}</td>
+                            @endif
+                            <td>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <a class="btn btn-sm btn-outline-primary" href="{{ $document['detailUrl'] }}">Detail versi</a>
+                                    @if (isset($document['parentId']))
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-parent="{{ $id }}">Versi sebelumnya</button>
+                                    @endif
+                                </div>
+                            </td>
                         </tr>
-                    @empty
-                        <tr><td colspan="5" class="text-center text-muted py-4">Dokumen tidak ditemukan. <a href="{{ url()->current() }}">Hapus pencarian</a></td></tr>
-                    @endforelse
+                    @endforeach
+                    <tr id="catalogEmpty" @if ($documents->isNotEmpty()) hidden @endif>
+                        <td colspan="{{ $filter === 'berlaku' ? 5 : 6 }}" class="text-center text-muted py-4">Dokumen tidak ditemukan.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
+
+        <dialog id="catalogLineage" class="sop-dialog sop-dialog-lg" aria-labelledby="catalogLineageTitle">
+            <div class="sop-dialog-head">
+                <h2 id="catalogLineageTitle" class="h6 fw-bold mb-0">Versi sebelumnya</h2>
+                <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close">Tutup</button>
+            </div>
+            <div class="p-3 p-md-4">
+                <div id="catalogLineageDocument" class="mb-3"></div>
+                <ol id="catalogAncestors" class="mb-0 ps-3"></ol>
+            </div>
+        </dialog>
     </section>
+
+    @include('partials.sop.dialogs')
 @endsection

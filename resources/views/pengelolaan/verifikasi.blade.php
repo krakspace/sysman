@@ -42,7 +42,7 @@
                         <tr><td>{{ $decision['action'] }}</td><td>{{ $decision['role'] }}</td><td>{{ $decision['at'] }}</td><td>{{ $decision['uuid'] }}</td></tr>
                     @endforeach</tbody>
                 </table></div>
-                <a href="{{ route('pustaka.seluruh-sop-terbit', ['q' => $document['number']]) }}">Lihat riwayat versi di pustaka contoh</a>
+                <a href="{{ route('pustaka.sop-berlaku', ['q' => $document['number'], 'status' => $document['status'] === 'Berlaku' ? 'berlaku' : 'tidak-berlaku']) }}">Lihat dokumen di pustaka</a>
             </div>
         </section>
         <section class="card sop-card shadow-sm">

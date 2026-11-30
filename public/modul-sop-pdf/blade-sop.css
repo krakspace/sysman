@@ -6,6 +6,11 @@
     letter-spacing: -0.02em;
 }
 
+.sop-module [hidden],
+.sop-dialog [hidden] {
+    display: none !important;
+}
+
 .sop-module .sop-ico,
 .sop-dialog .sop-ico {
     width: 18px;
@@ -38,17 +43,6 @@
     padding: 0.8rem 1.25rem;
 }
 
-.sop-module .sop-revision-card {
-    border: 1px solid #f3c77e;
-    border-left: 4px solid #d97706;
-    background: #fffcf5;
-}
-
-.sop-module .sop-revision-card > .card-header {
-    background: #fef6e6;
-    border-bottom: 1px solid #f5deb3;
-}
-
 .sop-module .sop-icon-badge {
     width: 2rem;
     height: 2rem;
@@ -63,16 +57,6 @@
 .sop-module .sop-icon-badge.preview-badge {
     background: var(--green-soft);
     color: var(--green);
-}
-
-.sop-module .sop-icon-badge.draft-badge {
-    background: var(--blue-soft);
-    color: var(--blue-dark);
-}
-
-.sop-module .sop-icon-badge.warning-badge {
-    background: #fef3c7;
-    color: #b45309;
 }
 
 .sop-module .sop-steps {
@@ -201,8 +185,60 @@
     border-bottom-width: 1px;
 }
 
-.sop-module .sop-row-active > td {
-    background-color: #f0f5ff !important;
+.sop-module .sop-draft-search {
+    width: min(100%, 17rem);
+}
+
+.sop-module .sop-document-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    padding: 1rem 1.25rem;
+}
+
+.sop-module .sop-document-list > li + li {
+    border-top: 1px solid var(--line, #e0e8f2);
+}
+
+.sop-module .sop-document-name {
+    flex: 1 1 14rem;
+    overflow-wrap: anywhere;
+}
+
+.sop-module .sop-note {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.sop-module .sop-review-checklist {
+    min-width: 10rem;
+    display: grid;
+    gap: 0.35rem;
+}
+
+.sop-module .sop-review-status {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    color: var(--muted, #52627a);
+}
+
+.sop-module .sop-review-status svg {
+    width: 0.9rem;
+    height: 0.9rem;
+}
+
+.sop-module .sop-review-status[data-decision="approved"] { color: #146c43; }
+.sop-module .sop-review-status[data-decision="revision"] { color: #846100; }
+.sop-module .sop-review-status[data-decision="rejected"] { color: #b02a37; }
+
+.sop-dialog.sop-dialog-editor {
+    width: min(96vw, 1160px);
 }
 
 .sop-module .sop-readonly-list dt {

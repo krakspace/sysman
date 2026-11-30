@@ -6,13 +6,8 @@ return [
         'Dalam Pengajuan' => 'pengelolaan.dalam-pengajuan',
         'Perlu Revisi' => 'pengelolaan.perlu-revisi',
     ],
-    'Pemeriksaan SOP' => [
-        'Antrean Supervisor' => 'pemeriksaan.antrean-supervisor',
-    ],
     'Pustaka SOP' => [
-        'SOP Berlaku' => 'pustaka.sop-berlaku',
-        'Seluruh SOP Terbit' => 'pustaka.seluruh-sop-terbit',
-        'Arsip SOP' => 'pustaka.arsip-sop',
+        'Daftar SOP' => 'pustaka.sop-berlaku',
     ],
     'Verifikasi Dokumen' => [
         'Cek Status SOP' => 'verifikasi.cek-status-sop',

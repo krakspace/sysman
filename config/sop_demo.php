@@ -6,6 +6,7 @@ return [
             'number' => 'SOP-ADM-001',
             'title' => 'Serah Terima Dokumen Unit',
             'revision' => '2',
+            'parentId' => '4355bcc4-4058-50fd-816c-ba984bdb730c',
             'unit' => 'Administrasi',
             'status' => 'Berlaku',
             'effective' => '2026-02-01',
@@ -23,6 +24,7 @@ return [
             'revision' => '1',
             'unit' => 'Administrasi',
             'status' => 'Tergantikan',
+            'statusNote' => 'Digantikan oleh Revisi 2.',
             'effective' => '2025-06-01',
             'sha256' => '741562dac320c1298556d654046a835ade644f1092c183c97fc204af87e75f46',
             'decisions' => [
@@ -38,6 +40,7 @@ return [
             'revision' => '1',
             'unit' => 'Administrasi',
             'status' => 'Dicabut',
+            'statusNote' => 'SOP dicabut untuk peninjauan ulang oleh unit penyusun.',
             'effective' => '2025-08-12',
             'sha256' => '48ca4e1b700f50445f6649e085ca3d0f0c3b3f9685bbb29714007a0b738f6067',
             'decisions' => [
@@ -53,6 +56,7 @@ return [
             'revision' => '1',
             'unit' => 'Administrasi',
             'status' => 'Diarsipkan',
+            'statusNote' => 'SOP diarsipkan setelah masa berlakunya berakhir.',
             'effective' => '2024-04-01',
             'sha256' => 'b6f70b25c19aaf2ca0820916336a68a8bde23ca974a1b68e9d69ad6af98030f4',
             'decisions' => [

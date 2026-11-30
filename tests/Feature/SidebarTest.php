@@ -17,6 +17,8 @@ class SidebarTest extends TestCase
             ->assertDontSeeText('Tugas Saya')
             ->assertDontSeeText('Buat SOP')
             ->assertDontSeeText('Draf Unit')
+            ->assertDontSeeText('Antrean Supervisor')
+            ->assertDontSeeText('Pemeriksaan SOP')
             ->assertSeeTextInOrder([
                 'Beranda',
                 'Pengelolaan SOP',
@@ -24,9 +26,7 @@ class SidebarTest extends TestCase
                 'Dalam Pengajuan',
                 'Perlu Revisi',
                 'Pustaka SOP',
-                'SOP Berlaku',
-                'Seluruh SOP Terbit',
-                'Arsip SOP',
+                'Daftar SOP',
                 'Verifikasi Dokumen',
                 'Cek Status SOP',
                 'Periksa PDF',
@@ -112,7 +112,7 @@ class SidebarTest extends TestCase
                     'aria-label="Breadcrumb"',
                     '<span>'.e($section).'</span>',
                     '<span aria-current="page">'.e($label).'</span>',
-                    '<h1>'.e($label).'</h1>',
+                    '>'.e($label).'</h1>',
                 ]);
             }
         }

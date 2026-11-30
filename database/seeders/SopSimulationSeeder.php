@@ -25,14 +25,19 @@ class SopSimulationSeeder extends Seeder
             $permissions = [
                 'viewer' => ['sop.view'],
                 'drafter' => ['sop.view', 'sop.draft', 'sop.submit'],
-                'supervisor' => ['sop.view', 'sop.review', 'sop.sign'],
-                'administrator' => ['sop.view', 'sop.configure', 'sop.archive', 'sop.revoke'],
+                'supervisor' => ['sop.view', 'sop.review'],
+                'signer' => ['sop.sign'],
+                'administrator' => ['sop.view', 'sop.configure', 'sop.archive', 'sop.revoke', 'sop.audit'],
             ];
             foreach ($permissions as $roleName => $names) {
                 $role = Role::findOrCreate($roleName, 'web');
                 foreach ($names as $name) {
                     $role->givePermissionTo(Permission::findOrCreate($name, 'web'));
                 }
+            }
+            $supervisor = Role::findByName('supervisor', 'web');
+            if ($supervisor->hasPermissionTo('sop.sign')) {
+                $supervisor->revokePermissionTo('sop.sign');
             }
 
             DB::table('organizations')->insertOrIgnore(['id' => 'ADM', 'code' => 'ADM', 'name' => 'Administrasi']);
@@ -61,6 +66,9 @@ class SopSimulationSeeder extends Seeder
                     $user->forceFill(['name' => $name, 'password' => self::PASSWORD])->save();
                 }
                 $user->assignRole($role);
+                if ($username === 'direktur') {
+                    $user->assignRole('signer');
+                }
                 DB::table('positions')->insertOrIgnore(['name' => $position]);
                 DB::table('employees')->insertOrIgnore([
                     'employee_code' => 'SIM-'.$username, 'user_id' => $user->id, 'organization_id' => 'ADM',

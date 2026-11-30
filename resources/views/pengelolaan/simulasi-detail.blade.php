@@ -51,7 +51,7 @@
         <form id="finalizeForm" class="card card-body shadow-sm mt-4" action="{{ route('sim.finalize', $document->id) }}" method="post" enctype="multipart/form-data">@csrf
             <h2 class="h5">Finalisasi Direktur</h2>
             <input type="hidden" name="revision" value="{{ $revision->id }}">
-            <label for="finalPassword">Konfirmasi kata sandi untuk menerbitkan PDF revisi ini</label>
+            <label for="finalPassword">Konfirmasi kata sandi untuk menandatangani dan menerbitkan PDF dalam simulasi</label>
             <input id="finalPassword" type="password" name="password" required autocomplete="current-password" class="form-control my-2">
             <input type="file" name="pdf" hidden>
             <div><button class="btn btn-primary">Finalisasi dan terbitkan PDF</button></div>

@@ -9,6 +9,14 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsurePageAccess
 {
+    public const SOP_REVIEW = 'pemeriksaan.antrean-supervisor';
+
+    public const SOP_LIBRARY = 'pustaka.sop-berlaku';
+
+    public const SOP_LIBRARY_ARCHIVE = 'pustaka.arsip-sop';
+
+    public const SOP_LIBRARY_ALL = 'pustaka.seluruh-sop-terbit';
+
     /**
      * Handle an incoming request.
      *
@@ -23,13 +31,24 @@ class EnsurePageAccess
 
     public static function allows(Request $request, string $page): bool
     {
+        return self::allowsAny($request, self::equivalentPages($page));
+    }
+
+    public static function allowsLibraryFilter(Request $request, bool $active): bool
+    {
+        return self::allowsAny($request, [$active ? self::SOP_LIBRARY : self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL]);
+    }
+
+    /** @param list<string> $pages */
+    private static function allowsAny(Request $request, array $pages): bool
+    {
         $user = $request->user('web');
         if (! $user?->is_active) {
             return false;
         }
 
-        return EnsureSuperAdmin::allows($request) || (self::isUserPage($page)
-            && $user->getPermissionsViaRoles()->where('guard_name', 'web')->contains('name', self::permission($page)));
+        return EnsureSuperAdmin::allows($request) || $user->getPermissionsViaRoles()->where('guard_name', 'web')
+            ->whereIn('name', array_map(self::permission(...), array_filter($pages, self::isUserPage(...))))->isNotEmpty();
     }
 
     public static function isUserPage(string $page): bool
@@ -40,10 +59,28 @@ class EnsurePageAccess
     /** @return array<string, array<string, string>> */
     public static function userPages(): array
     {
-        return array_filter(array_map(
+        $groups = array_filter(array_map(
             fn (array $items): array => array_filter($items, self::isUserPage(...)),
             config('sidebar'),
         ));
+        $groups['Pengelolaan SOP']['Beri keputusan pemeriksaan'] = self::SOP_REVIEW;
+        $groups['Pustaka SOP'] = [
+            'Lihat SOP berlaku' => self::SOP_LIBRARY,
+            'Lihat SOP tidak berlaku' => self::SOP_LIBRARY_ARCHIVE,
+        ];
+
+        return $groups;
+    }
+
+    /** @return list<string> */
+    private static function equivalentPages(string $page): array
+    {
+        return match ($page) {
+            'pengelolaan.dalam-pengajuan' => [$page, self::SOP_REVIEW],
+            self::SOP_LIBRARY => [$page, self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL],
+            self::SOP_LIBRARY_ARCHIVE => [$page, self::SOP_LIBRARY_ALL],
+            default => [$page],
+        };
     }
 
     public static function permission(string $page): string

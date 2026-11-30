@@ -33,9 +33,8 @@ class SimulationWorkflow
             };
             DB::table('sop_revisions')->where('id', $revision)->update(['revision_status' => $status]);
             DB::table('sops')->where('id', $sop)->update(['status' => $status, 'updated_by' => $user->id, 'updated_at' => now()]);
-            DB::table('audit_trails')->insert([
-                'entity_type' => 'sop_revision', 'entity_id' => $revision, 'action' => $decision,
-                'actor_id' => $user->id, 'metadata' => json_encode(['approval_uuid' => $uuid]), 'created_at' => now('UTC'),
+            SimulationActivity::record($revision, $user, $decision, [
+                'approval_uuid' => $uuid, 'reviewer_role' => $step->role, 'note' => $note,
             ]);
 
             return true;

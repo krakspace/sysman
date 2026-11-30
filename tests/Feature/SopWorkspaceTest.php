@@ -15,33 +15,34 @@ class SopWorkspaceTest extends TestCase
         $this->authenticateSuperAdmin();
     }
 
-    public function test_draf_sop_places_editor_and_pdf_preview_above_draft_and_audit_history_table(): void
+    public function test_draf_sop_starts_with_saved_drafts_and_keeps_submission_in_the_editor(): void
     {
         $response = $this->get(route('pengelolaan.draf-sop'));
 
         $response->assertOk()
             ->assertSee('data-page-mode="draft"', false)
             ->assertSeeHtmlInOrder([
-                '<h1>Draf SOP</h1>',
+                'id="draftListView"',
+                'Draf SOP</h1>',
                 'id="newDraftBtn"',
-                'id="saveDraftBtn"',
-                'id="submitSopBtn"',
-                'id="draftRevisionBanner"',
-                'Editor Formulir SOP',
+                'Draf tersimpan',
+                'id="draftList"',
+                'id="draftEditorView" hidden',
+                'id="backToDrafts"',
+                'Formulir SOP',
                 'id="fields"',
+                'id="submitSopBtn"',
                 'Pratinjau PDF',
                 'id="paper"',
-                'Daftar Draf & Riwayat Revisi',
-                'data-draft-filter="active"',
-                'data-draft-filter="history"',
-                'id="draftSearchInput"',
-                'id="draftListBody"',
             ])
+            ->assertDontSee('id="saveDraftBtn"', false)
+            ->assertDontSee('id="draftHistory"', false)
+            ->assertDontSee('id="draftBackups"', false)
             ->assertSee(asset('modul-sop-pdf/blade-sop.css'), false)
             ->assertSee(asset('modul-sop-pdf/blade-sop.js'), false);
     }
 
-    public function test_dalam_pengajuan_renders_table_only_with_pdf_preview_modal(): void
+    public function test_dalam_pengajuan_renders_reviewer_statuses_and_pdf_preview_without_a_draft_shortcut(): void
     {
         $response = $this->get(route('pengelolaan.dalam-pengajuan'));
 
@@ -49,31 +50,36 @@ class SopWorkspaceTest extends TestCase
             ->assertSee('data-page-mode="in_review"', false)
             ->assertDontSee('id="fields"', false)
             ->assertDontSee('id="paper"', false)
+            ->assertDontSeeText('Buka Draf SOP')
             ->assertSeeHtmlInOrder([
                 '<h1>Dalam Pengajuan</h1>',
                 'Daftar SOP Dalam Pengajuan',
                 'id="reviewSearchInput"',
                 'id="reviewListBody"',
+                'id="reviewStatusIcons"',
                 'id="large"',
                 'id="modalDownloadPdfBtn"',
                 'id="pdfViewer"',
             ]);
     }
 
-    public function test_perlu_revisi_renders_table_only_and_routes_revision_to_draf_sop(): void
+    public function test_perlu_revisi_has_an_editor_modal_with_reviewer_notes_and_submission(): void
     {
         $response = $this->get(route('pengelolaan.perlu-revisi'));
 
         $response->assertOk()
             ->assertSee('data-page-mode="needs_revision"', false)
-            ->assertSee('data-draf-sop-url="'.route('pengelolaan.draf-sop').'"', false)
-            ->assertDontSee('id="fields"', false)
-            ->assertDontSee('id="paper"', false)
+            ->assertDontSeeText('Buka Draf SOP')
             ->assertSeeHtmlInOrder([
                 '<h1>Perlu Revisi</h1>',
                 'Daftar SOP Perlu Revisi',
                 'id="revisionSearchInput"',
                 'id="revisionListBody"',
+                '<dialog id="revisionEditor"',
+                'id="revisionEditorNote"',
+                'id="fields"',
+                'Ajukan revisi',
+                'id="paper"',
                 'id="large"',
                 'id="pdfViewer"',
             ]);
