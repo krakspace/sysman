@@ -12,7 +12,9 @@
 <aside class="navbar navbar-vertical navbar-expand-lg d-print-none app-sidebar" id="app-sidebar">
     <div class="container-fluid">
         <a class="navbar-brand justify-content-start gap-2" href="{{ route('dashboard') }}">
-            <img class="sidebar-logo" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" alt="" width="198" height="83">
+            <span class="sidebar-logo-frame">
+                <img class="sidebar-logo" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" alt="" width="198" height="83">
+            </span>
             <span class="text-start">
                 <span class="d-block fs-4">Sistem Management</span>
                 <span class="d-block fs-5 fw-normal text-secondary">Krakatau Medika</span>

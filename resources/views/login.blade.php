@@ -7,7 +7,7 @@
     @include('partials.tabler')
 </head>
 <body>
-    <main class="page page-center">
+    <main class="page page-center auth-page">
         <div class="container-tight py-4">
             <header class="text-center mb-4">
                 <img src="{{ asset('ihc-login.png') }}" alt="IHC – Indonesia Healthcare Corporation Group" width="144" height="96">
@@ -15,7 +15,7 @@
                 <p class="text-secondary mb-0">Rumah Sakit Krakatau Medika</p>
             </header>
 
-            <section class="card card-md" aria-labelledby="login-title">
+            <section class="card card-md auth-card" aria-labelledby="login-title">
                 <div class="card-body">
                     <h1 id="login-title" class="h2 text-center mb-4">Masuk ke akun</h1>
 

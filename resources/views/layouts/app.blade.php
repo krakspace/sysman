@@ -11,6 +11,7 @@
     <script defer src="{{ asset('tabler/tabler.min.js') }}"></script>
 </head>
 <body>
+    <a class="app-skip-link visually-hidden-focusable" href="#app-main">Lewati ke konten utama</a>
     <div class="page">
         @include('partials.sidebar')
 
@@ -19,7 +20,7 @@
 
             <button class="sidebar-backdrop" type="button" aria-label="Tutup sidebar" tabindex="-1"></button>
 
-            <main class="flex-fill" id="app-main">
+            <main class="flex-fill" id="app-main" tabindex="-1">
                 @auth('web')
                     @if (session()->has(\App\Http\Controllers\UserImpersonationController::SESSION_KEY))
                         <div class="container-xl mt-3">
@@ -35,7 +36,7 @@
                     @endif
                 @endauth
 
-                <header class="page-header mt-4">
+                <header class="page-header app-page-header">
                     <div class="container-xl">
                         @yield('breadcrumbs')
                         @section('page-heading')

@@ -1,9 +1,118 @@
 :root {
-    --app-navbar-height: 3.5rem;
+    --app-navbar-height: 4rem;
 }
 
 .app-navbar {
     min-height: var(--app-navbar-height);
+    background: var(--surface);
+    border-block-end: 1px solid var(--line);
+    box-shadow: none;
+}
+
+.app-skip-link {
+    position: fixed;
+    z-index: 1040;
+    inset: .5rem auto auto .5rem;
+    padding: .65rem 1rem;
+    background: var(--surface);
+    border-radius: .5rem;
+}
+
+#app-main {
+    min-inline-size: 0;
+    scroll-margin-block-start: var(--app-navbar-height);
+}
+
+.app-page-header {
+    margin-block-start: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.app-page-header .page-title {
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    letter-spacing: -.025em;
+}
+
+.app-sidebar {
+    background: var(--surface);
+    border-inline-end: 1px solid var(--line);
+    box-shadow: none;
+}
+
+.app-sidebar .navbar-brand {
+    min-block-size: var(--app-navbar-height);
+}
+
+.app-sidebar .navbar-nav {
+    gap: .25rem;
+    padding-block-start: .75rem;
+}
+
+.app-sidebar .nav-link {
+    min-block-size: 2.75rem;
+    border-radius: .5rem;
+    padding-inline: .75rem;
+}
+
+.app-sidebar .nav-link:hover,
+.app-sidebar [aria-current="page"] {
+    background: var(--blue-soft);
+    color: var(--blue-dark);
+}
+
+.app-sidebar [aria-current="page"] {
+    font-weight: 700;
+}
+
+.app-sidebar .nav-item.active::after {
+    display: none;
+}
+
+.sidebar-logo-frame {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    background: var(--blue-soft);
+    border-radius: .5rem;
+}
+
+.dashboard-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+}
+
+.dashboard-metric {
+    --metric-tint: var(--blue-soft);
+}
+
+.dashboard-metric[data-metric="revision"] {
+    --metric-tint: #fff4df;
+}
+
+.dashboard-metric[data-metric="active"] {
+    --metric-tint: var(--green-soft);
+}
+
+.dashboard-metric[data-metric="inactive"] {
+    --metric-tint: #eef2f7;
+}
+
+.dashboard-metric-icon {
+    display: grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border-radius: .65rem;
+    background: var(--metric-tint);
+}
+
+.dashboard-metric-count {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
 }
 
 .app-account .nav-link {
@@ -15,10 +124,16 @@
 }
 
 .sidebar-logo {
-    width: 2rem;
-    height: 2rem;
-    object-fit: cover;
+    width: 1.55rem;
+    height: 1.55rem;
+    object-fit: contain;
     object-position: left center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-metric {
+        transition: none;
+    }
 }
 
 .sidebar-submenu {

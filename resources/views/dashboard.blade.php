@@ -3,7 +3,7 @@
 @use('App\Http\Middleware\EnsurePageAccess')
 
 @section('title', 'Beranda')
-@section('description', 'Ringkasan SOP di browser ini.')
+@section('description', 'Pantau draf, pengajuan, dan status dokumen SOP.')
 
 @section('page-actions')
     @if (EnsurePageAccess::allows(request(), 'verifikasi.cek-status-sop'))
@@ -45,19 +45,21 @@
     @if ($cards !== [])
         @include('partials.sop.assets', ['summaryOnly' => true])
 
-        <ul id="sop-module-root" class="row row-cards list-unstyled mb-0" data-page-mode="dashboard" aria-label="Ringkasan SOP" role="list">
+        <ul id="sop-module-root" class="dashboard-metrics list-unstyled mb-0" data-page-mode="dashboard" aria-label="Ringkasan SOP" role="list">
             @foreach ($cards as $metric => [$label, $description, $icon, $url])
-                <li class="col-sm-6 col-xl-4">
-                    <a class="card card-link h-100" href="{{ $url }}">
+                <li>
+                    <a class="card card-link dashboard-metric h-100" data-metric="{{ $metric }}" href="{{ $url }}">
                         <div class="card-body">
-                            <div class="d-flex align-items-center gap-2 mb-2">
-                                <img class="flex-shrink-0" src="{{ asset('tabler/icons/'.$icon.'.svg') }}" width="24" height="24" alt="">
-                                <h2 class="card-title mb-0">{{ $label }}</h2>
+                            <div class="d-flex align-items-center gap-2 mb-3">
+                                <span class="dashboard-metric-icon">
+                                    <img src="{{ asset('tabler/icons/'.$icon.'.svg') }}" width="22" height="22" alt="">
+                                </span>
                                 <span class="ms-auto text-secondary">
                                     @include('partials.icon', ['path' => 'M5 12h14m-6-6 6 6-6 6'])
                                 </span>
                             </div>
-                            <div class="h1 mb-1" data-sop-count="{{ $metric }}" data-base-count="{{ $libraryTotals->get($metric, 0) }}">{{ $libraryTotals->get($metric, '—') }}</div>
+                            <h2 class="card-title mb-1">{{ $label }}</h2>
+                            <div class="dashboard-metric-count mb-2" data-sop-count="{{ $metric }}" data-base-count="{{ $libraryTotals->get($metric, 0) }}">{{ $libraryTotals->get($metric, '—') }}</div>
                             <p class="text-secondary mb-0">{{ $description }}</p>
                         </div>
                     </a>

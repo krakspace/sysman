@@ -7,6 +7,7 @@
                 @include('partials.icon', ['path' => 'M4 6h16M4 12h16M4 18h16'])
             </button>
             <a class="navbar-brand m-0 d-lg-none fs-3 text-truncate" href="{{ route('dashboard') }}">Sistem Management</a>
+            <span class="d-none d-lg-inline text-secondary fw-medium">Rumah Sakit Krakatau Medika</span>
         </div>
 
         @if ($account)
