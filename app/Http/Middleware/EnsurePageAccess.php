@@ -65,6 +65,7 @@ class EnsurePageAccess
         ));
         $groups['Pengelolaan SOP']['Beri keputusan pemeriksaan'] = self::SOP_REVIEW;
         $groups['Pustaka SOP'] = [
+            'Master List SOP' => 'pustaka.master-list',
             'Lihat SOP berlaku' => self::SOP_LIBRARY,
             'Lihat SOP tidak berlaku' => self::SOP_LIBRARY_ARCHIVE,
         ];
