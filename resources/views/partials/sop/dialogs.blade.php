@@ -1,7 +1,7 @@
 {{-- Full PDF Preview Dialog --}}
-<dialog id="large" class="sop-dialog sop-dialog-lg" aria-label="Pratinjau PDF">
-    <div class="sop-dialog-head">
-        <h2 id="pdfModalTitle" class="h6 fw-bold mb-0 text-truncate">Pratinjau Dokumen PDF</h2>
+<dialog id="large" class="modal-content sop-dialog sop-dialog-lg" aria-label="Pratinjau PDF">
+    <div class="modal-header flex-wrap justify-content-between gap-2">
+        <h2 id="pdfModalTitle" class="modal-title">Pratinjau Dokumen PDF</h2>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
             <button id="modalDownloadPdfBtn" type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
                 <i data-icon="download"></i>
@@ -20,12 +20,12 @@
 </dialog>
 
 @if (!empty($includeReviewModal))
-    <dialog id="decisionDialog" class="sop-dialog" aria-labelledby="decisionTitle">
-        <div class="sop-dialog-head">
-            <h2 id="decisionTitle" class="h6 fw-bold mb-0">Keputusan pemeriksaan</h2>
+    <dialog id="decisionDialog" class="modal-content sop-dialog" aria-labelledby="decisionTitle">
+        <div class="modal-header flex-wrap justify-content-between gap-2">
+            <h2 id="decisionTitle" class="modal-title">Keputusan pemeriksaan</h2>
             <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close">Tutup</button>
         </div>
-        <div class="p-3 p-md-4">
+        <div class="modal-body">
             <p id="decisionSummary"></p>
             <div id="reviewNoteGroup" class="mb-3">
                 <label for="reviewNote" class="form-label">Catatan pemeriksa</label>

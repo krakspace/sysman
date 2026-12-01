@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\SimulationActivity;
 use App\Services\SimulationWorkflow;
+use App\Services\SopStatus;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -41,7 +42,7 @@ class SimulationController extends Controller
 
         return DB::table('sops')->where('organization_id', $user->organization_id)
             ->where(function (Builder $query) use ($user) {
-                $query->where('created_by', $user->id)->orWhere('status', 'PUBLISHED')
+                $query->where('created_by', $user->id)->orWhere('status', SopStatus::Signed->value)
                     ->orWhereIn('current_revision_id', DB::table('approval_steps')
                         ->select('revision_id')->where('approver_user_id', $user->id));
             });
@@ -56,7 +57,7 @@ class SimulationController extends Controller
     {
         $user = $this->user();
         abort_unless($user->can('sop.sign'), 403);
-        $documents = $this->visible()->where('status', 'APPROVED')
+        $documents = $this->visible()->where('status', SopStatus::Approved->value)
             ->whereIn('current_revision_id', DB::table('approval_steps')->select('revision_id')
                 ->where('role', 'direktur')->where('decision', 'setuju')->where('approver_user_id', $user->id))
             ->orderByDesc('updated_at')->get();
@@ -74,10 +75,10 @@ class SimulationController extends Controller
             DB::table('sops')->insert(['id' => $id, 'sop_code' => 'SIM-'.Str::upper(Str::random(10)),
                 'sop_title' => 'Draf baru', 'created_by' => $user->id, 'organization_id' => $user->organization_id,
                 'category_id' => DB::table('sop_categories')->where('code', 'ADM')->firstOrFail()->id,
-                'status' => 'DRAFT', 'visibility' => 'private', 'created_at' => now(), 'updated_at' => now()]);
+                'status' => SopStatus::Draft->value, 'visibility' => 'private', 'created_at' => now(), 'updated_at' => now()]);
             DB::table('sop_revisions')->insert(['id' => $revision, 'sop_id' => $id,
                 'template_id' => DB::table('sop_templates')->where('is_active', true)->firstOrFail()->id,
-                'revision_number' => 1, 'version' => '1', 'revision_status' => 'DRAFT', 'content' => '{}']);
+                'revision_number' => 1, 'version' => '1', 'revision_status' => SopStatus::Draft->value, 'content' => '{}']);
             DB::table('sops')->where('id', $id)->update(['current_revision_id' => $revision]);
             SimulationActivity::record($revision, $user, 'created');
         });
@@ -102,10 +103,10 @@ class SimulationController extends Controller
             ->orderByDesc('rev.revision_number')->orderBy('level')->get(['steps.*', 'users.name', 'rev.revision_number']);
         $current = $history->where('revision_id', $revision->id);
         $user = $this->user();
-        $editable = $document->status === 'DRAFT' && $document->created_by === $user->id && $user->can('sop.draft');
-        $canReview = $document->status === 'IN_REVIEW' && $user->can('sop.review')
+        $editable = $document->status === SopStatus::Draft->value && $document->created_by === $user->id && $user->can('sop.draft');
+        $canReview = $document->status === SopStatus::InReview->value && $user->can('sop.review')
             && $current->firstWhere('decision', null)?->approver_user_id === $user->id;
-        $canFinalize = $document->status === 'APPROVED' && $user->can('sop.sign')
+        $canFinalize = $document->status === SopStatus::Approved->value && $user->can('sop.sign')
             && $current->firstWhere('role', 'direktur')?->approver_user_id === $user->id;
 
         return view('pengelolaan.simulasi-detail', compact('document', 'revision', 'data', 'user', 'editable', 'canReview', 'canFinalize', 'history'));
@@ -139,7 +140,7 @@ class SimulationController extends Controller
         $token = DB::transaction(function () use ($sop, $input, $data, $submit, $user) {
             $document = $this->visible()->where('id', $sop)->firstOrFail();
             abort_unless($document->created_by === $user->id, 403);
-            abort_unless($document->status === 'DRAFT' && $document->current_revision_id === $input['revision'], 409);
+            abort_unless($document->status === SopStatus::Draft->value && $document->current_revision_id === $input['revision'], 409);
             $revision = DB::table('sop_revisions')->where('id', $input['revision'])->firstOrFail();
             abort_unless(hash_equals(hash('sha256', $revision->content), $input['token']), 409, 'Draf telah berubah. Muat ulang untuk membandingkan.');
             $data['revision'] = (string) $revision->revision_number;
@@ -147,7 +148,7 @@ class SimulationController extends Controller
             if (! $submit && $content === $revision->content) {
                 return hash('sha256', $content);
             }
-            $status = $submit ? 'IN_REVIEW' : 'DRAFT';
+            $status = $submit ? SopStatus::InReview->value : SopStatus::Draft->value;
             DB::table('sop_revisions')->where('id', $revision->id)->update(['content' => $content, 'revision_status' => $status]
                 + ($submit ? ['submitted_by' => $user->id, 'submitted_at' => now(), 'locked_at' => now()] : []));
             DB::table('sops')->where('id', $sop)->update(['sop_title' => $data['title'], 'sop_code' => $data['number'],
@@ -173,14 +174,14 @@ class SimulationController extends Controller
         DB::transaction(function () use ($sop, $revision) {
             $document = $this->visible()->where('id', $sop)->firstOrFail();
             abort_unless($document->created_by === $this->user()->id && $this->user()->can('sop.draft'), 403);
-            abort_unless($document->status === 'REVISION_REQUIRED' && $document->current_revision_id === $revision, 409);
+            abort_unless($document->status === SopStatus::NeedsRevision->value && $document->current_revision_id === $revision, 409);
             $old = DB::table('sop_revisions')->where('id', $revision)->firstOrFail();
             $id = (string) Str::uuid();
             DB::table('sop_revisions')->insert(['id' => $id, 'sop_id' => $sop, 'template_id' => $old->template_id,
                 'revision_number' => $old->revision_number + 1, 'version' => (string) ($old->revision_number + 1),
-                'content' => $old->content, 'revision_status' => 'DRAFT', 'change_notes' => DB::table('approval_steps')
+                'content' => $old->content, 'revision_status' => SopStatus::Draft->value, 'change_notes' => DB::table('approval_steps')
                     ->where('revision_id', $revision)->where('decision', 'tolak')->value('note')]);
-            DB::table('sops')->where('id', $sop)->update(['current_revision_id' => $id, 'status' => 'DRAFT', 'updated_at' => now()]);
+            DB::table('sops')->where('id', $sop)->update(['current_revision_id' => $id, 'status' => SopStatus::Draft->value, 'updated_at' => now()]);
             SimulationActivity::record($id, $this->user(), 'revised', [
                 'parent_revision' => $old->revision_number,
             ]);
@@ -209,7 +210,7 @@ class SimulationController extends Controller
         DB::transaction(function () use ($sop, $user, $data) {
             $document = $this->visible()->where('id', $sop)->firstOrFail();
             $id = $document->current_revision_id;
-            abort_unless($document->status === 'APPROVED' && $id === $data['revision'], 409);
+            abort_unless($document->status === SopStatus::Approved->value && $id === $data['revision'], 409);
             abort_unless(DB::table('approval_steps')->where('revision_id', $id)->where('role', 'direktur')
                 ->where('decision', 'setuju')->where('approver_user_id', $user->id)->exists(), 403);
             $template = DB::table('sop_revisions')->where('id', $id)->value('template_id');
@@ -222,9 +223,9 @@ class SimulationController extends Controller
                 'signer_user_id' => $user->id, 'signer_snapshot' => json_encode(['name' => $user->name, 'unit' => $user->organization_code]),
                 'sign_mode' => 'simulation', 'sign_uuid' => $signature, 'signed_at' => now('UTC')]);
             SimulationActivity::record($id, $user, 'signed', ['sign_uuid' => $signature]);
-            DB::table('sop_revisions')->where('id', $id)->update(['revision_status' => 'PUBLISHED', 'published_at' => now(),
+            DB::table('sop_revisions')->where('id', $id)->update(['revision_status' => SopStatus::Signed->value, 'published_at' => now(),
                 'final_pdf' => base64_encode($pdf), 'sha256_hash' => hash('sha256', $pdf)]);
-            DB::table('sops')->where('id', $sop)->update(['status' => 'PUBLISHED', 'effective_date' => today(), 'updated_at' => now()]);
+            DB::table('sops')->where('id', $sop)->update(['status' => SopStatus::Signed->value, 'effective_date' => today(), 'updated_at' => now()]);
             SimulationActivity::record($id, $user, 'published', ['sign_uuid' => $signature]);
         });
 
@@ -233,7 +234,7 @@ class SimulationController extends Controller
 
     public function pdf(string $sop): Response
     {
-        $document = $this->visible()->where('id', $sop)->where('status', 'PUBLISHED')->firstOrFail();
+        $document = $this->visible()->where('id', $sop)->where('status', SopStatus::Signed->value)->firstOrFail();
         $revision = DB::table('sop_revisions')->where('id', $document->current_revision_id)->firstOrFail();
 
         return response(base64_decode($revision->final_pdf, true), 200, ['Content-Type' => 'application/pdf',

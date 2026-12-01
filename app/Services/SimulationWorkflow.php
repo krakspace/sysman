@@ -18,7 +18,7 @@ class SimulationWorkflow
             $pending = DB::table('approval_steps')->where('revision_id', $revision)->whereNull('decision');
             $step = (clone $pending)->orderBy('level')->first();
             if (! $step || $step->approver_user_id !== $user->id ||
-                DB::table('sop_revisions')->where('id', $revision)->value('revision_status') !== 'IN_REVIEW') {
+                DB::table('sop_revisions')->where('id', $revision)->value('revision_status') !== SopStatus::InReview->value) {
                 return false;
             }
             $uuid = (string) Str::uuid();
@@ -27,12 +27,12 @@ class SimulationWorkflow
                 'approver_snapshot' => json_encode(['name' => $user->name, 'role' => $step->role, 'unit' => $user->organization_code]),
             ]);
             $status = match (true) {
-                $decision === 'tolak' => 'REVISION_REQUIRED',
-                $pending->doesntExist() => 'APPROVED',
-                default => 'IN_REVIEW',
+                $decision === 'tolak' => SopStatus::NeedsRevision,
+                $pending->doesntExist() => SopStatus::Approved,
+                default => SopStatus::InReview,
             };
-            DB::table('sop_revisions')->where('id', $revision)->update(['revision_status' => $status]);
-            DB::table('sops')->where('id', $sop)->update(['status' => $status, 'updated_by' => $user->id, 'updated_at' => now()]);
+            DB::table('sop_revisions')->where('id', $revision)->update(['revision_status' => $status->value]);
+            DB::table('sops')->where('id', $sop)->update(['status' => $status->value, 'updated_by' => $user->id, 'updated_at' => now()]);
             SimulationActivity::record($revision, $user, $decision, [
                 'approval_uuid' => $uuid, 'reviewer_role' => $step->role, 'note' => $note,
             ]);

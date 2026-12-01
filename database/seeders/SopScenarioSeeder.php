@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Services\SopStatus;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -29,12 +30,15 @@ class SopScenarioSeeder extends Seeder
                 }
                 $current = $document['current_revision_id'];
                 $document['current_revision_id'] = null;
+                $document['status'] = SopStatus::fromLabel($document['status'])->value;
                 DB::table('sops')->insert($document + ['category_id' => $category]);
 
                 foreach ($scenario['revisions'] as $revision) {
                     $revision = $this->resolveUsers($revision, $accounts);
                     $revision['content'] = json_encode($revision['content'], JSON_THROW_ON_ERROR);
-                    if ($revision['revision_status'] === 'PUBLISHED') {
+                    $status = SopStatus::fromLabel($revision['revision_status']);
+                    $revision['revision_status'] = $status->value;
+                    if ($status === SopStatus::Signed) {
                         $pdf = file_get_contents($directory.'/distribusi-surat.pdf');
                         if (! hash_equals($revision['sha256_hash'], hash('sha256', $pdf))) {
                             throw new LogicException('Checksum PDF contoh tidak cocok.');

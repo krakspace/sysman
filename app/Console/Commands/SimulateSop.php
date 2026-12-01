@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Services\SimulationDatabase;
 use App\Services\SimulationWorkflow;
+use App\Services\SopStatus;
 use Database\Seeders\SopSimulationSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class SimulateSop extends Command
 
         $sop = DB::table('sops')->where('sop_code', 'SIM-ADM-001')->first();
         $this->info($file);
-        $this->line($sop->sop_code.' | '.$sop->sop_title.' | '.$sop->status);
+        $this->line($sop->sop_code.' | '.$sop->sop_title.' | '.SopStatus::from($sop->status)->label());
         $this->table(['Akun', 'Peran', 'Periksa', 'Tanda tangan', 'Log aktivitas'], User::with('roles')->orderBy('username')->get()->map(fn (User $user) => [
             $user->username, $user->getRoleNames()->implode(', '), $user->can('sop.review') ? 'Ya' : 'Tidak',
             $user->can('sop.sign') ? 'Ya' : 'Tidak', $user->can('sop.audit') ? 'Ya' : 'Tidak',
@@ -73,7 +74,8 @@ class SimulateSop extends Command
             }
         }
 
-        $this->line('Status revisi: '.DB::table('sop_revisions')->where('id', $sop->current_revision_id)->value('revision_status'));
+        $revisionStatus = DB::table('sop_revisions')->where('id', $sop->current_revision_id)->value('revision_status');
+        $this->line('Status revisi: '.SopStatus::from($revisionStatus)->label());
         $steps = DB::table('approval_steps')->where('revision_id', $sop->current_revision_id)->orderBy('level')->get();
         $this->table(['Tahap', 'Pemeriksa', 'Keputusan'], $steps->map(fn ($step) => [$step->level, $step->role, $step->decision ?? 'Belum diputuskan']));
 

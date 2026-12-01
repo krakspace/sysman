@@ -1,10 +1,10 @@
-<section class="card sop-card shadow-sm" aria-labelledby="previewTitle">
-    <div class="card-header d-flex align-items-center justify-content-between gap-2">
+<section class="card" aria-labelledby="previewTitle">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-2">
-            <span class="sop-icon-badge preview-badge">
+            <span class="avatar avatar-sm bg-success-lt">
                 <i data-icon="eye"></i>
             </span>
-            <h2 id="previewTitle" class="h6 fw-bold mb-0">Pratinjau PDF</h2>
+            <h2 id="previewTitle" class="card-title">Pratinjau PDF</h2>
         </div>
         <button
             id="expand"

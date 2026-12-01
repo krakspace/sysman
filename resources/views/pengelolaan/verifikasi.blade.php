@@ -9,7 +9,7 @@
         $document = $document ?? ($documents[$uuid] ?? null);
     @endphp
     @unless (request()->routeIs('verifikasi.publik'))
-        <section class="card sop-card shadow-sm mb-4">
+        <section class="card mb-4">
             <form class="card-body p-3 p-md-4" method="get">
                 <label class="form-label fw-semibold" for="verifyUuid">UUID dari QR dokumen</label>
                 <div class="input-group">
@@ -28,10 +28,10 @@
         </section>
     @endunless
     @if ($document)
-        <section class="card sop-card shadow-sm mb-4">
+        <section class="card mb-4">
             <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
-                <h2 class="h6 fw-bold mb-0">{{ $document['title'] }}</h2>
-                <span class="badge text-bg-light border">{{ $document['status'] }}</span>
+                <h2 class="card-title">{{ $document['title'] }}</h2>
+                <span class="badge {{ $document['status'] === 'Berlaku' ? 'bg-success-lt' : 'bg-secondary-lt' }}">{{ $document['status'] }}</span>
             </div>
             <div class="card-body">
                 <p>{{ $document['number'] }} · Revisi {{ $document['revision'] }} · Efektif {{ $document['effective'] }}</p>
@@ -45,8 +45,8 @@
                 <a href="{{ route('pustaka.sop-berlaku', ['q' => $document['number'], 'status' => $document['status'] === 'Berlaku' ? 'berlaku' : 'tidak-berlaku']) }}">Lihat dokumen di pustaka</a>
             </div>
         </section>
-        <section class="card sop-card shadow-sm">
-            <div class="card-header"><h2 class="h6 fw-bold mb-0">Periksa integritas PDF</h2></div>
+        <section class="card">
+            <div class="card-header"><h2 class="card-title">Periksa integritas PDF</h2></div>
             <div class="card-body">
                 <label for="verifyPdf" class="form-label">Pilih salinan PDF (maksimum 20 MB)</label>
                 <input id="verifyPdf" type="file" class="form-control" accept=".pdf,application/pdf" data-hash="{{ $document['sha256'] }}">

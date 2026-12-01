@@ -4,6 +4,7 @@
 @endPushOnce
 
 @pushOnce('scripts')
+    <script>window.sopStatusCodes = {{ Js::from(\App\Services\SopStatus::browserCodes()) }};</script>
     <script defer src="{{ asset('modul-sop-pdf/assets/quill/quill.js') }}"></script>
     <script defer src="{{ asset('modul-sop-pdf/assets/logo-data.js') }}"></script>
     <script defer src="{{ asset('modul-sop-pdf/template.js') }}"></script>

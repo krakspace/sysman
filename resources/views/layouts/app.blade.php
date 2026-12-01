@@ -4,47 +4,69 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') | Sistem Management</title>
-    <link
-    rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css"
-    integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX"
-    crossorigin="anonymous"
-    >
-    <link rel="stylesheet" href="{{ asset('theme.css') }}">
+    @include('partials.tabler')
     <link rel="stylesheet" href="{{ asset('app-shell.css') }}">
     @stack('styles')
     <script src="{{ asset('app-shell.js') }}"></script>
+    <script defer src="{{ asset('tabler/tabler.min.js') }}"></script>
 </head>
 <body>
-    <div class="app-shell">
-        @include('partials.header')
+    <div class="page">
+        @include('partials.sidebar')
 
-        <aside class="app-sidebar" id="app-sidebar">
-            @include('partials.sidebar')
-        </aside>
+        <div class="page-wrapper">
+            @include('partials.header')
 
-        <button class="sidebar-backdrop" type="button" aria-label="Tutup sidebar" tabindex="-1"></button>
+            <button class="sidebar-backdrop" type="button" aria-label="Tutup sidebar" tabindex="-1"></button>
 
-        <main class="app-main" id="app-main">
-            <div class="page-content">
+            <main class="flex-fill" id="app-main">
                 @unless (request()->routeIs('sim.*'))
                     @auth('web')
                         @if (session()->has(\App\Http\Controllers\UserImpersonationController::SESSION_KEY))
-                            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                <span>Anda sedang masuk sebagai <strong>{{ Auth::guard('web')->user()->name }}</strong>.</span>
-                                <form method="post" action="{{ route('admin.impersonation.destroy') }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="btn btn-sm btn-outline-dark" type="submit">Kembali ke Super Admin</button>
-                                </form>
+                            <div class="container-xl mt-3">
+                                <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
+                                    <span>Anda sedang masuk sebagai <strong>{{ Auth::guard('web')->user()->name }}</strong>.</span>
+                                    <form method="post" action="{{ route('admin.impersonation.destroy') }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-sm btn-outline-dark" type="submit">Kembali ke Super Admin</button>
+                                    </form>
+                                </div>
                             </div>
                         @endif
                     @endauth
                 @endunless
-                @yield('breadcrumbs')
-                @yield('content')
-            </div>
-        </main>
+
+                <header class="page-header mt-4">
+                    <div class="container-xl">
+                        @yield('breadcrumbs')
+                        @section('page-heading')
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                <div class="text-break">
+                                    @hasSection('heading')
+                                        <h1 class="page-title">@yield('heading')</h1>
+                                    @else
+                                        <h1 class="page-title">@yield('title')</h1>
+                                    @endif
+                                    @hasSection('description')
+                                        <p class="text-secondary mb-0 mt-1">@yield('description')</p>
+                                    @endif
+                                </div>
+                                @hasSection('page-actions')
+                                    <div class="btn-list">@yield('page-actions')</div>
+                                @endif
+                            </div>
+                        @show
+                    </div>
+                </header>
+
+                <div class="page-body">
+                    <div class="container-xl">
+                        @yield('content')
+                    </div>
+                </div>
+            </main>
+        </div>
     </div>
 
     @stack('scripts')

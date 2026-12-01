@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dalam Pengajuan')
+@section('description', 'Pantau keputusan setiap pemeriksa dan lihat versi SOP yang diajukan.')
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -20,14 +21,9 @@
         data-review-user="{{ request()->user('web')->getKey() }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"
     >
-        <header class="sop-page-header mb-4">
-            <h1>Dalam Pengajuan</h1>
-            <p class="text-muted mb-0 mt-1">Pantau keputusan setiap pemeriksa dan lihat versi SOP yang diajukan.</p>
-        </header>
-
-        <section class="card sop-card shadow-sm" aria-labelledby="reviewTableTitle">
+        <section class="card" aria-labelledby="reviewTableTitle">
             <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <h2 id="reviewTableTitle" class="h6 fw-bold mb-0">Daftar SOP Dalam Pengajuan</h2>
+                <h2 id="reviewTableTitle" class="card-title">Daftar SOP Dalam Pengajuan</h2>
                 <div class="sop-draft-search">
                     <input id="reviewSearchInput" type="search" class="form-control form-control-sm"
                         placeholder="Cari judul, nomor, atau unit" aria-label="Cari SOP dalam pengajuan">
@@ -35,7 +31,7 @@
             </div>
 
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 sop-table">
+                <table class="table table-hover table-vcenter card-table">
                     <thead>
                         <tr>
                             <th scope="col" class="ps-3">Dokumen SOP</th>

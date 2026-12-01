@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Log Aktivitas')
+@section('description', 'Riwayat tindakan yang tersimpan di database simulasi SOP.')
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}">
@@ -16,15 +17,10 @@
 
 @section('content')
     <div class="sop-module">
-        <header class="sop-page-header mb-4">
-            <h1>Log Aktivitas</h1>
-            <p class="text-muted mb-0 mt-1">Riwayat tindakan yang tersimpan di database simulasi SOP.</p>
-        </header>
-
         @if ($activities === null)
             <p class="alert alert-light border" role="status">Database simulasi SOP belum tersedia di lingkungan ini.</p>
         @else
-            <section class="card sop-card shadow-sm" aria-label="Riwayat SOP">
+            <section class="card" aria-label="Riwayat SOP">
                 <form class="card-header d-flex flex-wrap align-items-end gap-3" method="get"
                     action="{{ route($isSimulation ? 'sim.audit' : 'audit.log-aktivitas') }}">
                     <div>
@@ -45,7 +41,7 @@
                 </form>
 
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 sop-table">
+                    <table class="table table-hover table-vcenter card-table">
                         <thead>
                             <tr>
                                 <th scope="col" class="ps-3">Waktu</th>

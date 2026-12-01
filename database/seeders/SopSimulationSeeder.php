@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\SopStatus;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -103,11 +104,11 @@ class SopSimulationSeeder extends Seeder
         DB::table('sops')->insert([
             'id' => $sop, 'sop_code' => 'SIM-ADM-001', 'sop_title' => 'Serah Terima Dokumen Unit',
             'organization_id' => 'ADM', 'category_id' => $category, 'visibility' => 'private',
-            'status' => 'IN_REVIEW', 'created_by' => $users['drafter'], 'created_at' => now(), 'updated_at' => now(),
+            'status' => SopStatus::InReview->value, 'created_by' => $users['drafter'], 'created_at' => now(), 'updated_at' => now(),
         ]);
         DB::table('sop_revisions')->insert([
             'id' => $revision, 'sop_id' => $sop, 'template_id' => $template, 'revision_number' => 1,
-            'version' => '1', 'revision_status' => 'IN_REVIEW', 'submitted_by' => $users['drafter'],
+            'version' => '1', 'revision_status' => SopStatus::InReview->value, 'submitted_by' => $users['drafter'],
             'submitted_at' => now(), 'locked_at' => now(),
             'content' => json_encode(['ops' => [['insert' => "Catat penerimaan dokumen unit.\n"]]]),
         ]);

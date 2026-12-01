@@ -7,14 +7,16 @@
   const pageMode = root.dataset.pageMode || "draft";
   const databaseWorkspace = pageMode.startsWith("simulation_");
   const reviewStages = ["Kepala Unit", "Atasan", "Direktur"];
-  const recordStatuses = ["draft", "in_review", "needs_revision", "rejected", "superseded", "approved", "signed", "expired", "revoked", "archived"];
+  const sopStatus = window.sopStatusCodes;
+  const recordStatusNames = new Map(Object.entries(sopStatus).map(([name, code]) => [code, name]));
   const reviewLabels = {
     pending: "Menunggu",
     approved: "Disetujui",
     revision: "Perlu revisi",
     rejected: "Ditolak"
   };
-  const STORAGE_KEY = "sysman.sop.records.v2";
+  const STORAGE_KEY = "sysman.sop.records.v3";
+  const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
   const ORG_NAME = typeof FIXED_ORGANIZATION === "string" ? FIXED_ORGANIZATION : "PT Krakatau Medika";
 
   const glyphs = {
@@ -114,7 +116,7 @@
     return [
       {
         id: "sop-seed-draft-1",
-        status: "draft",
+        status: sopStatus.draft,
         parentId: null,
         parentRevision: null,
         childDraftId: null,
@@ -125,7 +127,7 @@
       },
       {
         id: "sop-seed-review-1",
-        status: "in_review",
+        status: sopStatus.in_review,
         parentId: null,
         parentRevision: null,
         childDraftId: null,
@@ -150,7 +152,7 @@
       },
       {
         id: "sop-seed-revision-1",
-        status: "needs_revision",
+        status: sopStatus.needs_revision,
         parentId: null,
         parentRevision: null,
         childDraftId: null,
@@ -186,15 +188,25 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       lastStoredSnapshot = raw;
-      if (raw) {
-        const parsed = JSON.parse(raw);
+      const legacy = raw === null ? localStorage.getItem(LEGACY_STORAGE_KEY) : null;
+      if (raw ?? legacy) {
+        const parsed = JSON.parse(raw ?? legacy);
         if (Array.isArray(parsed)) {
+          let migrated = false;
+          for (const record of parsed) {
+            if (typeof record?.status === "string" && Object.hasOwn(sopStatus, record.status)) {
+              record.status = sopStatus[record.status];
+              migrated = true;
+            }
+          }
+          if (migrated || legacy !== null) saveRecords(parsed);
+
           return parsed
             .filter(
               (r) =>
                 r &&
                 typeof r.id === "string" &&
-                recordStatuses.includes(r.status)
+                recordStatusNames.has(r.status)
             )
             .map((r) => ({
               id: r.id,
@@ -255,11 +267,11 @@
     records = loadRecords();
     if (pageMode === "draft") {
       const current = findRecord(activeRecordId);
-      if (previous && (current?.status !== "draft" || previous.updatedAt !== current.updatedAt)) {
+      if (previous && (current?.status !== sopStatus.draft || previous.updatedAt !== current.updatedAt)) {
         if (hasUnsavedDraftChanges) {
           notify("Draf berubah di tab lain. Salin perubahan yang belum tersimpan sebelum membuka ulang draf.");
           hasDraftConflict = true;
-        } else if (current?.status === "draft") {
+        } else if (current?.status === sopStatus.draft) {
           loadRecordIntoWorkspace(current);
           notify("Draf diperbarui dari tab lain.");
         } else {
@@ -316,11 +328,11 @@
     const rev = normalizeRevision(data.revision);
     if (!activeRecordId && pageMode === "draft") {
       badge.textContent = "Draf Baru · Revisi " + rev;
-      badge.className = "badge text-bg-success-subtle text-success-emphasis border border-success-subtle";
+      badge.className = "badge bg-success-lt text-success";
     } else {
       const prefix = data.number?.trim() ? data.number.trim() + " · " : "";
       badge.textContent = prefix + "Revisi " + rev;
-      badge.className = "badge text-bg-primary-subtle text-primary-emphasis border border-primary-subtle";
+      badge.className = "badge bg-primary-lt text-primary";
     }
   }
 
@@ -369,7 +381,7 @@
     const record = {
       ...existing,
       id: activeRecordId || makeId(),
-      status: "draft",
+      status: sopStatus.draft,
       updatedAt: now,
       data: structuredClone(data)
     };
@@ -529,7 +541,9 @@
     }
 
     root.querySelectorAll("[data-step]").forEach((b) => {
-      if (+b.dataset.step === i) b.setAttribute("aria-current", "step");
+      const active = Number(b.dataset.step) === i;
+      b.classList.toggle("active", active);
+      if (active) b.setAttribute("aria-current", "step");
       else b.removeAttribute("aria-current");
     });
 
@@ -599,15 +613,15 @@
   }
 
   function isRevisionSource(record) {
-    return record?.status === "needs_revision"
-      || (record?.status === "superseded" && record.revisionNote && findRecord(record.childDraftId)?.status === "draft");
+    return record?.status === sopStatus.needs_revision
+      || (record?.status === sopStatus.superseded && record.revisionNote && findRecord(record.childDraftId)?.status === sopStatus.draft);
   }
 
   function renderDraftList() {
     const list = get("draftList");
     if (!list) return;
 
-    const drafts = recordsByStatus("draft").filter(item => !isRevisionSource(findRecord(item.parentId)))
+    const drafts = recordsByStatus(sopStatus.draft).filter(item => !isRevisionSource(findRecord(item.parentId)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const filtered = drafts.filter(({ data: item }) =>
       [item.title, item.number, item.unit, "revisi " + item.revision, "rev " + item.revision]
@@ -625,6 +639,7 @@
 
   function draftListItem(item) {
     const row = document.createElement("li");
+    row.className = "list-group-item d-flex flex-wrap align-items-center gap-3";
     const name = document.createElement("div");
     name.className = "sop-document-name";
     name.append(documentTitle(item.data, item.data.unit));
@@ -726,7 +741,7 @@
     const record = {
       ...existing,
       id: activeRecordId || makeId(),
-      status: "in_review",
+      status: sopStatus.in_review,
       updatedAt: now,
       submittedAt: now,
       reviewers: assignedReviewers(existing || {}),
@@ -757,7 +772,7 @@
   }
 
   function returnedReviewNote(record) {
-    return ["needs_revision", "rejected", "superseded"].includes(record.status) ? record.revisionNote : null;
+    return [sopStatus.needs_revision, sopStatus.rejected, sopStatus.superseded].includes(record.status) ? record.revisionNote : null;
   }
 
   function reviewDecision(record, reviewer) {
@@ -769,15 +784,15 @@
     }
     const note = returnedReviewNote(record);
     if (note && [reviewer.name, reviewer.role].includes(note.reviewer)) {
-      return { status: record.status === "rejected" ? "rejected" : "revision", note: note.note };
+      return { status: record.status === sopStatus.rejected ? "rejected" : "revision", note: note.note };
     }
     return { status: "pending" };
   }
 
   function decisionReviewer(record) {
     const reviewers = assignedReviewers(record);
-    const reviewer = record.status === "approved" ? reviewers.at(-1)
-      : record.status === "in_review" ? reviewers.find(item => reviewDecision(record, item).status === "pending") : null;
+    const reviewer = record.status === sopStatus.approved ? reviewers.at(-1)
+      : record.status === sopStatus.in_review ? reviewers.find(item => reviewDecision(record, item).status === "pending") : null;
     return reviewer && (!reviewer.userId || reviewer.userId === root.dataset.reviewUser) ? reviewer : null;
   }
 
@@ -797,7 +812,7 @@
       const glyph = icons.querySelector('[data-status="' + status + '"]');
       if (glyph) box.append(glyph.cloneNode(true));
       const label = document.createElement("span");
-      const state = status === "pending" && record.status !== "in_review" ? "Belum diperiksa" : reviewLabels[status];
+      const state = status === "pending" && record.status !== sopStatus.in_review ? "Belum diperiksa" : reviewLabels[status];
       label.textContent = reviewer.name + " · " + state;
       line.append(box, label);
       item.append(line);
@@ -809,10 +824,10 @@
       }
       list.append(item);
     }
-    if (record.status === "approved" || record.status === "signed") {
+    if (record.status === sopStatus.approved || record.status === sopStatus.signed) {
       const signing = document.createElement("li");
       signing.className = "text-muted";
-      signing.textContent = record.status === "approved" ? "Menunggu tanda tangan" : "Ditandatangani (simulasi)";
+      signing.textContent = record.status === sopStatus.approved ? "Menunggu tanda tangan" : "Ditandatangani (simulasi)";
       list.append(signing);
     }
     return list;
@@ -820,8 +835,9 @@
 
   function renderInReviewTable() {
     const tbody = get("reviewListBody");
-    const list = records.filter(item => ["in_review", "approved", "signed", "needs_revision", "rejected"].includes(item.status)
-      || (item.status === "superseded" && (item.submittedAt || item.revisionNote)));
+    const list = records.filter(item =>
+      [sopStatus.in_review, sopStatus.approved, sopStatus.signed, sopStatus.needs_revision, sopStatus.rejected].includes(item.status)
+      || (item.status === sopStatus.superseded && (item.submittedAt || item.revisionNote)));
     const filtered = list.filter(item =>
       [item.data.title, item.data.number, item.data.unit, ...assignedReviewers(item).map(reviewer => reviewer.name)]
         .join(" ").toLowerCase().includes(searchQuery)
@@ -839,7 +855,7 @@
       actions.className = "d-flex gap-2 flex-wrap justify-content-end";
       actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data)));
       if (get("decisionDialog") && decisionReviewer(item)) {
-        actions.append(makeButton(item.status === "approved" ? "Tanda tangan" : "Beri keputusan",
+        actions.append(makeButton(item.status === sopStatus.approved ? "Tanda tangan" : "Beri keputusan",
           () => openReviewDecision(item), "btn btn-sm btn-primary"));
       }
       tr.append(
@@ -898,7 +914,7 @@
 
   function openRevisionEditor(parent) {
     const child = findRecord(parent.childDraftId);
-    const existing = child?.status === "draft" ? child : null;
+    const existing = child?.status === sopStatus.draft ? child : null;
     const revision = nextRevisionNumber(parent.data.revision);
     editingRevision = { parentId: parent.id, parentUpdatedAt: parent.updatedAt, draft: existing, dirty: false };
     get("revisionEditorTitle").textContent = "Revisi " + revision + " · " + parent.data.title;
@@ -929,7 +945,7 @@
     const revision = nextRevisionNumber(parent.data.revision);
     const child = {
       id: draft?.id || makeId(),
-      status: "in_review",
+      status: sopStatus.in_review,
       parentId: parent.id,
       parentRevision: parent.data.revision,
       updatedAt: now,
@@ -940,7 +956,7 @@
     };
     const previous = {
       ...parent,
-      status: "superseded",
+      status: sopStatus.superseded,
       childDraftId: child.id,
       updatedAt: now,
       statusNote: "Digantikan dalam pengajuan oleh Revisi " + revision + "."
@@ -964,7 +980,7 @@
     const reviewer = decisionReviewer(record);
     if (!reviewer) return;
     pendingReviewId = record.id;
-    const signing = record.status === "approved";
+    const signing = record.status === sopStatus.approved;
     const context = [record.data.title, "Revisi " + record.data.revision, reviewer.name];
     get("decisionTitle").textContent = signing ? "Tanda tangan SOP" : "Keputusan pemeriksaan";
     get("decisionSummary").textContent = context.join(" · ");
@@ -987,7 +1003,7 @@
     const record = findRecord(pendingReviewId);
     const reviewer = record && decisionReviewer(record);
     if (!reviewer) return;
-    const signing = record.status === "approved";
+    const signing = record.status === sopStatus.approved;
     const noteInput = get("reviewNote");
     const note = signing ? "" : noteInput.value.trim();
     if (result !== "approved" && !note) {
@@ -1002,8 +1018,8 @@
     const reviewers = assignedReviewers(record);
     const decisions = record.decisions || [];
     const needsNote = result === "revision" || result === "rejected";
-    const status = signing ? "signed" : result === "revision" ? "needs_revision" : result === "rejected" ? "rejected"
-      : reviewers.every(item => item.id === reviewer.id || reviewDecision(record, item).status === "approved") ? "approved" : "in_review";
+    const status = signing ? sopStatus.signed : result === "revision" ? sopStatus.needs_revision : result === "rejected" ? sopStatus.rejected
+      : reviewers.every(item => item.id === reviewer.id || reviewDecision(record, item).status === "approved") ? sopStatus.approved : sopStatus.in_review;
     const updated = {
       ...record,
       status,
@@ -1017,8 +1033,8 @@
     const ancestorIds = signing ? new Set(catalogAncestors(record).map(item => item.id)) : new Set();
     const next = records.map(item => {
       if (item.id === updated.id) return updated;
-      if (item.status === "signed" && ancestorIds.has(item.id)) {
-        return { ...item, status: "superseded", updatedAt: now, statusNote: "Digantikan oleh Revisi " + record.data.revision + "." };
+      if (item.status === sopStatus.signed && ancestorIds.has(item.id)) {
+        return { ...item, status: sopStatus.superseded, updatedAt: now, statusNote: "Digantikan oleh Revisi " + record.data.revision + "." };
       }
       return item;
     });
@@ -1036,11 +1052,11 @@
   }
 
   const libraryStatuses = {
-    signed: "Berlaku",
-    superseded: "Tergantikan",
-    expired: "Kedaluwarsa",
-    revoked: "Dicabut",
-    archived: "Diarsipkan"
+    [sopStatus.signed]: "Berlaku",
+    [sopStatus.superseded]: "Tergantikan",
+    [sopStatus.expired]: "Kedaluwarsa",
+    [sopStatus.revoked]: "Dicabut",
+    [sopStatus.archived]: "Diarsipkan"
   };
 
   function catalogAncestors(documentRecord) {
@@ -1066,7 +1082,7 @@
     for (const parent of catalogAncestors(documentRecord)) {
       const entry = document.createElement("li");
       entry.className = "mb-3";
-      entry.append(documentTitle(parent.data || parent, libraryStatuses[parent.status] || parent.status));
+      entry.append(documentTitle(parent.data || parent, libraryStatuses[parent.status] || recordStatusNames.get(parent.status) || parent.status));
       const note = parent.revisionNote?.note || parent.statusNote;
       if (note) {
         const text = document.createElement("p");
@@ -1104,7 +1120,7 @@
     for (const item of records) {
       const status = libraryStatuses[item.status];
       const itemData = item.data;
-      if (!status || (item.status === "signed") !== active ||
+      if (!status || (item.status === sopStatus.signed) !== active ||
           ![itemData.title, itemData.number, itemData.unit].join(" ").toLowerCase().includes(query)) continue;
       const row = document.createElement("tr");
       row.dataset.localVersion = item.id;
@@ -1383,7 +1399,7 @@
     const params = new URLSearchParams(window.location.search);
     const editId = params.get("edit");
     const targetFromUrl = editId ? findRecord(editId) : null;
-    if (targetFromUrl?.status === "draft" && !isRevisionSource(findRecord(targetFromUrl.parentId))) {
+    if (targetFromUrl?.status === sopStatus.draft && !isRevisionSource(findRecord(targetFromUrl.parentId))) {
       loadRecordIntoWorkspace(targetFromUrl, true);
     } else {
       if (editId) notify("Draf tidak ditemukan dalam daftar.");

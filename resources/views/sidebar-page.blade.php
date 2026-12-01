@@ -9,7 +9,3 @@
         ['label' => $label],
     ]])
 @endsection
-
-@section('content')
-    <h1>{{ $label }}</h1>
-@endsection
