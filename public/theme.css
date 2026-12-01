@@ -11,4 +11,13 @@
     --green: #216a45;
     --green-dark: #175235;
     --green-soft: #edf7ef;
+
+    --tblr-primary: var(--blue);
+    --tblr-success: var(--green);
+    --tblr-body-bg: var(--canvas);
+    --tblr-body-color: var(--ink);
+    --tblr-secondary-color: var(--muted);
+    --tblr-border-color: var(--line);
+    --tblr-link-color: var(--blue);
+    --tblr-link-hover-color: var(--blue-dark);
 }

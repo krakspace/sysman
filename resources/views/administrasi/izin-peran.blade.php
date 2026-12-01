@@ -1,17 +1,17 @@
-<section class="user-management__panel" aria-labelledby="permissions-heading">
-    <header class="user-management__header">
-        <h2 id="permissions-heading">{{ $role->name }}</h2>
+<section class="card" aria-labelledby="permissions-heading">
+    <header class="card-header">
+        <h2 class="card-title text-break" id="permissions-heading">{{ $role->name }}</h2>
     </header>
 
     @if ($errors->has('pages') || $errors->has('pages.*'))
-        <p class="alert alert-danger" role="alert">Pilihan halaman tidak valid.</p>
+        <p class="alert alert-danger mx-3 mt-3" role="alert">Pilihan halaman tidak valid.</p>
     @endif
 
     <form method="post" action="{{ route('admin.users.permissions.update', $role) }}">
         @csrf
         @method('PUT')
         <div class="table-responsive">
-            <table class="table table-hover align-middle user-management__table user-management__matrix">
+            <table class="table table-hover table-vcenter card-table user-management__matrix">
                 <thead>
                     <tr>
                         <th scope="col">Halaman</th>
@@ -39,7 +39,7 @@
             </table>
         </div>
 
-        <div class="user-management__footer">
+        <div class="card-footer d-flex justify-content-end">
             <button class="btn btn-primary" type="submit">Simpan Izin</button>
         </div>
     </form>

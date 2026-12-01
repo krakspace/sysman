@@ -1,57 +1,60 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Masuk | Sistem Management</title>
-    <link rel="stylesheet" href="{{ asset('theme.css') }}">
-    @vite('resources/css/app.css')
+    @include('partials.tabler')
 </head>
-<body class="bg-[var(--canvas)] text-[var(--ink)] antialiased">
-    <main class="grid min-h-dvh place-items-center p-4 sm:p-8">
-        <div class="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-[var(--line)] bg-white shadow-xl shadow-slate-900/5 lg:grid-cols-[1fr_1.08fr]">
-            <aside class="relative isolate flex flex-col justify-center gap-6 overflow-hidden bg-[var(--blue-dark)] p-6 text-white sm:p-8 lg:min-h-[570px] lg:gap-8 lg:p-10">
-                <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_bottom_right,var(--green),transparent_72%)]"></div>
-                <div aria-hidden="true" class="pointer-events-none absolute -right-36 -bottom-40 -z-10 hidden size-120 rounded-full border border-white/20 shadow-[0_0_0_36px_#ffffff12,0_0_0_72px_#ffffff0a] lg:block"></div>
+<body>
+    <main class="page page-center">
+        <div class="container-tight py-4">
+            <header class="text-center mb-4">
+                <img src="{{ asset('ihc-login.png') }}" alt="IHC – Indonesia Healthcare Corporation Group" width="144" height="96">
+                <p class="fw-semibold mb-0">Sistem Management</p>
+                <p class="text-secondary mb-0">Rumah Sakit Krakatau Medika</p>
+            </header>
 
-                <img src="{{ asset('ihc-login-white.png') }}" alt="IHC — Indonesia Healthcare Corporation Group" width="1536" height="1024"
-                    class="mx-auto h-auto w-full max-w-64 rounded-xl sm:max-w-80 lg:max-w-none">
+            <section class="card card-md" aria-labelledby="login-title">
+                <div class="card-body">
+                    <h1 id="login-title" class="h2 text-center mb-4">Masuk ke akun</h1>
 
-                <div class="hidden max-w-xs lg:block">
-                    <p class="text-4xl leading-tight font-semibold tracking-tight">Standar kerja dalam satu tempat.</p>
-                    <p class="mt-4 text-sm leading-6 text-slate-200">Akses dashboard dan kelola dokumen SOP dari satu ruang kerja.</p>
-                </div>
-            </aside>
-
-            <section aria-labelledby="login-title" class="grid place-items-center px-6 py-10 sm:px-12 lg:py-16">
-                <div class="w-full max-w-sm">
-                    <h1 id="login-title" class="text-3xl font-bold tracking-tight sm:text-4xl">Masuk ke akun</h1>
-                    <p class="mt-3 text-sm leading-6 text-slate-600">Masukkan email dan kata sandi akun kamu.</p>
-
-                    <form action="{{ route('account.login.store') }}" method="post" class="mt-8 flex flex-col gap-5">
+                    <form action="{{ route('account.login.store') }}" method="post">
                         @csrf
-                        @error('email') <p role="alert">{{ $message }}</p> @enderror
-                        @error('password') <p role="alert">{{ $message }}</p> @enderror
-                        <div class="flex flex-col gap-2">
-                            <label for="email" class="text-sm font-semibold">Email</label>
-                            <input type="email" id="email" name="email" value="{{ old('email') }}" autocomplete="username" placeholder="nama@perusahaan.com" required
-                                class="h-12 w-full rounded-xl border border-[var(--line)] bg-white px-4 text-base placeholder:text-slate-500 focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--blue-soft)] focus:outline-none">
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email</label>
+                            <input class="form-control @error('email') is-invalid @enderror" type="email" id="email" name="email"
+                                value="{{ old('email') }}" autocomplete="username" placeholder="nama@perusahaan.com" required
+                                @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
+                            @error('email')
+                                <div id="email-error" class="invalid-feedback" role="alert">{{ $message }}</div>
+                            @enderror
                         </div>
 
-                        <div class="flex flex-col gap-2">
-                            <label for="password" class="text-sm font-semibold">Kata sandi</label>
-                            <div class="relative">
-                                <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required
-                                    class="h-12 w-full rounded-xl border border-[var(--line)] bg-white pr-28 pl-4 text-base placeholder:text-slate-500 focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--blue-soft)] focus:outline-none">
-                                <button type="button" id="password-toggle" aria-controls="password" hidden
-                                    class="absolute inset-y-1 right-1 cursor-pointer rounded-lg px-3 text-sm font-semibold text-[var(--blue)] hover:bg-[var(--blue-soft)] focus-visible:outline-2 focus-visible:outline-[var(--blue)]">Tampilkan</button>
+                        <div class="mb-4">
+                            <label for="password" class="form-label">Kata sandi</label>
+                            <div class="input-group">
+                                <input class="form-control @error('password') is-invalid @enderror" type="password" id="password" name="password"
+                                    autocomplete="current-password" placeholder="Masukkan kata sandi" required
+                                    @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
+                                <button class="btn btn-outline-secondary btn-icon" type="button" id="password-toggle"
+                                    aria-controls="password" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi" hidden>
+                                    <span id="password-show-icon">
+                                        @include('partials.icon', ['path' => 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7m13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0'])
+                                    </span>
+                                    <span id="password-hide-icon" hidden>
+                                        @include('partials.icon', ['path' => 'M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M10 5.2a10 10 0 0 1 12 6.8 11 11 0 0 1-2 2.8M6 6a12 12 0 0 0-4 6s3.5 7 10 7c1.5 0 2.8-.3 4-.9'])
+                                    </span>
+                                </button>
                             </div>
+                            @error('password')
+                                <div id="password-error" class="invalid-feedback d-block" role="alert">{{ $message }}</div>
+                            @enderror
                         </div>
 
-                        <button type="submit" class="mt-2 h-12 cursor-pointer rounded-xl bg-[var(--blue)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--blue-dark)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--blue)]">
-                            Masuk
-                        </button>
+                        <div class="form-footer">
+                            <button class="btn btn-primary w-100" type="submit">Masuk</button>
+                        </div>
                     </form>
                 </div>
             </section>
@@ -61,13 +64,19 @@
     <script>
         const passwordInput = document.getElementById('password');
         const passwordToggle = document.getElementById('password-toggle');
+        const showIcon = document.getElementById('password-show-icon');
+        const hideIcon = document.getElementById('password-hide-icon');
 
         passwordToggle.hidden = false;
         passwordToggle.addEventListener('click', () => {
             const showPassword = passwordInput.type === 'password';
+            const label = showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi';
 
             passwordInput.type = showPassword ? 'text' : 'password';
-            passwordToggle.textContent = showPassword ? 'Sembunyikan' : 'Tampilkan';
+            passwordToggle.setAttribute('aria-label', label);
+            passwordToggle.title = label;
+            showIcon.hidden = showPassword;
+            hideIcon.hidden = !showPassword;
         });
     </script>
 </body>

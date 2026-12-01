@@ -1,13 +1,13 @@
-<div class="row g-4 align-items-start">
+<div class="row row-cards align-items-start">
     <div class="col-12 col-xl-6">
-        <section id="editorCard" class="card sop-card shadow-sm" aria-labelledby="editorTitle">
+        <section id="editorCard" class="card" aria-labelledby="editorTitle">
             <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <span class="sop-icon-badge">
+                    <span class="avatar avatar-sm bg-primary-lt">
                         <i data-icon="edit"></i>
                     </span>
-                    <h2 id="editorTitle" class="h6 fw-bold mb-0">{{ $editorTitle ?? 'Editor Formulir SOP' }}</h2>
-                    <span id="activeDocBadge" class="badge text-bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                    <h2 id="editorTitle" class="card-title">{{ $editorTitle ?? 'Editor Formulir SOP' }}</h2>
+                    <span id="activeDocBadge" class="badge bg-primary-lt text-primary">
                         Sedang Diedit
                     </span>
                 </div>
@@ -15,16 +15,16 @@
             </div>
 
             <div class="card-body p-3 p-md-4">
-                <div id="steps" class="sop-steps mb-4" aria-label="Bagian formulir">
-                    <button type="button" data-step="0">
+                <nav id="steps" class="nav nav-pills nav-fill gap-2 mb-4" aria-label="Bagian formulir">
+                    <button class="nav-link d-flex align-items-center justify-content-center gap-2" type="button" data-step="0">
                         <i data-icon="id"></i>
                         <span>Identitas</span>
                     </button>
-                    <button type="button" data-step="1">
+                    <button class="nav-link d-flex align-items-center justify-content-center gap-2" type="button" data-step="1">
                         <i data-icon="list"></i>
                         <span>Isi SOP</span>
                     </button>
-                </div>
+                </nav>
 
                 <form id="fields" novalidate></form>
             </div>

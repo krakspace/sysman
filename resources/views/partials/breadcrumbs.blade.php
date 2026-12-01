@@ -1,7 +1,7 @@
-<nav class="page-breadcrumbs" aria-label="Breadcrumb">
-    <ol>
+<nav class="mb-2" aria-label="Breadcrumb">
+    <ol class="breadcrumb breadcrumb-arrows flex-wrap mb-0">
         @foreach ($breadcrumbs as $crumb)
-            <li>
+            <li @class(['breadcrumb-item', 'active' => $loop->last])>
                 @if ($loop->last)
                     <span aria-current="page">{{ $crumb['label'] }}</span>
                 @elseif (isset($crumb['route']))

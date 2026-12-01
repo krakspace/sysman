@@ -1,64 +1,78 @@
 @extends('layouts.app')
 
+@use('App\Http\Middleware\EnsurePageAccess')
+
 @section('title', 'Beranda')
+@section('description', 'Ringkasan SOP di browser ini.')
+
+@section('page-actions')
+    @if (EnsurePageAccess::allows(request(), 'verifikasi.cek-status-sop'))
+        <a class="btn" href="{{ route('verifikasi.cek-status-sop') }}">
+            <img src="{{ asset('tabler/icons/shield-check.svg') }}" width="20" height="20" alt="">
+            Cek Status SOP
+        </a>
+    @endif
+@endsection
 
 @section('content')
     @php
-        $access = \App\Http\Middleware\EnsurePageAccess::class;
         $libraryTotals = collect(config('sop.documents'))->countBy(fn ($document) => $document['status'] === 'Berlaku' ? 'active' : 'inactive');
         $cards = [
-            'active' => [
-                'SOP Berlaku', 'Tersedia untuk digunakan', 'check', 'green',
-                route($access::SOP_LIBRARY, ['status' => 'berlaku']), $access::allowsLibraryFilter(request(), true),
-            ],
             'draft' => [
-                'Draf SOP', 'Siap dilanjutkan', 'edit', 'blue',
-                route('pengelolaan.draf-sop'), $access::allows(request(), 'pengelolaan.draf-sop'),
+                'Draf SOP', 'Siap dilanjutkan', 'file-description',
+                route('pengelolaan.draf-sop'), EnsurePageAccess::allows(request(), 'pengelolaan.draf-sop'),
             ],
             'review' => [
-                'Pengajuan SOP', 'Semua pengajuan dan hasil pemeriksaan', 'clock', 'blue',
-                route('pengelolaan.dalam-pengajuan'), $access::allows(request(), 'pengelolaan.dalam-pengajuan'),
+                'Pengajuan SOP', 'Semua pengajuan dan hasil pemeriksaan', 'send',
+                route('pengelolaan.dalam-pengajuan'), EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan'),
             ],
             'revision' => [
-                'Perlu Revisi', 'Dikembalikan oleh pemeriksa', 'history', 'amber',
-                route('pengelolaan.perlu-revisi'), $access::allows(request(), 'pengelolaan.perlu-revisi'),
+                'Perlu Revisi', 'Dikembalikan oleh pemeriksa', 'history',
+                route('pengelolaan.perlu-revisi'), EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi'),
+            ],
+            'active' => [
+                'SOP Berlaku', 'Tersedia untuk digunakan', 'books',
+                route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']), EnsurePageAccess::allowsLibraryFilter(request(), true),
             ],
             'inactive' => [
-                'SOP Tidak Berlaku', 'Kedaluwarsa, dicabut, atau tergantikan', 'folder', 'slate',
-                route($access::SOP_LIBRARY, ['status' => 'tidak-berlaku']), $access::allowsLibraryFilter(request(), false),
+                'SOP Tidak Berlaku', 'Kedaluwarsa, dicabut, atau tergantikan', 'books',
+                route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'tidak-berlaku']), EnsurePageAccess::allowsLibraryFilter(request(), false),
             ],
         ];
-        $cards = array_filter($cards, fn ($card) => $card[5]);
+        $cards = array_filter($cards, fn ($card) => $card[4]);
     @endphp
 
-    <div class="dashboard">
-        <header class="dashboard-intro">
-            <h1>Beranda</h1>
-            <p>Ringkasan SOP di browser ini.</p>
-        </header>
+    @if ($cards !== [])
+        @include('partials.sop.assets', ['summaryOnly' => true])
 
-        @if ($cards !== [])
-            @include('partials.sop.assets', ['summaryOnly' => true])
-            <ul id="sop-module-root" class="dashboard-cards" data-page-mode="dashboard" aria-label="Ringkasan SOP">
-                @foreach ($cards as $metric => [$label, $description, $icon, $tone, $url])
-                    <li>
-                        <a class="dashboard-card" href="{{ $url }}" data-tone="{{ $tone }}">
-                            <span class="dashboard-card-icon" aria-hidden="true"><i data-icon="{{ $icon }}"></i></span>
-                            <span class="dashboard-card-label">{{ $label }}</span>
-                            <strong class="dashboard-card-value">
-                                <span data-sop-count="{{ $metric }}" data-base-count="{{ $libraryTotals->get($metric, 0) }}">{{ $libraryTotals->get($metric, '—') }}</span>
-                            </strong>
-                            <span class="dashboard-card-description">{{ $description }}</span>
-                        </a>
-                    </li>
-                @endforeach
-            </ul>
-        @else
-            @auth('web')
-                <p class="dashboard-empty">Hubungi administrator untuk mendapatkan akses ke daftar SOP.</p>
-            @else
-                <a class="btn btn-primary" href="{{ route('account.login') }}">Masuk untuk melihat ringkasan SOP</a>
-            @endauth
-        @endif
-    </div>
+        <ul id="sop-module-root" class="row row-cards list-unstyled mb-0" data-page-mode="dashboard" aria-label="Ringkasan SOP" role="list">
+            @foreach ($cards as $metric => [$label, $description, $icon, $url])
+                <li class="col-sm-6 col-xl-4">
+                    <a class="card card-link h-100" href="{{ $url }}">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <img class="flex-shrink-0" src="{{ asset('tabler/icons/'.$icon.'.svg') }}" width="24" height="24" alt="">
+                                <h2 class="card-title mb-0">{{ $label }}</h2>
+                                <span class="ms-auto text-secondary">
+                                    @include('partials.icon', ['path' => 'M5 12h14m-6-6 6 6-6 6'])
+                                </span>
+                            </div>
+                            <div class="h1 mb-1" data-sop-count="{{ $metric }}" data-base-count="{{ $libraryTotals->get($metric, 0) }}">{{ $libraryTotals->get($metric, '—') }}</div>
+                            <p class="text-secondary mb-0">{{ $description }}</p>
+                        </div>
+                    </a>
+                </li>
+            @endforeach
+        </ul>
+    @else
+        <div class="card">
+            <div class="empty">
+                @auth('web')
+                    <p class="empty-subtitle text-secondary mb-0">Hubungi administrator untuk mendapatkan akses ke daftar SOP.</p>
+                @else
+                    <a class="btn btn-primary" href="{{ route('account.login') }}">Masuk untuk melihat ringkasan SOP</a>
+                @endauth
+            </div>
+        </div>
+    @endif
 @endsection

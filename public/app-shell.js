@@ -1,6 +1,6 @@
 (() => {
     const root = document.documentElement;
-    const narrowViewport = window.matchMedia('(width < 48rem)');
+    const narrowViewport = window.matchMedia('(width < 992px)');
     const openKey = 'sysman.sidebar.open';
     let desktopOpen = readPreference(openKey) !== 'false';
     let mobileOpen = false;
@@ -54,7 +54,7 @@
 
                 if (mobileOpen) {
                     const activeLink = sidebar.querySelector('[aria-current="page"]');
-                    (activeLink ?? sidebar.querySelector('.sidebar-home')).focus();
+                    (activeLink ?? sidebar.querySelector('#sidebar-nav a')).focus();
                 }
 
                 return;

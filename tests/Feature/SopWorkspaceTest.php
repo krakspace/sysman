@@ -52,7 +52,7 @@ class SopWorkspaceTest extends TestCase
             ->assertDontSee('id="paper"', false)
             ->assertDontSeeText('Buka Draf SOP')
             ->assertSeeHtmlInOrder([
-                '<h1>Dalam Pengajuan</h1>',
+                '>Dalam Pengajuan</h1>',
                 'Daftar SOP Dalam Pengajuan',
                 'id="reviewSearchInput"',
                 'id="reviewListBody"',
@@ -71,7 +71,7 @@ class SopWorkspaceTest extends TestCase
             ->assertSee('data-page-mode="needs_revision"', false)
             ->assertDontSeeText('Buka Draf SOP')
             ->assertSeeHtmlInOrder([
-                '<h1>Perlu Revisi</h1>',
+                '>Perlu Revisi</h1>',
                 'Daftar SOP Perlu Revisi',
                 'id="revisionSearchInput"',
                 'id="revisionListBody"',

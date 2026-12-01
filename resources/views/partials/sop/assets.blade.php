@@ -6,6 +6,7 @@
 @endunless
 
 @pushOnce('scripts')
+    <script>window.sopStatusCodes = {{ Js::from(\App\Services\SopStatus::browserCodes()) }};</script>
     <script>window.sopReviewStatus = {{ Js::from(array_column(\App\SopReviewStatus::cases(), 'value', 'name')) }};</script>
     @unless ($summaryOnly ?? false)
         <script defer src="{{ asset('modul-sop-pdf/assets/quill/quill.js') }}"></script>

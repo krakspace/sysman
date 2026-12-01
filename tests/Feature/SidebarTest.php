@@ -38,7 +38,8 @@ class SidebarTest extends TestCase
                 'Aturan Penomoran',
             ])
             ->assertSeeHtmlInOrder([
-                'class="sidebar-link sidebar-home"',
+                'id="sidebar-nav"',
+                '<a ',
                 'href="'.route('dashboard').'"',
                 'aria-current="page"',
                 'Beranda',
@@ -50,15 +51,17 @@ class SidebarTest extends TestCase
         $response = $this->get(route('dashboard'));
 
         $response->assertOk()->assertSeeHtmlInOrder([
-            '<header class="site-header">',
+            '<aside ',
+            'id="app-sidebar"',
+            'id="sidebar-nav"',
+            '</aside>',
+            '<header ',
             'id="sidebar-toggle"',
             'aria-controls="app-sidebar"',
             'aria-expanded="true"',
             '</header>',
-            'id="app-sidebar"',
-            'id="sidebar-nav"',
-            '</aside>',
-            '<main class="app-main" id="app-main">',
+            '<main ',
+            'id="app-main"',
         ])->assertDontSee('id="sidebar-position"', false);
     }
 

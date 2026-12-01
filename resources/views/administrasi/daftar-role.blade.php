@@ -15,28 +15,30 @@
     ]])
 @endsection
 
+@section('page-actions')
+    <a class="btn btn-outline-secondary" href="{{ route($fromMatrix ? 'admin.users.permissions.index' : 'admin.users.index') }}">Kembali</a>
+@endsection
+
 @section('content')
-    <div class="user-management">
-        <header class="user-management__header">
-            <h1>Daftar Role</h1>
-            <a class="btn btn-outline-secondary" href="{{ route($fromMatrix ? 'admin.users.permissions.index' : 'admin.users.index') }}">Kembali</a>
-        </header>
+    <div class="d-grid gap-3">
         @if (session('status'))
             <div class="alert alert-success mb-0" role="status">{{ session('status') }}</div>
         @endif
 
-        <form class="user-management__panel" method="post" action="{{ route('admin.roles.store', $fromMatrix ? ['from' => 'matrix'] : []) }}">
-            @csrf
-            <label for="name" class="form-label">Nama peran baru</label>
-            <input class="form-control @error('name') is-invalid @enderror" id="name" name="name"
-                maxlength="255" value="{{ old('name') }}" required>
-            @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
-            <button class="btn btn-primary mt-3" type="submit">Daftarkan Role</button>
+        <form class="card" method="post" action="{{ route('admin.roles.store', $fromMatrix ? ['from' => 'matrix'] : []) }}">
+            <div class="card-body">
+                @csrf
+                <label for="name" class="form-label">Nama peran baru</label>
+                <input class="form-control @error('name') is-invalid @enderror" id="name" name="name"
+                    maxlength="255" value="{{ old('name') }}" required>
+                @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <button class="btn btn-primary mt-3" type="submit">Daftarkan Role</button>
+            </div>
         </form>
 
-        <div class="user-management__panel">
+        <div class="card">
             <div class="table-responsive">
-                <table class="table align-middle user-management__table" aria-label="Peran terdaftar">
+                <table class="table table-vcenter card-table" aria-label="Peran terdaftar">
                     <thead>
                         <tr>
                             <th scope="col">Peran Terdaftar</th>
@@ -67,7 +69,7 @@
                 </table>
             </div>
             @if ($roles->hasPages())
-                <div class="user-management__footer">{{ $roles->links('pagination::bootstrap-5') }}</div>
+                <div class="card-footer">{{ $roles->links('pagination::bootstrap-5') }}</div>
             @endif
         </div>
     </div>

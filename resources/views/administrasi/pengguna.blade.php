@@ -10,19 +10,22 @@
     ]])
 @endsection
 
+@section('page-actions')
+    <a class="btn btn-primary" href="{{ route('admin.users.create') }}">
+        @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
+        Tambah Pengguna
+    </a>
+@endsection
+
 @section('content')
-    <div class="user-management">
-        <header class="user-management__header">
-            <h1>Pengguna</h1>
-            <a class="btn btn-primary" href="{{ route('admin.users.create') }}">Tambah Pengguna</a>
-        </header>
+    <div class="d-grid gap-3">
         @if (session('status'))
-            <div class="alert alert-success" role="status">{{ session('status') }}</div>
+            <div class="alert alert-success mb-0" role="status">{{ session('status') }}</div>
         @endif
 
-        <div class="user-management__panel">
+        <div class="card">
             <div class="table-responsive">
-                <table class="table table-hover align-middle user-management__table" aria-label="Daftar pengguna">
+                <table class="table table-hover table-vcenter card-table" aria-label="Daftar pengguna">
                     <thead>
                         <tr>
                             <th scope="col">Nama</th>
@@ -40,7 +43,7 @@
                                 <td>{{ $account->username }}</td>
                                 <td>{{ $account->email }}</td>
                                 <td>{{ $account->isAdministrator() ? 'Admin' : ($account->getRoleNames()->implode(', ') ?: 'User') }}</td>
-                                <td>{{ $account->is_active ? 'Aktif' : 'Nonaktif' }}</td>
+                                <td><span @class(['badge', 'bg-success-lt' => $account->is_active, 'bg-secondary-lt' => ! $account->is_active])>{{ $account->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
                                 <td>
                                     <div class="d-flex flex-wrap gap-2">
                                         <a class="btn btn-outline-secondary" href="{{ route('admin.users.edit', $account) }}">Edit</a>
@@ -67,7 +70,7 @@
                 </table>
             </div>
             @if ($users->hasPages())
-                <div class="user-management__footer">{{ $users->links('pagination::bootstrap-5') }}</div>
+                <div class="card-footer">{{ $users->links('pagination::bootstrap-5') }}</div>
             @endif
         </div>
 

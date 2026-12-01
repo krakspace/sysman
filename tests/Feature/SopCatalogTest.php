@@ -96,8 +96,11 @@ class SopCatalogTest extends TestCase
         $this->actingAs($user, 'web');
 
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('class="dashboard-card" href="'.route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'tidak-berlaku']).'"', false)
-            ->assertSee('data-sop-count="inactive"', false)
+            ->assertSeeHtmlInOrder([
+                'id="sop-module-root"',
+                'href="'.route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'tidak-berlaku']).'"',
+                'data-sop-count="inactive"',
+            ])
             ->assertDontSee('data-sop-count="active"', false);
         $this->get(route(EnsurePageAccess::SOP_LIBRARY))->assertOk()
             ->assertSee('data-library-filter="tidak-berlaku"', false);

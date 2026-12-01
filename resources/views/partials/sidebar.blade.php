@@ -9,65 +9,61 @@
     ];
 @endphp
 
-<div class="sidebar-toolbar">
-    <img class="sidebar-logo" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" alt="" width="198" height="83">
-    <span class="sidebar-brand">
-        <span>Rumah Sakit</span>
-        <strong>Krakatau Medika</strong>
-    </span>
-</div>
-<nav class="sidebar-nav" id="sidebar-nav" aria-label="Menu utama">
-    <a class="sidebar-link sidebar-home"
-       href="{{ route('dashboard') }}"
-       @if ($currentRoute === 'dashboard') aria-current="page" @endif>
-        <svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 10.5 12 3l9 7.5M5 9v12h5v-6h4v6h5V9"/>
-        </svg>
-        Beranda
-    </a>
+<aside class="navbar navbar-vertical navbar-expand-lg d-print-none app-sidebar" id="app-sidebar">
+    <div class="container-fluid">
+        <a class="navbar-brand justify-content-start gap-2" href="{{ route('dashboard') }}">
+            <img class="sidebar-logo" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" alt="" width="198" height="83">
+            <span class="text-start">
+                <span class="d-block fs-4">Sistem Management</span>
+                <span class="d-block fs-5 fw-normal text-secondary">Krakatau Medika</span>
+            </span>
+        </a>
 
-    @foreach (config('sidebar') as $sectionLabel => $items)
-        @php
-            if ($sidebarUser) {
-                $items = array_filter($items, fn ($page) => $page === 'admin.users.index'
-                    ? \App\Http\Middleware\EnsureSuperAdmin::allows(request())
-                    : \App\Http\Middleware\EnsurePageAccess::allows(request(), $page));
-            }
-            $sectionIsActive = in_array($currentRoute, $items, true)
-                || (in_array('admin.users.index', $items, true) && request()->routeIs('admin.users.*', 'admin.roles.*'));
-        @endphp
-        @continue($items === [])
+        <nav class="navbar-collapse" id="sidebar-nav" aria-label="Menu utama">
+            <ul class="navbar-nav">
+                <li @class(['nav-item', 'active' => $currentRoute === 'dashboard'])>
+                    <a class="nav-link" href="{{ route('dashboard') }}" @if ($currentRoute === 'dashboard') aria-current="page" @endif>
+                        <span class="nav-link-icon">
+                            @include('partials.icon', ['path' => 'M3 10.5 12 3l9 7.5M5 9v12h5v-6h4v6h5V9'])
+                        </span>
+                        <span class="nav-link-title">Beranda</span>
+                    </a>
+                </li>
 
-        <details @if ($sectionIsActive) open @endif>
-            <summary @class(['sidebar-link', 'sidebar-section', 'sidebar-section-current' => $sectionIsActive])>
-                <svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="{{ $sectionIcons[$sectionLabel] ?? 'M5 6h14M5 12h14M5 18h14' }}"/>
-                </svg>
-                <span>{{ $sectionLabel }}</span>
-            </summary>
+                @foreach (config('sidebar') as $sectionLabel => $items)
+                    @php
+                        if ($sidebarUser) {
+                            $items = array_filter($items, fn ($page) => $page === 'admin.users.index'
+                                ? \App\Http\Middleware\EnsureSuperAdmin::allows(request())
+                                : \App\Http\Middleware\EnsurePageAccess::allows(request(), $page));
+                        }
+                        $sectionIsActive = in_array($currentRoute, $items, true)
+                            || (in_array('admin.users.index', $items, true) && request()->routeIs('admin.users.*', 'admin.roles.*'));
+                        $menuId = 'sidebar-section-'.$loop->iteration;
+                    @endphp
+                    @continue($items === [])
 
-            <ul class="sidebar-submenu">
-                @foreach ($items as $label => $routeName)
-                    <li>
-                        <a class="sidebar-sublink"
-                           href="{{ route($routeName) }}"
-                           @if ($currentRoute === $routeName) aria-current="page" @endif>
-                            {{ $label }}
-                        </a>
+                    <li @class(['nav-item', 'active' => $sectionIsActive])>
+                        <button class="nav-link dropdown-toggle w-100 text-start" type="button" data-bs-toggle="collapse"
+                            data-bs-target="#{{ $menuId }}" aria-controls="{{ $menuId }}" aria-expanded="{{ $sectionIsActive ? 'true' : 'false' }}">
+                            <span class="nav-link-icon">
+                                @include('partials.icon', ['path' => $sectionIcons[$sectionLabel] ?? 'M5 6h14M5 12h14M5 18h14'])
+                            </span>
+                            <span class="nav-link-title">{{ $sectionLabel }}</span>
+                        </button>
+
+                        <ul id="{{ $menuId }}" @class(['collapse', 'list-unstyled', 'sidebar-submenu', 'mb-0', 'show' => $sectionIsActive])>
+                            @foreach ($items as $label => $routeName)
+                                <li @class(['nav-item', 'active' => $currentRoute === $routeName])>
+                                    <a class="nav-link" href="{{ route($routeName) }}" @if ($currentRoute === $routeName) aria-current="page" @endif>
+                                        {{ $label }}
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
                     </li>
                 @endforeach
             </ul>
-        </details>
-    @endforeach
-</nav>
-@auth('web')
-    <form class="sidebar-footer" method="post" action="{{ route('account.logout') }}">
-        @csrf
-        <button class="sidebar-logout" type="submit">
-            <svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M10 4H5v16h5m4-12 4 4-4 4m4-4H9"/>
-            </svg>
-            Keluar
-        </button>
-    </form>
-@endauth
+        </nav>
+    </div>
+</aside>

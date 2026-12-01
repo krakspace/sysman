@@ -17,7 +17,7 @@
         );
     @endphp
 
-    <section id="sop-module-root" class="card sop-card shadow-sm" aria-label="Daftar SOP"
+    <section id="sop-module-root" class="card" aria-label="Daftar SOP"
         data-page-mode="library" data-library-filter="{{ $filter }}" data-library-query="{{ $query }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         <script>window.sopCatalog = {{ Js::from($catalog->values()) }};</script>
@@ -40,7 +40,7 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 sop-table">
+            <table class="table table-hover table-vcenter card-table">
                 <thead>
                     <tr>
                         <th scope="col" class="ps-3">Dokumen</th>
@@ -61,7 +61,7 @@
                             </td>
                             <td>{{ $document['unit'] }}</td>
                             <td>{{ $document['effective'] }}</td>
-                            <td><span class="badge rounded-pill {{ $filter === 'berlaku' ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $document['status'] }}</span></td>
+                            <td><span class="badge {{ $filter === 'berlaku' ? 'bg-success-lt' : 'bg-secondary-lt' }}">{{ $document['status'] }}</span></td>
                             @if ($filter === 'tidak-berlaku')
                                 <td class="sop-note">{{ $document['statusNote'] ?? '—' }}</td>
                             @endif
@@ -82,12 +82,12 @@
             </table>
         </div>
 
-        <dialog id="catalogLineage" class="sop-dialog sop-dialog-lg" aria-labelledby="catalogLineageTitle">
-            <div class="sop-dialog-head">
-                <h2 id="catalogLineageTitle" class="h6 fw-bold mb-0">Versi sebelumnya</h2>
+        <dialog id="catalogLineage" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="catalogLineageTitle">
+            <div class="modal-header flex-wrap justify-content-between gap-2">
+                <h2 id="catalogLineageTitle" class="modal-title">Versi sebelumnya</h2>
                 <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close">Tutup</button>
             </div>
-            <div class="p-3 p-md-4">
+            <div class="modal-body">
                 <div id="catalogLineageDocument" class="mb-3"></div>
                 <ol id="catalogAncestors" class="mb-0 ps-3"></ol>
             </div>
