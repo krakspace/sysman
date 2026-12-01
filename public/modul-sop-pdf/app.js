@@ -23,6 +23,7 @@ let step=0, pageIndex=0, pages=[], timer, feedbackTimer, procedureField;
 try {
   const draft = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem("sysman.sop.v1"));
   if (draft) {
+    Object.assign(data, {approvalDate: "", approverName: "", approverTitle: ""});
     for (const section of sections) for (const [id, , , , max] of section.fields) {
       if (id !== "procedure" && typeof draft[id] === "string") data[id] = draft[id].slice(0, max || 30000);
     }

@@ -30,12 +30,15 @@ class DraftBackupController extends Controller
     {
         $validated = $request->validate([
             'version' => ['required', 'integer', 'min:0'],
-            'data' => ['required', 'array:title,number,revision,unit,organization,definition,purpose,policy,procedure,related'],
+            'data' => ['required', 'array:title,number,revision,unit,organization,approvalDate,approverName,approverTitle,definition,purpose,policy,procedure,related'],
             'data.title' => ['present', 'string', 'max:180'],
             'data.number' => ['present', 'string', 'max:55'],
             'data.unit' => ['present', 'string', 'max:110'],
             'data.organization' => ['required', 'string', 'max:180'],
             'data.revision' => ['required', 'integer', 'min:1'],
+            'data.approvalDate' => ['nullable', 'string', 'max:55'],
+            'data.approverName' => ['nullable', 'string', 'max:110'],
+            'data.approverTitle' => ['nullable', 'string', 'max:110'],
             'data.definition' => ['present', 'string', 'max:30000'],
             'data.purpose' => ['present', 'string', 'max:30000'],
             'data.policy' => ['present', 'string', 'max:30000'],

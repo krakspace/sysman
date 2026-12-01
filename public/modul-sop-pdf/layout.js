@@ -56,6 +56,23 @@ function createLayout(data) {
     y=top+h1+h2;
   }
   newPage();
+  const approvalDate = lines(data.approvalDate || "", no-14);
+  const approver = [
+    ...lines(data.approverName || "", content-no-14, 12, true)
+      .map(item => ({...item, underline:true})),
+    ...lines(data.approverTitle || "", content-no-14)
+  ];
+  const approvalHeight = Math.max(124, 72 + approver.length*leading, 55 + approvalDate.length*leading);
+  cell(x,y,label,approvalHeight,["STANDAR", "PROSEDUR", "OPERASIONAL"].map(text => line(text,12,true)),{yText:y+28});
+  const dateCell = cell(x+label,y,no,approvalHeight,[line("Tanggal ditetapkan :")],{yText:y+44});
+  const approverCell = cell(x+label+no,y,content-no,approvalHeight,[line("Ditetapkan,")],{yText:y+28});
+  dateCell.items.push(...approvalDate.map((item,i) => ({
+    ...item, x:x+label+no/2, y:y+65+i*leading, align:"center"
+  })));
+  approverCell.items.push(...approver.map((item,i) => ({
+    ...item, x:x+label+no+(content-no)/2, y:y+approvalHeight-15-(approver.length-1-i)*leading, align:"center"
+  })));
+  y+=approvalHeight;
   for(const [key,caption] of sections[1].fields) {
     const all = key === "procedure"
       ? procedureLines(data.procedure, content-14, bodySize)

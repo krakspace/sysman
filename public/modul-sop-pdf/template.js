@@ -6,6 +6,9 @@ const example = {
   revision: "1",
   unit: "Information, Communication & Technology",
   organization: FIXED_ORGANIZATION,
+  approvalDate: "27 Oktober 2022",
+  approverName: "Neny Herawati",
+  approverTitle: "Direktur",
   definition: "Tata cara permohonan pengembangan sistem aplikasi seperti tambahan menu / format data dalam aplikasi.",
   purpose: "1. Mendokumentasikan segala bentuk pengembangan terhadap sistem aplikasi.\n2. Evaluasi pengembangan sistem aplikasi apakah sudah sesuai dengan kebijakan yang berlaku di PT Krakatau Medika dan juga kebutuhan user unit pemohon.",
   policy: "SK Direktur No. 94/Dir-KM/Kpts/X/2022 tentang Pemberlakuan Pedoman Pelayanan Information & Communication Technology PT Krakatau Medika.",
@@ -19,7 +22,10 @@ const sections = [
     fields: [
       ["title", "Judul SOP", "textarea", true, 180],
       ["number", "Nomor dokumen", "text", true, 55],
-      ["unit", "Unit penyusun", "text", true, 110]
+      ["unit", "Unit penyusun", "text", true, 110],
+      ["approvalDate", "Tanggal ditetapkan", "text", false, 55],
+      ["approverName", "Nama penetap", "text", false, 110],
+      ["approverTitle", "Jabatan penetap", "text", false, 110]
     ]
   },
   {
