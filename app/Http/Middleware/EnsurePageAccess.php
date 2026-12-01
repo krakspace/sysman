@@ -11,6 +11,8 @@ class EnsurePageAccess
 {
     public const SOP_REVIEW = 'pemeriksaan.antrean-supervisor';
 
+    public const SOP_ESTABLISH = 'penetapan.sop';
+
     public const SOP_LIBRARY = 'pustaka.sop-berlaku';
 
     public const SOP_LIBRARY_ARCHIVE = 'pustaka.arsip-sop';
@@ -36,7 +38,7 @@ class EnsurePageAccess
 
     public static function allowsLibraryFilter(Request $request, bool $active): bool
     {
-        return self::allowsAny($request, [$active ? self::SOP_LIBRARY : self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL]);
+        return self::allowsAny($request, [$active ? self::SOP_LIBRARY : self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL, self::SOP_REVIEW, self::SOP_ESTABLISH]);
     }
 
     /** @param list<string> $pages */
@@ -64,6 +66,7 @@ class EnsurePageAccess
             config('sidebar'),
         ));
         $groups['Pengelolaan SOP']['Beri keputusan pemeriksaan'] = self::SOP_REVIEW;
+        $groups['Pengelolaan SOP']['Dapat ditugaskan untuk penetapan SOP'] = self::SOP_ESTABLISH;
         $groups['Pustaka SOP'] = [
             'Master List SOP' => 'pustaka.master-list',
             'Lihat SOP berlaku' => self::SOP_LIBRARY,
@@ -77,9 +80,10 @@ class EnsurePageAccess
     private static function equivalentPages(string $page): array
     {
         return match ($page) {
-            'pengelolaan.dalam-pengajuan' => [$page, self::SOP_REVIEW],
-            self::SOP_LIBRARY => [$page, self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL],
-            self::SOP_LIBRARY_ARCHIVE => [$page, self::SOP_LIBRARY_ALL],
+            'pengelolaan.dalam-pengajuan' => [$page, 'pengelolaan.perlu-revisi', 'pengelolaan.draf-sop', self::SOP_REVIEW, self::SOP_ESTABLISH],
+            'pengelolaan.perlu-revisi' => [$page, 'pengelolaan.draf-sop', 'pengelolaan.dalam-pengajuan', self::SOP_REVIEW],
+            self::SOP_LIBRARY => [$page, self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL, self::SOP_REVIEW, self::SOP_ESTABLISH],
+            self::SOP_LIBRARY_ARCHIVE => [$page, self::SOP_LIBRARY_ALL, self::SOP_REVIEW, self::SOP_ESTABLISH],
             default => [$page],
         };
     }

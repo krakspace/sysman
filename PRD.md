@@ -115,6 +115,7 @@ Daftar SOP yang sudah tidak berlaku tidak dihitung sebagai tersedia apabila belu
 - Drafter memilih Reviewer, menentukan urutannya, dan memilih Establisher secara terpisah sebelum mengajukan SOP.
 - Pemilihan pihak yang berwenang mengikuti konfigurasi aplikasi.
 - Reviewer bekerja secara berjenjang. Reviewer berikutnya baru dapat memberikan paraf setelah tahapan sebelumnya selesai.
+- Nama dan jabatan penetap berasal dari Establisher yang dipilih saat pengajuan. Sistem mencatat tanggal penetapan saat persetujuan terakhir selesai. Ketiga informasi ini tidak diisi di form draf.
 - Konfigurasi yang dipilih untuk suatu pengajuan dicatat agar perubahan pengaturan tidak otomatis mengubah workflow yang sedang berlangsung.
 - Mekanisme pemilihan berdasarkan nama pegawai atau jabatan, serta batas kebebasan Drafter dalam mengubah workflow default, masih perlu dikonfirmasi.
 

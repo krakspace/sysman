@@ -35,7 +35,9 @@
     [sopStatus.revoked]: "Dicabut",
     [sopStatus.archived]: "Diarsipkan"
   };
-  const STORAGE_KEY = "sysman.sop.records.v3";
+  const organizationOptions = JSON.parse(root.dataset.organizationOptions || "{}");
+  const organizationScope = root.dataset.organizationScope;
+  const STORAGE_KEY = "sysman.sop.records.v3" + (organizationScope ? ":" + organizationScope : "");
   const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
   const ORG_NAME = typeof FIXED_ORGANIZATION === "string" ? FIXED_ORGANIZATION : "PT Krakatau Medika";
 
@@ -91,9 +93,6 @@
       revision: normalizeRevision(revision),
       unit: "",
       organization: ORG_NAME,
-      approvalDate: "",
-      approverName: "",
-      approverTitle: "",
       definition: "",
       purpose: "",
       policy: "",
@@ -106,6 +105,9 @@
     if (!raw || typeof raw !== "object") return blankData();
     const clean = blankData(raw.revision);
     clean.organization = ORG_NAME;
+    if (Object.hasOwn(organizationOptions, raw.organizationId)) {
+      clean.organizationId = raw.organizationId;
+    }
     for (const section of sections) {
       for (const [id, , , , max] of section.fields) {
         if (id !== "procedure" && typeof raw[id] === "string") {
@@ -167,7 +169,7 @@
   function loadRecords() {
     try {
       lastStoredSnapshot = localStorage.getItem(STORAGE_KEY);
-      const raw = lastStoredSnapshot ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+      const raw = lastStoredSnapshot ?? (organizationScope ? null : localStorage.getItem(LEGACY_STORAGE_KEY));
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -527,8 +529,9 @@
       const label = document.createElement("label");
       label.className = "form-label fw-semibold mb-1";
       label.htmlFor = id;
-      label.textContent = name;
-      if (required) {
+      const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
+      label.textContent = organizationField ? "Organisasi" : name;
+      if (required && !(id === "number" && pageMode === "draft")) {
         const star = document.createElement("em");
         star.textContent = " *";
         star.setAttribute("aria-hidden", "true");
@@ -537,6 +540,36 @@
 
       if (type === "quill") {
         grid.append(mountProcedure(wrap, label));
+        continue;
+      }
+
+      if (organizationField) {
+        const select = document.createElement("select");
+        select.className = "form-select";
+        select.id = id;
+        select.required = true;
+        select.add(new Option("Pilih organisasi", ""));
+        for (const [code, organization] of Object.entries(organizationOptions)) {
+          select.add(new Option(organization, code));
+        }
+        select.value = data.organizationId || "";
+        select.addEventListener("change", () => {
+          data.organizationId = select.value;
+          changed("unit", organizationOptions[select.value] || "", select);
+        });
+        wrap.append(label, select);
+        grid.append(wrap);
+        continue;
+      }
+
+      if (id === "number" && pageMode === "draft") {
+        const number = document.createElement("input");
+        number.id = id;
+        number.className = "form-control";
+        number.readOnly = true;
+        number.value = "Dibuat otomatis saat pengajuan";
+        wrap.append(label, number);
+        grid.append(wrap);
         continue;
       }
 
@@ -586,7 +619,9 @@
   function valid() {
     for (const [i, s] of sections.entries()) {
       for (const [id, name, , required] of s.fields) {
-        const val = id === "procedure" ? procedureText(data.procedure) : data[id] || "";
+        if (id === "number" && pageMode === "draft") continue;
+        const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
+        const val = organizationField ? data.organizationId || "" : id === "procedure" ? procedureText(data.procedure) : data[id] || "";
         if (required && !val.trim()) {
           switchStep(i);
           const el = get(id);
@@ -600,7 +635,7 @@
           const msg = document.createElement("div");
           msg.className = "invalid-feedback d-block";
           msg.id = id + "-error";
-          msg.textContent = name + " wajib diisi.";
+          msg.textContent = (organizationField ? "Organisasi" : name) + " wajib diisi.";
           el.closest(".sop-field")?.append(msg);
           el.setAttribute("aria-describedby", msg.id);
           el.focus();
@@ -754,28 +789,119 @@
       return;
     }
 
-    const now = new Date().toISOString();
-    const existing = findRecord(activeRecordId);
-    const record = {
-      ...existing,
-      id: activeRecordId || makeId(),
-      status: sopStatus.in_review,
-      updatedAt: now,
-      submittedAt: now,
-      reviewers: assignedReviewers(existing || {}),
-      decisions: [],
-      data: structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) })
-    };
-    const next = existing ? records.map(item => item.id === record.id ? record : item) : [record, ...records];
-    if (!saveRecords(next)) {
-      notify("Pengajuan gagal disimpan. Periksa penyimpanan browser dan coba lagi.");
+    if (!persistActiveEdit()) {
+      notify("Draf gagal disimpan. Periksa penyimpanan browser dan coba lagi.");
       return;
     }
-    records = next;
-    get("draftSearchInput").value = searchQuery = "";
-    get("draftSubmittedMessage").textContent = "SOP berhasil diajukan untuk diperiksa.";
-    get("draftSubmitted").hidden = false;
-    showDraftList("draftSubmitted");
+    get("submissionDialog").showModal();
+  }
+
+  const submissionForm = get("submissionForm");
+  if (submissionForm) {
+    const dialog = get("submissionDialog");
+    const error = get("submissionError");
+    const submit = submissionForm.querySelector('[type="submit"]');
+    const cancel = get("cancelSubmission");
+    const groups = [
+      { kind: "reviewer", rows: get("submissionReviewers"), max: 20 },
+      { kind: "establisher", rows: get("submissionEstablishers"), max: 2 }
+    ];
+
+    function updateRows(group) {
+      const selects = Array.from(group.rows.querySelectorAll("select"));
+      const selected = new Set(selects.map(select => select.value).filter(Boolean));
+      Array.from(group.rows.children).forEach((row, index) => {
+        const select = selects[index];
+        Array.from(select.options).forEach(option => {
+          option.disabled = option.value !== select.value && selected.has(option.value);
+        });
+        const label = (group.kind === "reviewer" ? "Reviewer " : "Establisher ") + (index + 1);
+        row.querySelector("[data-stage-label]").textContent = label;
+        const remove = row.querySelector("[data-remove-approver]");
+        remove.hidden = index === 0;
+        remove.setAttribute("aria-label", "Hapus " + label);
+      });
+      group.add.disabled = group.rows.children.length >= group.max;
+    }
+
+    groups.forEach(group => {
+      group.add = submissionForm.querySelector('[data-add-approver="' + group.kind + '"]');
+      const addRow = (focus = false) => {
+        if (group.rows.children.length >= group.max) return;
+        const row = get("submission-" + group.kind + "-row").content.firstElementChild.cloneNode(true);
+        row.querySelector("[data-remove-approver]").onclick = () => {
+          row.remove();
+          updateRows(group);
+          group.add.focus();
+        };
+        group.rows.append(row);
+        updateRows(group);
+        if (focus) row.querySelector("select").focus();
+      };
+      group.rows.addEventListener("change", () => updateRows(group));
+      group.add.onclick = () => addRow(true);
+      addRow();
+    });
+
+    cancel.onclick = () => dialog.close();
+    dialog.addEventListener("cancel", event => {
+      if (submit.disabled) event.preventDefault();
+    });
+
+    submissionForm.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled || !activeRecordId || hasDraftConflict) return;
+      const form = new FormData(submissionForm);
+      const reviewers = form.getAll("reviewers");
+      const establishers = form.getAll("establishers");
+      if ([reviewers, establishers].some(ids => new Set(ids).size !== ids.length)) {
+        error.textContent = "Pilih akun yang berbeda untuk setiap posisi dalam kelompok yang sama.";
+        error.hidden = false;
+        return;
+      }
+      const draftId = activeRecordId;
+      const document = Object.fromEntries(
+        ["title", "unit", "definition", "purpose", "policy", "procedure", "related"]
+          .map(field => [field, data[field]])
+      );
+      const payload = {
+        draft_key: draftId,
+        document: JSON.stringify(document),
+        visibility: form.get("visibility"),
+        organization_id: data.organizationId || null,
+        reviewers,
+        establishers
+      };
+      error.hidden = true;
+      submit.disabled = cancel.disabled = true;
+      try {
+        const response = await fetch(submissionForm.action, {
+          method: "POST",
+          headers: { "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": form.get("_token") },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(Object.values(result.errors || {}).flat().join(" ") || "Pengajuan gagal disimpan.");
+        const next = records.filter(item => item.id !== draftId);
+        saveRecords(next);
+        records = next;
+        dialog.close();
+        submissionForm.reset();
+        groups.forEach(group => {
+          Array.from(group.rows.children).slice(1).forEach(row => row.remove());
+          updateRows(group);
+        });
+        get("draftSearchInput").value = searchQuery = "";
+        get("draftSubmittedMessage").textContent = "SOP " + result.number + " berhasil diajukan untuk diperiksa.";
+        get("draftSubmitted").hidden = false;
+        showDraftList("draftSubmitted");
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      } finally {
+        submit.disabled = cancel.disabled = false;
+      }
+    };
   }
 
   function assignedReviewers(record) {
@@ -1207,7 +1333,7 @@
   }
 
   const reviewSearchInput = get("reviewSearchInput");
-  if (reviewSearchInput) {
+  if (reviewSearchInput && pageMode === "in_review") {
     reviewSearchInput.addEventListener("input", () => {
       searchQuery = reviewSearchInput.value.trim().toLowerCase();
       renderInReviewTable();
@@ -1299,6 +1425,82 @@
       }
     }
   }
+
+  root.querySelectorAll("[data-review-form]").forEach(button => {
+    button.onclick = async () => {
+      const dialog = get(button.dataset.reviewModal);
+      const body = dialog.querySelector("[data-review-body]");
+      const error = dialog.querySelector("[data-review-error]");
+      const close = dialog.querySelector(".sop-dialog-close");
+      const loading = document.createElement("p");
+      loading.setAttribute("role", "status");
+      loading.textContent = "Memuat formulir...";
+      error.hidden = true;
+      body.replaceChildren(loading);
+      dialog.showModal();
+
+      try {
+        const response = await fetch(button.dataset.reviewForm);
+        if (!response.ok || response.redirected) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
+        const html = await response.text();
+        if (!dialog.open || !body.contains(loading)) return;
+        body.innerHTML = html;
+        const form = body.querySelector("form");
+        if (!form) throw new Error("Formulir tidak tersedia.");
+        form.querySelector('input:not([type="hidden"]), textarea')?.focus();
+        form.onsubmit = async event => {
+          event.preventDefault();
+          const submit = form.querySelector('button');
+          if (submit.disabled) return;
+          const payload = new FormData(form);
+          close.disabled = submit.disabled = true;
+          error.hidden = true;
+          try {
+            const response = await fetch(form.action, {
+              method: "POST",
+              headers: { Accept: "application/json" },
+              body: payload
+            });
+            const result = await response.json();
+            if (!response.ok || !result.redirect) {
+              throw new Error(Object.values(result.errors || {}).flat().join(" ") ||
+                "Perubahan tidak tersimpan. Muat ulang daftar untuk memeriksa status SOP.");
+            }
+            window.location.assign(result.redirect);
+          } catch (failure) {
+            error.textContent = failure.message;
+            error.hidden = false;
+          } finally {
+            close.disabled = submit.disabled = false;
+          }
+        };
+        dialog.oncancel = event => {
+          if (close.disabled) event.preventDefault();
+        };
+      } catch (failure) {
+        if (dialog.open && body.contains(loading)) body.replaceChildren();
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
+    };
+  });
+
+  root.querySelectorAll("[data-submission-preview]").forEach(button => {
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const response = await fetch(button.dataset.submissionPreview, { headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error();
+        const content = await response.json();
+        const snapshot = sanitizeData(content);
+        if (!get("large").open) await openPdfModalForData(snapshot);
+      } catch {
+        notify("Pratinjau SOP gagal dibuka. Coba kembali.");
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
 
   const expandBtn = get("expand");
   if (expandBtn) expandBtn.onclick = () => openPdfModalForData(null);

@@ -23,7 +23,7 @@
                     <label class="form-label" for="status">Keberlakuan</label>
                     <select class="form-select" id="status" name="status" data-library-filter="{{ $filter }}">
                         @foreach ($filters as $option)
-                            <option value="{{ $option }}" @selected($option === $filter)>{{ $option === 'berlaku' ? 'Berlaku' : 'Tidak berlaku' }}</option>
+                            <option value="{{ $option }}" @selected($option === $filter)>{{ ['semua' => 'Semua status', 'berlaku' => 'Berlaku', 'tidak-berlaku' => 'Tidak berlaku', 'menunggu-publikasi' => 'Menunggu publikasi'][$option] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -37,8 +37,8 @@
                     @forelse ($versions as $version)
                         <tr>
                             <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title }}</a></td>
-                            <td>{{ $version->number }}</td><td>{{ $version->organization_id }}</td>
-                            <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
+                            <td>{{ $version->number }}</td><td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
+                            <td>{{ $version->revision }}</td><td>{{ $version->document_status === 'PENDING' ? 'Menunggu publikasi' : $version->document_status }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="5">Dokumen tidak ditemukan.</td></tr>

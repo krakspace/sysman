@@ -22,7 +22,7 @@ Gunakan PRD ringkas revisi sebagai acuan untuk penomoran otomatis dan dukungan s
 
 Task 02 ditunda sampai akses SSO RSKM tersedia.
 
-Sementara task 04?06 belum terhubung, administrator lokal dapat menetapkan urutan Reviewer untuk versi database yang sudah berstatus `IN_REVIEW`. Halaman review memakai editor isi JSON. Pengajuan dari editor SOP lama masih menunggu integrasi.
+Pengajuan dari editor SOP menyimpan pilihan Reviewer berurutan dan satu atau dua Establisher ke database. Pilihan akun mengikuti izin lokal. Nomor SOP dibuat otomatis saat pengajuan pertama dalam format `KM_Organisasi_Nomor` dengan urutan per organisasi. Konfigurasi format oleh admin belum tersedia. Administrator lokal dapat menetapkan Reviewer untuk pengajuan database lama yang belum memiliki urutan. Halaman review menyediakan form edit isi SOP dan pengembalian dengan alasan.
 
 ## Keputusan bisnis yang masih terbuka
 

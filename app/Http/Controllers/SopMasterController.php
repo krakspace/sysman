@@ -14,6 +14,10 @@ class SopMasterController extends Controller
     public function index(Request $request, SopQueries $queries): View
     {
         return view('pengelolaan.master-list', [
+            'unlinked' => $queries->pending($request)
+                ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('sop_master_entries')->whereColumn('sop_id', 's.id'))
+                ->orderBy('v.title')->orderBy('v.id')->paginate(25, ['v.title', 's.id as sop_id', 's.number', 's.organization_id'], 'unlinked')
+                ->withQueryString(),
             'entries' => $queries->master($request)->orderBy('m.organization_id')->orderBy('m.title')->paginate(25),
         ]);
     }
@@ -32,10 +36,11 @@ class SopMasterController extends Controller
         }
 
         $data = $request->validate([
-            'organization_id' => 'required|string|max:255',
+            'organization_id' => 'nullable|string|max:255',
             'title' => ['required', 'string', 'max:180', $title],
             'sop_id' => ['nullable', 'uuid', $sop, Rule::exists('sops', 'id')->where('organization_id', $organization)],
         ]);
+        $data['organization_id'] = $organization;
         $data['sop_id'] ??= null;
 
         if ($existing) {

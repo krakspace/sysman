@@ -12,12 +12,15 @@
 @endsection
 
 @section('content')
+    @include('partials.sop.submission-dialog')
     @include('partials.sop.assets')
 
     <div
         id="sop-module-root"
         class="sop-module"
         data-page-mode="draft"
+        data-organization-options="{{ json_encode($organizations) }}"
+        data-organization-scope="{{ array_key_exists(request()->user()->organization_id ?? '', config('organizations')) ? request()->user()->id : '' }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"
     >
         <div id="draftListView">

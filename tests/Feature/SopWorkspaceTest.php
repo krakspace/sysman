@@ -35,6 +35,8 @@ class SopWorkspaceTest extends TestCase
                 'Pratinjau PDF',
                 'id="paper"',
             ])
+            ->assertSee('id="submissionDialog"', false)
+            ->assertSeeText('Pilih Reviewer dan Establisher')
             ->assertDontSee('id="saveDraftBtn"', false)
             ->assertDontSee('id="draftHistory"', false)
             ->assertDontSee('id="draftBackups"', false)
@@ -47,7 +49,7 @@ class SopWorkspaceTest extends TestCase
         $response = $this->get(route('pengelolaan.dalam-pengajuan'));
 
         $response->assertOk()
-            ->assertSee('data-page-mode="in_review"', false)
+            ->assertSee('data-page-mode="submissions"', false)
             ->assertDontSee('id="fields"', false)
             ->assertDontSee('id="paper"', false)
             ->assertDontSeeText('Buka Draf SOP')
@@ -56,32 +58,15 @@ class SopWorkspaceTest extends TestCase
                 'Daftar SOP Dalam Pengajuan',
                 'id="reviewSearchInput"',
                 'id="reviewListBody"',
-                'id="reviewStatusIcons"',
                 'id="large"',
                 'id="modalDownloadPdfBtn"',
                 'id="pdfViewer"',
             ]);
     }
 
-    public function test_perlu_revisi_has_an_editor_modal_with_reviewer_notes_and_submission(): void
+    public function test_old_revision_page_redirects_to_submissions(): void
     {
-        $response = $this->get(route('pengelolaan.perlu-revisi'));
-
-        $response->assertOk()
-            ->assertSee('data-page-mode="needs_revision"', false)
-            ->assertDontSeeText('Buka Draf SOP')
-            ->assertSeeHtmlInOrder([
-                '>Perlu Revisi</h1>',
-                'Daftar SOP Perlu Revisi',
-                'id="revisionSearchInput"',
-                'id="revisionListBody"',
-                '<dialog id="revisionEditor"',
-                'id="revisionEditorNote"',
-                'id="fields"',
-                'Ajukan revisi',
-                'id="paper"',
-                'id="large"',
-                'id="pdfViewer"',
-            ]);
+        $this->get(route('pengelolaan.perlu-revisi'))
+            ->assertRedirect(route('pengelolaan.dalam-pengajuan'));
     }
 }

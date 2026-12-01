@@ -7,6 +7,7 @@ use App\Http\Controllers\RolePagePermissionController;
 use App\Http\Controllers\SopCatalogController;
 use App\Http\Controllers\SopMasterController;
 use App\Http\Controllers\SopReviewController;
+use App\Http\Controllers\SopSubmissionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
@@ -46,9 +47,9 @@ Route::middleware('auth:web')->group(function () {
 $pageMiddleware = ['auth:web', EnsurePageAccess::class];
 
 Route::middleware($pageMiddleware)->group(function () {
-    Route::view('/pengelolaan/draf-sop', 'pengelolaan.draf-sop')->name('pengelolaan.draf-sop');
-    Route::view('/pengelolaan/dalam-pengajuan', 'pengelolaan.dalam-pengajuan')->name('pengelolaan.dalam-pengajuan');
-    Route::view('/pengelolaan/perlu-revisi', 'pengelolaan.perlu-revisi')->name('pengelolaan.perlu-revisi');
+    Route::get('/pengelolaan/draf-sop', [SopSubmissionController::class, 'draft'])->name('pengelolaan.draf-sop');
+    Route::get('/pengelolaan/dalam-pengajuan', [SopSubmissionController::class, 'index'])->name('pengelolaan.dalam-pengajuan');
+    Route::get('/pengelolaan/perlu-revisi', fn () => redirect()->route('pengelolaan.dalam-pengajuan'))->name('pengelolaan.perlu-revisi');
     Route::get('/pustaka/sop-berlaku', [SopCatalogController::class, 'index'])->name(EnsurePageAccess::SOP_LIBRARY);
     Route::get('/pustaka/master-list', [SopMasterController::class, 'index'])->name('pustaka.master-list');
     Route::get('/pustaka/arsip-sop', fn () => redirect()->route(EnsurePageAccess::SOP_LIBRARY, [
@@ -58,6 +59,20 @@ Route::middleware($pageMiddleware)->group(function () {
         ...request()->only('q'),
     ]))->name(EnsurePageAccess::SOP_LIBRARY_ALL);
 });
+
+Route::get('/pengelolaan/dalam-pengajuan/{version}/pratinjau', [SopSubmissionController::class, 'preview'])
+    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.preview');
+
+Route::post('/pengelolaan/dalam-pengajuan/{version}/tetapkan', [SopSubmissionController::class, 'establish'])
+    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
+    ->name('sop.submissions.establish');
+
+Route::post('/pengelolaan/dalam-pengajuan/{version}/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
+    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
+    ->name('sop.submissions.lifecycle');
+
+Route::post('/pengelolaan/pengajuan', [SopSubmissionController::class, 'store'])
+    ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])->name('sop.submissions.store');
 
 Route::middleware('auth:web')->group(function () {
     Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->whereUuid('version')
@@ -104,7 +119,6 @@ $dedicatedRoutes = [
     'admin.users.permissions.index',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
-    'pengelolaan.perlu-revisi',
     EnsurePageAccess::SOP_LIBRARY,
     'pustaka.master-list',
 ];

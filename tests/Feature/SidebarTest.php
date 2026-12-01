@@ -27,7 +27,6 @@ class SidebarTest extends TestCase
                 'Pengelolaan SOP',
                 'Draf SOP',
                 'Dalam Pengajuan',
-                'Perlu Revisi',
                 'Pustaka SOP',
                 'Daftar SOP',
                 'Verifikasi Dokumen',
@@ -78,9 +77,7 @@ class SidebarTest extends TestCase
                 'Draf SOP',
                 'href="'.route('pengelolaan.dalam-pengajuan').'"',
                 'Dalam Pengajuan',
-                'href="'.route('pengelolaan.perlu-revisi').'"',
-                'Perlu Revisi',
-            ]);
+            ])->assertDontSeeText('Perlu Revisi');
     }
 
     public function test_simulation_and_audit_pages_are_removed(): void

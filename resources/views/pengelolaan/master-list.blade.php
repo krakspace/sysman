@@ -14,7 +14,7 @@
             <h2>Tambah acuan SOP</h2>
             <form method="post" action="{{ route('sop.master.store') }}" class="row g-2">
                 @csrf
-                <label class="col-md form-label">Organisasi <input class="form-control" name="organization_id" required maxlength="255"></label>
+                <label class="col-md form-label">Organisasi (opsional) <input class="form-control" name="organization_id" maxlength="255"></label>
                 <label class="col-md form-label">Judul acuan <input class="form-control" name="title" required maxlength="180"></label>
                 <label class="col-md form-label">ID SOP (opsional) <input class="form-control" name="sop_id" maxlength="36"></label>
                 <div class="col-auto align-self-center"><button class="btn btn-primary">Tambah</button></div>
@@ -25,14 +25,14 @@
         @forelse ($entries as $entry)
             <section class="border-bottom pb-3 mb-3">
                 <h2 class="h3">{{ $entry->title }}</h2>
-                <p>{{ $entry->organization_id }} · {{ $entry->availability }}</p>
+                <p>@if (filled($entry->organization_id)){{ $entry->organization_id }} &middot; @endif{{ $entry->availability }}</p>
                 @if (\App\Http\Middleware\EnsureSuperAdmin::allows(request()))
                     <details>
                         <summary>Edit acuan</summary>
                         <form method="post" action="{{ route('sop.master.update', $entry->id) }}" class="row g-2 my-2">
                             @csrf
                             @method('PATCH')
-                            <label class="col-md form-label">Organisasi <input class="form-control" name="organization_id" value="{{ $entry->organization_id }}" required maxlength="255"></label>
+                            <label class="col-md form-label">Organisasi (opsional) <input class="form-control" name="organization_id" value="{{ $entry->organization_id }}" maxlength="255"></label>
                             <label class="col-md form-label">Judul acuan <input class="form-control" name="title" value="{{ $entry->title }}" required maxlength="180"></label>
                             <label class="col-md form-label">ID SOP (opsional) <input class="form-control" name="sop_id" value="{{ $entry->sop_id }}" maxlength="36"></label>
                             <div class="col-auto align-self-center"><button class="btn btn-primary">Simpan</button></div>
@@ -50,4 +50,23 @@
         @endforelse
         {{ $entries->links() }}
     </div></div>
+    @if ($unlinked->isNotEmpty() || $unlinked->hasPages())
+        <section class="card mt-3">
+            <div class="card-body">
+                <h2>SOP ditetapkan yang belum ditautkan ke acuan</h2>
+                <ul class="list-group list-group-flush">
+                    @foreach ($unlinked as $document)
+                        <li class="list-group-item">
+                            <strong>{{ $document->number }} &middot; {{ $document->title }}</strong>
+                            <div>Menunggu publikasi</div>
+                            @if (\App\Http\Middleware\EnsureSuperAdmin::allows(request()))
+                                <small>ID SOP <code>{{ $document->sop_id }}</code></small>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+                {{ $unlinked->links() }}
+            </div>
+        </section>
+    @endif
 @endsection

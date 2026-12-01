@@ -6,9 +6,11 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
@@ -87,17 +89,39 @@ class SopReviewController extends Controller
         $history = DB::table('sop_review_events as e')->join('users as u', 'u.id', '=', 'e.actor_id')
             ->where('e.version_id', $version)->orderByDesc('e.id')->get(['e.*', 'u.name']);
 
-        return view('pengelolaan.review-db', compact('document', 'step', 'previous', 'history'));
+        $content = json_decode($document->content, true) ?? [];
+        $fields = array_filter($content, is_string(...));
+        $procedure = $this->procedureText($content);
+
+        $panel = $request->query('panel');
+        if (in_array($panel, ['edit', 'return'], true)) {
+            abort_if($panel === 'return' && $document->workflow_status !== 'IN_REVIEW', 409);
+
+            return view('pengelolaan.review-'.$panel.'-form', [
+                ...compact('document', 'previous', 'history', 'fields', 'procedure'),
+                'inModal' => true,
+            ]);
+        }
+
+        return view('pengelolaan.review-db', compact('document', 'step', 'previous', 'history', 'fields', 'procedure'));
     }
 
-    public function update(Request $request, string $version): RedirectResponse
+    public function update(Request $request, string $version): RedirectResponse|JsonResponse
     {
         $input = $request->validate([
             'action' => 'required|in:edit,initial,return,resubmit',
             'target' => 'required_if:action,return|in:drafter,previous',
             'note' => 'required_if:action,return|nullable|string|max:4000',
             'visibility' => 'required_if:action,edit|in:Public,Private',
-            'content' => 'required_if:action,edit|json|max:2000000',
+            'content' => [Rule::requiredIf($request->input('action') === 'edit' && ! $request->has('fields')), 'json', 'max:2000000'],
+            'fields' => 'sometimes|array:title,unit,definition,purpose,policy,procedure,related',
+            'fields.title' => 'required_with:fields|string|max:180',
+            'fields.unit' => 'nullable|string|max:110',
+            'fields.definition' => 'nullable|string|max:30000',
+            'fields.purpose' => 'nullable|string|max:30000',
+            'fields.policy' => 'nullable|string|max:30000',
+            'fields.procedure' => 'required_with:fields|string|max:30000',
+            'fields.related' => 'nullable|string|max:30000',
             'event_id' => 'required|integer|min:0',
         ]);
 
@@ -111,9 +135,27 @@ class SopReviewController extends Controller
             $updates = ['updated_at' => now()];
             $recipient = null;
             if ($action === 'edit') {
-                $content = json_decode($input['content']);
-                abort_unless(is_object($content) || is_array($content), 422);
-                $updates += ['content' => $input['content'], 'visibility' => $input['visibility']];
+                $updates['visibility'] = $input['visibility'];
+                if (isset($input['fields'])) {
+                    $fields = $input['fields'];
+                    $current = json_decode($document->content, true) ?? [];
+                    $text = str_replace(["\r\n", "\r"], "\n", $fields['procedure']);
+                    unset($fields['procedure']);
+                    if (trim($this->procedureText($current)) !== $text) {
+                        $procedure = ['ops' => [['insert' => $text."\n"]]];
+                        if (isset($current['ops'])) {
+                            $current['ops'] = $procedure['ops'];
+                        } else {
+                            $current['procedure'] = $procedure;
+                        }
+                    }
+                    $updates['title'] = $fields['title'];
+                    $updates['content'] = json_encode(array_replace($current, $fields), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                } else {
+                    $content = json_decode($input['content']);
+                    abort_unless(is_object($content) || is_array($content), 422);
+                    $updates['content'] = $input['content'];
+                }
             }
             if ($action === 'return') {
                 abort_if($input['target'] === 'previous' && ! $previous, 422);
@@ -139,7 +181,24 @@ class SopReviewController extends Controller
             ]);
         }, 3);
 
-        return redirect()->route($input['action'] === 'edit' ? 'sop.review.show' : 'sop.review.index', $input['action'] === 'edit' ? ['version' => $version] : []);
+        $response = match ($input['action']) {
+            'edit' => ($request->boolean('from_submission')
+                ? redirect()->route('pengelolaan.dalam-pengajuan')
+                : redirect()->route('sop.review.show', $version))->with('review_status', 'Perubahan SOP disimpan.'),
+            'initial' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP disetujui dan diteruskan ke tahap berikutnya.'),
+            'return' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP dikembalikan beserta alasannya.'),
+            'resubmit' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP diajukan ulang.'),
+        };
+
+        return $request->expectsJson()
+            ? response()->json(['redirect' => $response->getTargetUrl()])
+            : $response;
+    }
+
+    private function procedureText(array $fields): string
+    {
+        return collect($fields['procedure']['ops'] ?? $fields['ops'] ?? [])
+            ->pluck('insert')->filter(fn ($insert) => is_string($insert))->implode('');
     }
 
     /** @return array{stdClass, stdClass, ?stdClass} */

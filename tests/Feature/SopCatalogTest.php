@@ -113,7 +113,7 @@ class SopCatalogTest extends TestCase
         $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']))->assertForbidden();
     }
 
-    public function test_only_authorized_reviewers_can_see_decision_controls_in_dalam_pengajuan(): void
+    public function test_review_queue_button_is_hidden_from_submissions(): void
     {
         $user = User::factory()->create(['is_active' => true]);
         $role = Role::findOrCreate('Supervisor', 'web');
@@ -121,10 +121,10 @@ class SopCatalogTest extends TestCase
         $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission('pengelolaan.dalam-pengajuan'), 'web'));
         $page = route('pengelolaan.dalam-pengajuan');
 
-        $this->actingAs($user, 'web')->get($page)->assertOk()->assertDontSee('id="decisionDialog"', false);
+        $this->actingAs($user, 'web')->get($page)->assertOk()->assertDontSeeText('Buka review berjenjang');
         $role->syncPermissions([Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_REVIEW), 'web')]);
         $this->actingAs($user->fresh(), 'web')->get($page)->assertOk()
-            ->assertSee('id="decisionDialog"', false)->assertSeeText('Tolak');
+            ->assertDontSeeText('Buka review berjenjang');
         $this->get('/pemeriksaan/antrean-supervisor')->assertNotFound();
     }
 }
