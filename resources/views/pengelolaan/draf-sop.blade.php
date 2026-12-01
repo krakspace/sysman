@@ -22,7 +22,13 @@
         data-organization-options="{{ json_encode($organizations) }}"
         data-organization-scope="{{ array_key_exists(request()->user()->organization_id ?? '', config('organizations')) ? request()->user()->id : '' }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"
+        data-can-submit="{{ (int) ($approvalSettings['can_submit'] ?? true) }}"
+        data-default-reviewers="{{ json_encode(array_keys($approvalSettings['reviewers'] ?? []), JSON_THROW_ON_ERROR) }}"
+        data-default-establishers="{{ json_encode(array_keys($approvalSettings['establishers'] ?? []), JSON_THROW_ON_ERROR) }}"
     >
+        @if ($approvalSettings)
+            <p class="text-secondary">Drafter organisasi {{ $approvalSettings['drafter'] }}</p>
+        @endif
         <div id="draftListView">
             <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>
@@ -64,6 +70,7 @@
             <header class="mb-3">
                 <h1 class="page-title" id="draftEditorHeading" tabindex="-1">Edit draf SOP</h1>
             </header>
+
 
             @include('partials.sop.editor-preview-cards', [
                 'editorTitle' => 'Formulir SOP',

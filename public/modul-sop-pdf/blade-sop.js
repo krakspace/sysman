@@ -793,9 +793,11 @@
       notify("Draf gagal disimpan. Periksa penyimpanan browser dan coba lagi.");
       return;
     }
+    prepareSubmissionApprovers();
     get("submissionDialog").showModal();
   }
 
+  let prepareSubmissionApprovers = () => {};
   const submissionForm = get("submissionForm");
   if (submissionForm) {
     const dialog = get("submissionDialog");
@@ -840,8 +842,22 @@
       };
       group.rows.addEventListener("change", () => updateRows(group));
       group.add.onclick = () => addRow(true);
+      group.addRow = addRow;
       addRow();
     });
+
+    prepareSubmissionApprovers = () => {
+      for (const group of groups) {
+        if (group.rows.querySelector("select").value) continue;
+        const defaults = JSON.parse(root.dataset[group.kind === "reviewer" ? "defaultReviewers" : "defaultEstablishers"] || "[]");
+        const available = Array.from(group.rows.querySelector("select").options).map(option => option.value);
+        defaults.filter(id => available.includes(id)).slice(0, group.max).forEach((id, index) => {
+          if (index >= group.rows.children.length) group.addRow();
+          group.rows.children[index].querySelector("select").value = id;
+        });
+        updateRows(group);
+      }
+    };
 
     cancel.onclick = () => dialog.close();
     dialog.addEventListener("cancel", event => {

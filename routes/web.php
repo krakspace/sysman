@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountSessionController;
 use App\Http\Controllers\DraftBackupController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\RolePagePermissionController;
+use App\Http\Controllers\SopApprovalSettingsController;
 use App\Http\Controllers\SopCatalogController;
 use App\Http\Controllers\SopMasterController;
 use App\Http\Controllers\SopReviewController;
@@ -33,6 +34,8 @@ Route::middleware('auth:web')->group(function () {
     Route::post('/administrasi/pengguna/{user}/masuk', [UserImpersonationController::class, 'store'])
         ->whereUuid('user')->middleware(EnsureSuperAdmin::class)->name('admin.impersonation.store');
     Route::middleware(EnsureSuperAdmin::class)->group(function () {
+        Route::get('/administrasi/rute-persetujuan', [SopApprovalSettingsController::class, 'edit'])->name('administrasi.rute-persetujuan');
+        Route::put('/administrasi/rute-persetujuan', [SopApprovalSettingsController::class, 'update'])->name('administrasi.rute-persetujuan.update');
         Route::get('/administrasi/matriks-izin', [RolePagePermissionController::class, 'index'])->name('admin.users.permissions.index');
         Route::put('/administrasi/matriks-izin/{role}', [RolePagePermissionController::class, 'update'])
             ->whereUuid('role')->name('admin.users.permissions.update');
@@ -73,6 +76,11 @@ Route::post('/pengelolaan/dalam-pengajuan/{version}/tindak-lanjut', [SopSubmissi
 
 Route::post('/pengelolaan/pengajuan', [SopSubmissionController::class, 'store'])
     ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])->name('sop.submissions.store');
+
+Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::class, 'storeLegacy'])
+    ->where('draft', '[A-Za-z0-9_-]{1,80}')
+    ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
+    ->name('pengelolaan.draf-sop.submit');
 
 Route::middleware('auth:web')->group(function () {
     Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->whereUuid('version')
@@ -117,6 +125,7 @@ if (app()->environment('local', 'testing')) {
 $dedicatedRoutes = [
     'admin.users.index',
     'admin.users.permissions.index',
+    'administrasi.rute-persetujuan',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
     EnsurePageAccess::SOP_LIBRARY,

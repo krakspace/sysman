@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Requests\StoreSopSubmissionRequest;
 use App\Models\User;
+use App\Services\SopApprovalWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,18 +19,24 @@ use Illuminate\Validation\ValidationException;
 
 class SopSubmissionController extends Controller
 {
-    public function draft(Request $request): View
+    public function draft(Request $request, SopApprovalWorkflow $workflow): View
     {
         $people = $this->eligible($request);
 
         return view('pengelolaan.draf-sop', [
+            'approvalSettings' => $workflow->draftSettings($request->user('web')),
             'organizations' => $this->organizations($request),
             'reviewers' => $people[EnsurePageAccess::SOP_REVIEW]->values(),
             'establishers' => $people[EnsurePageAccess::SOP_ESTABLISH]->values(),
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function storeLegacy(StoreSopSubmissionRequest $request, string $draft, SopApprovalWorkflow $workflow): JsonResponse
+    {
+        return response()->json($workflow->submit($request->user('web'), $draft, $request->validated()));
+    }
+
+    public function store(Request $request, SopApprovalWorkflow $workflow): JsonResponse
     {
         $payload = $request->validate(['document' => 'required|string|json|max:2000000']);
         $request->merge(['document' => json_decode($payload['document'], true, 64)]);
@@ -55,12 +63,16 @@ class SopSubmissionController extends Controller
         ]);
         $actor = $request->user();
 
-        $number = DB::transaction(function () use ($request, $input, $actor): string {
+        $number = DB::transaction(function () use ($request, $input, $actor, $workflow): string {
             User::query()->whereKey($actor->id)->lockForUpdate()->firstOrFail();
             $existing = DB::table('sops')->where('created_by', $actor->id)->where('submission_key', $input['draft_key'])->value('number');
             if ($existing !== null) {
                 return $existing;
             }
+            $organization = $input['organization_id'] ?? $actor->organization_id ?? $actor->organization_code ?? '';
+            $settings = $workflow->settings($organization);
+            abort_unless($settings === null || $settings['drafter_id'] === $actor->id, 403, 'Akun ini belum ditetapkan sebagai Drafter organisasi.');
+
             $reviewerIds = array_map(strtolower(...), $input['reviewers']);
             $establisherIds = array_map(strtolower(...), $input['establishers']);
             $people = $this->eligible($request, [...$reviewerIds, ...$establisherIds]);
@@ -71,7 +83,6 @@ class SopSubmissionController extends Controller
             }
 
             $document = $input['document'];
-            $organization = $input['organization_id'] ?? $actor->organization_id ?? '';
             if (isset($input['organization_id'])) {
                 $document['unit'] = config('organizations')[$organization];
             }
