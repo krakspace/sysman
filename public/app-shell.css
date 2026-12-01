@@ -155,12 +155,24 @@ html[data-sidebar-ready] .sidebar-toggle {
     min-height: 2.75rem;
 }
 
-html[data-sidebar-open="false"] .app-sidebar {
+html[data-sidebar-open="false"] .app-sidebar ~ .page-wrapper .container-xl {
+    max-width: 100%;
+}
+
+html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visible)) :is(.sidebar-brand-title, .sidebar-submenu) {
     display: none;
 }
 
-html[data-sidebar-open="false"] .app-sidebar ~ .page-wrapper {
-    margin-inline-start: 0;
+html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visible)) .sidebar-logo-frame {
+    inline-size: 2rem;
+    block-size: 2rem;
+    background: transparent;
+}
+
+html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visible)) .sidebar-logo {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
 }
 
 .user-management__matrix th:last-child:not([colspan]) {
@@ -186,6 +198,10 @@ html[data-sidebar-open="false"] .app-sidebar ~ .page-wrapper {
         overflow-y: auto;
         overscroll-behavior: contain;
         box-shadow: var(--tblr-shadow-lg);
+    }
+
+    html[data-sidebar-ready][data-sidebar-open="false"] .app-sidebar {
+        display: none;
     }
 
     html[data-sidebar-ready] .app-sidebar > .container-fluid {

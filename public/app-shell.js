@@ -5,8 +5,22 @@
     let desktopOpen = readPreference(openKey) !== 'false';
     let mobileOpen = false;
 
-    root.dataset.sidebarOpen = String(!narrowViewport.matches && desktopOpen);
+    applySidebarState();
     root.dataset.sidebarReady = '';
+
+    function applySidebarState() {
+        const isMobile = narrowViewport.matches;
+        const open = isMobile ? mobileOpen : desktopOpen;
+        root.dataset.sidebarOpen = String(open);
+
+        if (!isMobile && !open) {
+            root.dataset.bsSidebar = 'folded-hover';
+        } else {
+            delete root.dataset.bsSidebar;
+        }
+
+        return open;
+    }
 
     function readPreference(key) {
         try {
@@ -31,10 +45,11 @@
         const main = document.getElementById('app-main');
 
         function updateSidebar() {
-            const open = narrowViewport.matches ? mobileOpen : desktopOpen;
-            const toggleText = open ? 'Tutup sidebar' : 'Buka sidebar';
+            const open = applySidebarState();
+            const toggleText = narrowViewport.matches
+                ? (open ? 'Tutup sidebar' : 'Buka sidebar')
+                : (open ? 'Ciutkan sidebar' : 'Perluas sidebar');
 
-            root.dataset.sidebarOpen = String(open);
             toggle.setAttribute('aria-expanded', String(open));
             toggle.setAttribute('aria-label', toggleText);
             toggle.title = toggleText;

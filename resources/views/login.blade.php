@@ -39,12 +39,15 @@
                                     @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
                                 <button class="btn btn-outline-secondary btn-icon" type="button" id="password-toggle"
                                     aria-controls="password" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi" hidden>
-                                    <span id="password-show-icon">
-                                        @include('partials.icon', ['path' => 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7m13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0'])
-                                    </span>
-                                    <span id="password-hide-icon" hidden>
-                                        @include('partials.icon', ['path' => 'M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M10 5.2a10 10 0 0 1 12 6.8 11 11 0 0 1-2 2.8M6 6a12 12 0 0 0-4 6s3.5 7 10 7c1.5 0 2.8-.3 4-.9'])
-                                    </span>
+                                    @include('partials.icon', [
+                                        'iconId' => 'password-show-icon',
+                                        'path' => 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7m13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
+                                    ])
+                                    @include('partials.icon', [
+                                        'iconId' => 'password-hide-icon',
+                                        'iconHidden' => true,
+                                        'path' => 'M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M10 5.2a10 10 0 0 1 12 6.8 11 11 0 0 1-2 2.8M6 6a12 12 0 0 0-4 6s3.5 7 10 7c1.5 0 2.8-.3 4-.9',
+                                    ])
                                 </button>
                             </div>
                             @error('password')
@@ -75,8 +78,8 @@
             passwordInput.type = showPassword ? 'text' : 'password';
             passwordToggle.setAttribute('aria-label', label);
             passwordToggle.title = label;
-            showIcon.hidden = showPassword;
-            hideIcon.hidden = !showPassword;
+            showIcon.toggleAttribute('hidden', showPassword);
+            hideIcon.toggleAttribute('hidden', !showPassword);
         });
     </script>
 </body>
