@@ -4,6 +4,8 @@ use App\Http\Controllers\AccountSessionController;
 use App\Http\Controllers\DraftBackupController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\RolePagePermissionController;
+use App\Http\Controllers\SopApprovalSettingsController;
+use App\Http\Controllers\SopSubmissionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
@@ -30,6 +32,8 @@ Route::middleware('auth:web')->group(function () {
     Route::post('/administrasi/pengguna/{user}/masuk', [UserImpersonationController::class, 'store'])
         ->whereUuid('user')->middleware(EnsureSuperAdmin::class)->name('admin.impersonation.store');
     Route::middleware(EnsureSuperAdmin::class)->group(function () {
+        Route::get('/administrasi/rute-persetujuan', [SopApprovalSettingsController::class, 'edit'])->name('administrasi.rute-persetujuan');
+        Route::put('/administrasi/rute-persetujuan', [SopApprovalSettingsController::class, 'update'])->name('administrasi.rute-persetujuan.update');
         Route::get('/administrasi/matriks-izin', [RolePagePermissionController::class, 'index'])->name('admin.users.permissions.index');
         Route::put('/administrasi/matriks-izin/{role}', [RolePagePermissionController::class, 'update'])
             ->whereUuid('role')->name('admin.users.permissions.update');
@@ -44,7 +48,7 @@ Route::middleware('auth:web')->group(function () {
 $pageMiddleware = ['auth:web', EnsurePageAccess::class];
 
 Route::middleware($pageMiddleware)->group(function () {
-    Route::view('/pengelolaan/draf-sop', 'pengelolaan.draf-sop')->name('pengelolaan.draf-sop');
+    Route::get('/pengelolaan/draf-sop', [SopSubmissionController::class, 'draft'])->name('pengelolaan.draf-sop');
     Route::view('/pengelolaan/dalam-pengajuan', 'pengelolaan.dalam-pengajuan')->name('pengelolaan.dalam-pengajuan');
     Route::view('/pengelolaan/perlu-revisi', 'pengelolaan.perlu-revisi')->name('pengelolaan.perlu-revisi');
     Route::get('/pustaka/sop-berlaku', function (Request $request) {
@@ -70,6 +74,11 @@ Route::middleware($pageMiddleware)->group(function () {
     ]))->name(EnsurePageAccess::SOP_LIBRARY_ALL);
 });
 
+Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::class, 'store'])
+    ->where('draft', '[A-Za-z0-9_-]{1,80}')
+    ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
+    ->name('pengelolaan.draf-sop.submit');
+
 Route::get('/verify/{uuid}', function (string $uuid) {
     $document = config('sop.documents')[$uuid] ?? null;
     abort_unless($document, 404);
@@ -94,6 +103,7 @@ if (app()->environment('local', 'testing')) {
 $dedicatedRoutes = [
     'admin.users.index',
     'admin.users.permissions.index',
+    'administrasi.rute-persetujuan',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
     'pengelolaan.perlu-revisi',

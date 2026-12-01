@@ -19,6 +19,11 @@
         class="sop-module"
         data-page-mode="draft"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"
+        data-submit-url="{{ route('pengelolaan.draf-sop.submit', ['draft' => '__draft__']) }}"
+        data-csrf-token="{{ csrf_token() }}"
+        data-can-submit="{{ (int) ($approvalSettings['can_submit'] ?? true) }}"
+        data-default-reviewers="{{ json_encode(array_keys($approvalSettings['reviewers'] ?? []), JSON_THROW_ON_ERROR) }}"
+        data-default-establishers="{{ json_encode(array_keys($approvalSettings['establishers'] ?? []), JSON_THROW_ON_ERROR) }}"
     >
         <div id="draftListView">
             <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
@@ -61,6 +66,8 @@
             <header class="mb-3">
                 <h1 class="page-title" id="draftEditorHeading" tabindex="-1">Edit draf SOP</h1>
             </header>
+
+            @include('partials.sop.draft-workflow-fields')
 
             @include('partials.sop.editor-preview-cards', [
                 'editorTitle' => 'Formulir SOP',

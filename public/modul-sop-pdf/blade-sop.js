@@ -5,6 +5,9 @@
   window.SOP_PDF_LIB_URL = root.dataset.pdfLibUrl || "/modul-sop-pdf/assets/pdf-lib.min.js";
 
   const pageMode = root.dataset.pageMode || "draft";
+  const defaultReviewerIds = JSON.parse(root.dataset.defaultReviewers || "[]");
+  const defaultEstablisherIds = JSON.parse(root.dataset.defaultEstablishers || "[]");
+  const canSubmitDraft = root.dataset.canSubmit !== "0";
   const summaryPage = pageMode === "dashboard";
   const reviewStages = ["Kepala Unit", "Atasan", "Direktur"];
   const sopStatus = window.sopStatusCodes;
@@ -91,6 +94,13 @@
       revision: normalizeRevision(revision),
       unit: "",
       organization: ORG_NAME,
+      template: "standard",
+      visibility: "private",
+      effective_date: "",
+      review_date: "",
+      expiry_date: "",
+      reviewer_ids: null,
+      establisher_ids: null,
       approvalDate: "",
       approverName: "",
       approverTitle: "",
@@ -117,6 +127,13 @@
       clean.procedure = plainProcedure(raw.procedure);
     } else if (Array.isArray(raw.procedure?.ops) && raw.procedure.ops.every((op) => typeof op?.insert === "string")) {
       clean.procedure = structuredClone(raw.procedure);
+    }
+    clean.visibility = raw.visibility === "public" ? "public" : "private";
+    for (const key of ["effective_date", "review_date", "expiry_date"]) {
+      if (typeof raw[key] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw[key])) clean[key] = raw[key];
+    }
+    for (const [key, limit] of [["reviewer_ids", 3], ["establisher_ids", 2]]) {
+      if (Array.isArray(raw[key])) clean[key] = raw[key].slice(0, limit).map(id => typeof id === "string" ? id : "");
     }
     return clean;
   }
@@ -199,6 +216,7 @@
               effectiveAt: r.effectiveAt || null,
               statusNote: r.statusNote || null,
               reviewers: Array.isArray(r.reviewers) ? r.reviewers.filter(reviewer => reviewer && typeof reviewer.id === "string" && typeof reviewer.name === "string") : [],
+              establishers: Array.isArray(r.establishers) ? r.establishers.filter(person => typeof person?.name === "string") : [],
               decisions: Array.isArray(r.decisions) ? r.decisions.map(decision => {
                 if (!decision || Number.isInteger(decision.status)) return decision;
                 migratedDecisions = true;
@@ -528,7 +546,8 @@
       label.className = "form-label fw-semibold mb-1";
       label.htmlFor = id;
       label.textContent = name;
-      if (required) {
+      const automaticNumber = id === "number" && pageMode === "draft";
+      if (required && !automaticNumber) {
         const star = document.createElement("em");
         star.textContent = " *";
         star.setAttribute("aria-hidden", "true");
@@ -546,8 +565,9 @@
       else el.rows = step === 1 ? 3 : 2;
       el.id = id;
       el.name = id;
-      el.required = required;
-      el.readOnly = id === "number" && pageMode === "needs_revision";
+      el.required = required && !automaticNumber;
+      el.readOnly = id === "number";
+      if (automaticNumber) el.placeholder = "Otomatis saat pengajuan pertama";
       el.maxLength = max || 30000;
       el.value = data[id] || "";
       el.addEventListener("input", () => changed(id, el.value, el));
@@ -555,6 +575,8 @@
       wrap.append(label, el);
       grid.append(wrap);
     }
+
+    if (i === 0 && pageMode === "draft") mountDraftWorkflowFields(form);
 
     root.querySelectorAll("[data-step]").forEach((b) => {
       const active = Number(b.dataset.step) === i;
@@ -574,7 +596,9 @@
       nextBtn.textContent = i === 0 ? "Lanjut ke Isi SOP" : "Simpan Draf";
       if (pageMode === "draft" || pageMode === "needs_revision") {
         nextBtn.hidden = i !== 0;
-        get("submitSopBtn").hidden = i === 0;
+        const submitButton = get("submitSopBtn");
+        submitButton.hidden = i === 0;
+        submitButton.disabled = !canSubmitDraft;
       }
     }
 
@@ -583,11 +607,57 @@
     }
   }
 
+  function mountDraftWorkflowFields(form) {
+    const fragment = get("draftWorkflowFields").content.cloneNode(true);
+    for (const field of fragment.querySelectorAll("[data-sop-setting]")) {
+      const key = field.dataset.sopSetting;
+      field.value = data[key];
+      field.addEventListener("change", () => changed(key, field.value, field));
+    }
+
+    const reviewers = [...fragment.querySelectorAll("[data-reviewer]")];
+    const establishers = [...fragment.querySelectorAll("[data-establisher]")];
+    const count = fragment.querySelector("#sopEstablisherCount");
+    if (count) {
+      const selectedReviewers = data.reviewer_ids ?? defaultReviewerIds;
+      const selectedEstablishers = data.establisher_ids ?? defaultEstablisherIds;
+      const updateReviewers = () => {
+        data.reviewer_ids = reviewers.map(field => field.value);
+        persistActiveEdit();
+      };
+      const updateEstablishers = () => {
+        const length = Number(count.value);
+        establishers[1].closest(".col-12").hidden = length === 1;
+        data.establisher_ids = establishers.slice(0, length).map(field => field.value);
+      };
+
+      reviewers.forEach((field, index) => {
+        field.value = selectedReviewers[index] || "";
+        field.addEventListener("change", updateReviewers);
+      });
+      establishers.forEach((field, index) => {
+        field.value = selectedEstablishers[index] || "";
+        field.addEventListener("change", () => {
+          updateEstablishers();
+          persistActiveEdit();
+        });
+      });
+      count.value = selectedEstablishers.length === 2 ? "2" : "1";
+      count.options[1].disabled = defaultEstablisherIds.length < 2;
+      establishers[1].closest(".col-12").hidden = count.value === "1";
+      count.addEventListener("change", () => {
+        updateEstablishers();
+        persistActiveEdit();
+      });
+    }
+    form.append(fragment);
+  }
+
   function valid() {
     for (const [i, s] of sections.entries()) {
       for (const [id, name, , required] of s.fields) {
         const val = id === "procedure" ? procedureText(data.procedure) : data[id] || "";
-        if (required && !val.trim()) {
+        if (required && !val.trim() && !(id === "number" && pageMode === "draft")) {
           switchStep(i);
           const el = get(id);
           if (!el) return false;
@@ -746,7 +816,7 @@
     refreshPreview();
   }
 
-  function submitCurrentSop() {
+  async function submitCurrentSop() {
     if (!valid()) return;
     if (pageMode === "needs_revision") return submitRevision();
     if (hasDraftConflict) {
@@ -754,26 +824,82 @@
       return;
     }
 
+    const reviewerIds = (data.reviewer_ids ?? defaultReviewerIds).filter(Boolean);
+    const establisherIds = data.establisher_ids ?? defaultEstablisherIds;
+    if (establisherIds.includes("")) {
+      switchStep(0);
+      get(establisherIds[0] ? "sopEstablisher2" : "sopEstablisher1")?.focus();
+      notify("Lengkapi pilihan Establisher sebelum mengajukan.");
+      return;
+    }
+    if (!persistActiveEdit()) {
+      notify("Simpan draf di browser sebelum mengajukan.");
+      return;
+    }
+
+    const editor = get("draftEditorView");
+    const submit = get("submitSopBtn");
+    const snapshot = structuredClone(data);
+    const draftId = activeRecordId;
+    submit.disabled = true;
+    editor.inert = true;
+    get("save").textContent = "Mengajukan SOP…";
+    let workflow;
+    try {
+      const response = await fetch(root.dataset.submitUrl.replace("__draft__", encodeURIComponent(draftId)), {
+        method: "POST",
+        headers: { "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": root.dataset.csrfToken },
+        body: JSON.stringify({
+          title: snapshot.title,
+          template: snapshot.template,
+          visibility: snapshot.visibility,
+          effective_date: snapshot.effective_date,
+          review_date: snapshot.review_date,
+          expiry_date: snapshot.expiry_date,
+          reviewer_ids: reviewerIds,
+          establisher_ids: establisherIds
+        })
+      });
+      workflow = await response.json();
+      if (!response.ok) {
+        const error = Object.values(workflow.errors || {})[0]?.[0] || workflow.message;
+        notify(error || "Pengajuan gagal. Silakan coba kembali.");
+        if (response.status === 422) switchStep(0, true);
+        return;
+      }
+    } catch {
+      notify("Pengajuan gagal. Coba lagi setelah koneksi tersedia.");
+      return;
+    } finally {
+      submit.disabled = !canSubmitDraft;
+      editor.inert = false;
+      get("save").textContent = "";
+    }
+
+    const existing = findRecord(draftId);
+    if (hasDraftConflict || existing?.status !== sopStatus.draft) {
+      notify("Draf berubah di tab lain. Buka versi terbaru untuk melanjutkan pengajuan.");
+      return;
+    }
     const now = new Date().toISOString();
-    const existing = findRecord(activeRecordId);
     const record = {
       ...existing,
-      id: activeRecordId || makeId(),
       status: sopStatus.in_review,
       updatedAt: now,
       submittedAt: now,
-      reviewers: assignedReviewers(existing || {}),
+      reviewers: workflow.reviewers.length ? workflow.reviewers : assignedReviewers(existing),
+      establishers: workflow.establishers,
       decisions: [],
-      data: structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) })
+      data: { ...snapshot, ...workflow.metadata, number: workflow.number }
     };
-    const next = existing ? records.map(item => item.id === record.id ? record : item) : [record, ...records];
+    const next = records.map(item => item.id === record.id ? record : item);
     if (!saveRecords(next)) {
       notify("Pengajuan gagal disimpan. Periksa penyimpanan browser dan coba lagi.");
       return;
     }
     records = next;
     get("draftSearchInput").value = searchQuery = "";
-    get("draftSubmittedMessage").textContent = "SOP berhasil diajukan untuk diperiksa.";
+    get("draftSubmittedMessage").textContent = workflow.number + " berhasil diajukan untuk diperiksa.";
     get("draftSubmitted").hidden = false;
     showDraftList("draftSubmitted");
   }
@@ -850,6 +976,12 @@
         reason.textContent = note;
         item.append(reason);
       }
+      list.append(item);
+    }
+    for (const [index, establisher] of (record.establishers ?? []).entries()) {
+      const item = document.createElement("li");
+      item.className = "text-secondary mt-1";
+      item.textContent = establisher.name + " · Establisher " + (index + 1);
       list.append(item);
     }
     return list;
@@ -976,6 +1108,7 @@
       updatedAt: now,
       submittedAt: now,
       reviewers: assignedReviewers(parent),
+      establishers: parent.establishers,
       decisions: [],
       data: structuredClone({ ...data, number: parent.data.number, revision })
     };
