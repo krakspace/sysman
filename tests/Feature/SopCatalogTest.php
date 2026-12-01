@@ -7,6 +7,8 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SopCatalogTest extends TestCase
@@ -21,26 +23,30 @@ class SopCatalogTest extends TestCase
 
     public function test_archive_and_current_library_show_the_corresponding_revisions(): void
     {
-        $documents = $this->registerDocuments();
-        $current = $this->get(route('pustaka.sop-berlaku'))->assertOk();
+        $sop = (string) Str::uuid();
+        $current = (string) Str::uuid();
+        $archived = (string) Str::uuid();
+        DB::table('sops')->insert(['id' => $sop, 'number' => 'UNIT-001', 'organization_id' => 'Administrasi', 'created_by' => auth()->id()]);
+        $common = [
+            'sop_id' => $sop, 'title' => 'Dokumen terdaftar', 'visibility' => 'Public',
+            'content' => '{}', 'workflow_status' => 'ESTABLISHED', 'published_at' => now(),
+        ];
+        DB::table('sop_versions')->insert([
+            $common + ['id' => $current, 'revision' => 2, 'document_status' => 'ACTIVE'],
+            $common + ['id' => $archived, 'revision' => 1, 'document_status' => 'ARCHIVED'],
+        ]);
+
+        $currentLink = route('pustaka.detail', $current);
+        $archivedLink = route('pustaka.detail', $archived);
         $archiveUrl = route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku']);
-        $archive = $this->get($archiveUrl)->assertOk();
+        $this->get(route('pustaka.sop-berlaku'))->assertOk()->assertSee($currentLink)->assertDontSee($archivedLink);
+        $this->get($archiveUrl)->assertOk()->assertSee($archivedLink)->assertDontSee($currentLink);
         $this->get(route('pustaka.arsip-sop'))->assertRedirect($archiveUrl);
-
-        foreach ($documents as $uuid => $document) {
-            $link = 'href="'.route('verifikasi.publik', $uuid).'"';
-            if ($document['status'] === 'Berlaku') {
-                $current->assertSee($link, false);
-                $archive->assertDontSee($link, false);
-            } else {
-                $archive->assertSee($link, false)->assertSeeText($document['statusNote']);
-                $current->assertDontSee($link, false);
-            }
+        $this->get($currentLink)->assertOk()->assertSeeText('Riwayat versi')->assertSee($archivedLink);
+        foreach (['UNIT-001', 'administrasi', 'terdaftar', 'ARCHIVED'] as $search) {
+            $this->get(route('pustaka.sop-berlaku', ['q' => $search, 'status' => 'tidak-berlaku']))
+                ->assertOk()->assertSee($archivedLink);
         }
-
-        $current->assertSeeText('Versi sebelumnya')->assertSee('id="catalogLineage"', false);
-        $this->get(route('pustaka.sop-berlaku', ['q' => 'UNIT-001', 'status' => 'tidak-berlaku']))
-            ->assertOk()->assertSeeText('Revisi 1');
         $this->get(route('pustaka.sop-berlaku', ['q' => 'nomor-tidak-ada']))
             ->assertOk()->assertSeeText('Dokumen tidak ditemukan.');
     }

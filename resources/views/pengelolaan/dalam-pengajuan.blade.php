@@ -12,6 +12,9 @@
 @endsection
 
 @section('content')
+    @if (\App\Http\Middleware\EnsurePageAccess::allows(request(), 'pemeriksaan.antrean-supervisor'))
+        <a class="btn mb-3" href="{{ route('sop.review.index') }}">Buka review berjenjang</a>
+    @endif
     @include('partials.sop.assets')
 
     <div

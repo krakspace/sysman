@@ -5,18 +5,20 @@ use App\Http\Controllers\DraftBackupController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\RolePagePermissionController;
 use App\Http\Controllers\SopApprovalSettingsController;
+use App\Http\Controllers\SopCatalogController;
+use App\Http\Controllers\SopMasterController;
+use App\Http\Controllers\SopReviewController;
 use App\Http\Controllers\SopSubmissionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'login')->name('login');
 Route::view('/masuk', 'login')->name('account.login');
 Route::post('/masuk', [AccountSessionController::class, 'store'])->middleware('throttle:15,1')->name('account.login.store');
-Route::view('/dashboard', 'dashboard')->name('dashboard');
+Route::get('/dashboard', [SopCatalogController::class, 'dashboard'])->name('dashboard');
 
 Route::middleware('auth:web')->group(function () {
     Route::post('/keluar', [AccountSessionController::class, 'destroy'])->name('account.logout');
@@ -51,21 +53,8 @@ Route::middleware($pageMiddleware)->group(function () {
     Route::get('/pengelolaan/draf-sop', [SopSubmissionController::class, 'draft'])->name('pengelolaan.draf-sop');
     Route::view('/pengelolaan/dalam-pengajuan', 'pengelolaan.dalam-pengajuan')->name('pengelolaan.dalam-pengajuan');
     Route::view('/pengelolaan/perlu-revisi', 'pengelolaan.perlu-revisi')->name('pengelolaan.perlu-revisi');
-    Route::get('/pustaka/sop-berlaku', function (Request $request) {
-        $filters = array_filter([
-            'berlaku' => EnsurePageAccess::allowsLibraryFilter($request, true),
-            'tidak-berlaku' => EnsurePageAccess::allowsLibraryFilter($request, false),
-        ]);
-        $filter = $request->query('status') ?? array_key_first($filters);
-        abort_unless(is_string($filter) && isset($filters[$filter]), 403);
-
-        return view('pengelolaan.pustaka', [
-            'section' => 'Pustaka SOP',
-            'label' => 'Daftar SOP',
-            'filters' => array_keys($filters),
-            'filter' => $filter,
-        ]);
-    })->name(EnsurePageAccess::SOP_LIBRARY);
+    Route::get('/pustaka/sop-berlaku', [SopCatalogController::class, 'index'])->name(EnsurePageAccess::SOP_LIBRARY);
+    Route::get('/pustaka/master-list', [SopMasterController::class, 'index'])->name('pustaka.master-list');
     Route::get('/pustaka/arsip-sop', fn () => redirect()->route(EnsurePageAccess::SOP_LIBRARY, [
         ...request()->only('q'), 'status' => 'tidak-berlaku',
     ]))->name(EnsurePageAccess::SOP_LIBRARY_ARCHIVE);
@@ -78,6 +67,25 @@ Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::cl
     ->where('draft', '[A-Za-z0-9_-]{1,80}')
     ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
     ->name('pengelolaan.draf-sop.submit');
+
+Route::middleware('auth:web')->group(function () {
+    Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->whereUuid('version')
+        ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
+
+    Route::prefix('pengelolaan/review')->name('sop.review.')->controller(SopReviewController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{version}', 'show')->whereUuid('version')->name('show');
+        Route::post('/{version}/reviewer', 'assign')->whereUuid('version')->middleware(EnsureSuperAdmin::class)->name('assign');
+        Route::post('/{version}', 'update')->whereUuid('version')->name('update');
+    });
+
+    Route::prefix('pustaka/master-list')->name('sop.master.')->middleware(EnsureSuperAdmin::class)
+        ->controller(SopMasterController::class)->group(function () {
+            Route::post('/', 'save')->name('store');
+            Route::patch('/{entry}', 'save')->whereNumber('entry')->name('update');
+            Route::delete('/{entry}', 'destroy')->whereNumber('entry')->name('destroy');
+        });
+});
 
 Route::get('/verify/{uuid}', function (string $uuid) {
     $document = config('sop.documents')[$uuid] ?? null;
@@ -108,6 +116,7 @@ $dedicatedRoutes = [
     'pengelolaan.dalam-pengajuan',
     'pengelolaan.perlu-revisi',
     EnsurePageAccess::SOP_LIBRARY,
+    'pustaka.master-list',
 ];
 
 foreach (config('sidebar') as $section => $items) {
