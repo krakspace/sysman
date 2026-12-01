@@ -8,6 +8,7 @@ return [
     ],
     'Pustaka SOP' => [
         'Daftar SOP' => 'pustaka.sop-berlaku',
+        'Master List SOP' => 'pustaka.master-list',
     ],
     'Verifikasi Dokumen' => [
         'Cek Status SOP' => 'verifikasi.cek-status-sop',
