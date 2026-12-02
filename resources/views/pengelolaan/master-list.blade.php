@@ -58,7 +58,7 @@
                     @foreach ($unlinked as $document)
                         <li class="list-group-item">
                             <strong>{{ $document->number }} &middot; {{ $document->title }}</strong>
-                            <div>Menunggu publikasi</div>
+                            <div>Berlaku</div>
                             @if (\App\Http\Middleware\EnsureSuperAdmin::allows(request()))
                                 <small>ID SOP <code>{{ $document->sop_id }}</code></small>
                             @endif

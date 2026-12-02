@@ -1,6 +1,10 @@
 @extends('layouts.app')
 @section('title', $document->title)
 @section('content')
+    @include('pengelolaan.sop-errors')
+    @if (session('review_status'))
+        <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
+    @endif
     <div class="card mb-3"><div class="card-body">
         <dl>
             <dt>ID SOP</dt><dd>{{ $document->sop_id }}</dd>
@@ -17,6 +21,27 @@
             <pre>{{ json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
         @endif
     </div></div>
+    @if ($canManage || $actions->isNotEmpty())
+        <section id="tindak-lanjut" class="card mb-3">
+            <div class="card-body">
+                <h2>Tindak lanjut SOP</h2>
+                @foreach ($actions as $action)
+                    <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
+                @endforeach
+                @if ($canManage)
+                    <form method="post" action="{{ route('pustaka.lifecycle', $document->id) }}">
+                        @csrf
+                        <label class="form-label" for="lifecycleNote">Alasan</label>
+                        <textarea class="form-control mb-3" name="note" id="lifecycleNote" required maxlength="4000" rows="3">{{ old('note') }}</textarea>
+                        @unless ($actions->contains('action', 'request_revision'))
+                            <button class="btn" name="action" value="request_revision">Minta revisi</button>
+                        @endunless
+                        <button class="btn btn-outline-danger" name="action" value="deactivate">Nonaktifkan</button>
+                    </form>
+                @endif
+            </div>
+        </section>
+    @endif
     <div class="card"><div class="card-body">
         <h2>Riwayat versi</h2>
         <ul>

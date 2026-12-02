@@ -23,7 +23,7 @@
                     <label class="form-label" for="status">Keberlakuan</label>
                     <select class="form-select" id="status" name="status" data-library-filter="{{ $filter }}">
                         @foreach ($filters as $option)
-                            <option value="{{ $option }}" @selected($option === $filter)>{{ ['semua' => 'Semua status', 'berlaku' => 'Berlaku', 'tidak-berlaku' => 'Tidak berlaku', 'menunggu-publikasi' => 'Menunggu publikasi'][$option] }}</option>
+                            <option value="{{ $option }}" @selected($option === $filter)>{{ ['semua' => 'Semua status', 'berlaku' => 'Berlaku', 'tidak-berlaku' => 'Tidak berlaku'][$option] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -32,16 +32,21 @@
         </div>
         <div class="table-responsive">
             <table class="table card-table">
-                <thead><tr><th>Judul</th><th>Nomor</th><th>Organisasi</th><th>Revisi</th><th>Status</th></tr></thead>
+                <thead><tr><th>Judul</th><th>Nomor</th><th>Organisasi</th><th>Revisi</th><th>Status</th><th>Aksi</th></tr></thead>
                 <tbody>
                     @forelse ($versions as $version)
                         <tr>
                             <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title }}</a></td>
                             <td>{{ $version->number }}</td><td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
-                            <td>{{ $version->revision }}</td><td>{{ $version->document_status === 'PENDING' ? 'Menunggu publikasi' : $version->document_status }}</td>
+                            <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
+                            <td>
+                                @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
+                                    <a class="btn btn-sm" href="{{ route('pustaka.detail', $version->id) }}#tindak-lanjut">Tindak lanjut SOP</a>
+                                @endif
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">Dokumen tidak ditemukan.</td></tr>
+                        <tr><td colspan="6">Dokumen tidak ditemukan.</td></tr>
                     @endforelse
                 </tbody>
             </table>

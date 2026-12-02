@@ -17,7 +17,7 @@ class SopSubmissionTest extends TestCase
 
     public function test_submission_preserves_the_chosen_order_and_is_safe_to_retry(): void
     {
-        $drafter = $this->member('Drafter', 'pengelolaan.draf-sop', 'pengelolaan.dalam-pengajuan');
+        $drafter = $this->member('Drafter', 'pengelolaan.draf-sop', 'pengelolaan.dalam-pengajuan', EnsurePageAccess::SOP_LIBRARY);
         $drafter->update(['organization_id' => null]);
         $first = $this->member('Reviewer Pertama', EnsurePageAccess::SOP_REVIEW);
         $second = $this->member('Reviewer Kedua', EnsurePageAccess::SOP_REVIEW);
@@ -107,38 +107,41 @@ class SopSubmissionTest extends TestCase
         $this->actingAs($establisher)->post($establish)->assertRedirect($list);
         $record = DB::table('sop_versions')->find($version->id);
         $this->assertSame('ESTABLISHED', $record->workflow_status);
-        $this->assertSame('PENDING', $record->document_status);
+        $this->assertSame('ACTIVE', $record->document_status);
+        $this->assertNotNull($record->published_at);
         $this->assertNotNull($record->established_at);
         $this->post($establish)->assertRedirect($list);
         $this->assertSame($record->established_at, DB::table('sop_versions')->find($version->id)->established_at);
-        $this->get($list)->assertOk()->assertSeeText('Prosedur Disunting')->assertSeeText('Menunggu publikasi');
-        $library = route('pustaka.sop-berlaku', ['status' => 'menunggu-publikasi']);
+        $this->get($list)->assertOk()->assertDontSeeText('Prosedur Disunting')->assertDontSeeText('Tindak lanjut SOP');
+        $library = route('pustaka.sop-berlaku');
         $detail = route('pustaka.detail', $version->id);
-        $this->authenticateSuperAdmin();
         $this->get($library)->assertOk()->assertSeeText('Prosedur Disunting')->assertSee($detail);
-        $this->get($detail)->assertOk()->assertSeeText('Prosedur Disunting');
-        $this->get(route('pustaka.sop-berlaku'))->assertOk()->assertSeeText('Prosedur Disunting');
-        $this->get(route('pustaka.sop-berlaku', ['status' => 'berlaku']))->assertOk()->assertDontSeeText('Prosedur Disunting');
+        $this->get($detail)->assertOk()->assertSeeText('Minta revisi')->assertSeeText('Nonaktifkan');
+
+        $this->authenticateSuperAdmin();
         $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('SOP ditetapkan yang belum ditautkan ke acuan')
             ->assertSeeText('Prosedur Disunting')->assertDontSeeText('Organisasi belum diisi');
         $this->post(route('sop.master.store'), ['title' => 'Acuan SOP tanpa organisasi', 'sop_id' => $version->sop_id])
             ->assertRedirect(route('pustaka.master-list'));
         $this->assertDatabaseHas('sop_master_entries', ['sop_id' => $version->sop_id, 'organization_id' => '']);
+        $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('Tersedia');
 
         $libraryViewer = $this->member('Pembaca Pustaka', EnsurePageAccess::SOP_LIBRARY);
-        $this->actingAs($libraryViewer)->get($library)->assertOk()->assertDontSeeText('Prosedur Disunting');
-        $this->get($detail)->assertNotFound();
+        $this->actingAs($libraryViewer)->get($library)->assertOk()->assertSeeText('Prosedur Disunting');
+        $this->get($detail)->assertOk()->assertDontSeeText('Minta revisi');
 
-        $action = route('sop.submissions.lifecycle', $version->id);
+        $action = route('pustaka.lifecycle', $version->id);
         $this->post($action, ['action' => 'deactivate', 'note' => 'Percobaan tanpa izin'])->assertForbidden();
         $outsider = $this->member('Penetap tidak ditugaskan', EnsurePageAccess::SOP_ESTABLISH);
         $this->actingAs($outsider)->post($action, ['action' => 'deactivate', 'note' => 'Percobaan tanpa tugas'])->assertForbidden();
-        $this->actingAs($secondEstablisher)->get($list)->assertOk()->assertSeeText('Minta revisi')->assertSeeText('Nonaktifkan');
-        $this->post($action, ['action' => 'request_revision', 'note' => 'Perbarui instruksi.'])->assertRedirect();
-        $this->actingAs($drafter)->get($list)->assertOk()->assertSeeText('Perbarui instruksi.');
-        $this->actingAs($secondEstablisher)->post($action, ['action' => 'deactivate', 'note' => 'Prosedur sudah diganti.'])->assertRedirect();
+        $this->actingAs($secondEstablisher)->post($action, ['action' => 'request_revision', 'note' => 'Perbarui instruksi.'])->assertRedirect($detail);
+        $this->actingAs($drafter)->get($detail)->assertOk()->assertSeeText('Perbarui instruksi.');
+        $this->actingAs($secondEstablisher)->post($action, ['action' => 'deactivate', 'note' => 'Prosedur sudah diganti.'])->assertRedirect($detail);
         $this->assertDatabaseHas('sop_versions', ['id' => $version->id, 'document_status' => 'REVOKED']);
         $this->assertDatabaseCount('sop_lifecycle_actions', 2);
+        $this->get($list)->assertOk()->assertDontSeeText('Prosedur Disunting');
+        $this->get($library)->assertOk()->assertDontSeeText('Prosedur Disunting');
+        $this->get(route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku']))->assertOk()->assertSeeText('Prosedur Disunting');
     }
 
     public function test_organizations_see_their_own_private_and_all_published_public_sops(): void

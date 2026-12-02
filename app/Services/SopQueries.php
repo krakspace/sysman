@@ -24,28 +24,9 @@ class SopQueries
                 if (filled($request->user()->organization_id)) {
                     $query->orWhere('s.organization_id', $request->user()->organization_id);
                 }
-            });
-        }
-
-        return $query;
-    }
-
-    public function pending(Request $request): Builder
-    {
-        $query = DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')
-            ->where('v.workflow_status', 'ESTABLISHED')->where('v.document_status', 'PENDING');
-        if (! EnsureSuperAdmin::allows($request)) {
-            $actor = $request->user()->id;
-            $query->where(function (Builder $visible) use ($request, $actor): void {
-                $visible->where('s.created_by', $actor);
-                foreach ([
-                    EnsurePageAccess::SOP_REVIEW => ['sop_review_steps', 'reviewer_id'],
-                    EnsurePageAccess::SOP_ESTABLISH => ['sop_establishment_steps', 'establisher_id'],
-                ] as $permission => [$table, $person]) {
-                    if (EnsurePageAccess::allows($request, $permission)) {
-                        $visible->orWhereExists(fn (Builder $steps) => $steps->selectRaw('1')->from($table)
-                            ->whereColumn('version_id', 'v.id')->where($person, $actor));
-                    }
+                if (EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH)) {
+                    $query->orWhereExists(fn (Builder $assigned) => $assigned->selectRaw('1')->from('sop_establishment_steps')
+                        ->whereColumn('version_id', 'v.id')->where('establisher_id', $request->user()->id)->whereNotNull('approved_at'));
                 }
             });
         }
@@ -58,7 +39,6 @@ class SopQueries
         $query = DB::table('sop_master_entries as m')->select('m.*')
             ->selectRaw("case
                 when exists (select 1 from sop_versions v where v.sop_id = m.sop_id and v.document_status = 'ACTIVE') then 'Tersedia'
-                when exists (select 1 from sop_versions v where v.sop_id = m.sop_id and v.workflow_status = 'ESTABLISHED' and v.document_status = 'PENDING') then 'Menunggu publikasi'
                 when exists (select 1 from sop_versions v where v.sop_id = m.sop_id and v.workflow_status in (?, ?, ?, ?)) then 'Dalam proses'
                 else 'Belum tersedia' end as availability", self::IN_PROGRESS);
 
@@ -89,12 +69,6 @@ class SopQueries
                     $metrics['Perlu ditinjau'] = $library->where('v.review_date', '<=', today()->addDays(30)->toDateString())->count();
                 }
             }
-        }
-
-        if ($request->user()?->is_active && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_LIBRARY)) {
-            $established = $this->pending($request);
-            $metrics['Menunggu publikasi'] = (clone $established)->distinct()->count('s.id');
-            $visible[] = $established->select('s.id');
         }
 
         $pending = DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')

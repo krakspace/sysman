@@ -53,10 +53,6 @@
                             $establishmentSteps = $establishers->get($version->id, collect());
                             $canApproveEstablishment = $canEstablish && $version->workflow_status === 'WAITING_ESTABLISHMENT'
                                 && $establishmentSteps->contains(fn ($step) => $step->establisher_id === request()->user()->id && $step->approved_at === null);
-                            $actions = $lifecycle->get($version->id, collect());
-                            $canManage = $canEstablish && $version->workflow_status === 'ESTABLISHED'
-                                && in_array($version->document_status, ['PENDING', 'ACTIVE'], true)
-                                && $establishmentSteps->contains(fn ($step) => $step->establisher_id === request()->user()->id && $step->approved_at !== null);
                             $current = $reviewSteps->first(fn ($step) => $step->initialed_at === null);
                             $canDecide = $canReview && $version->workflow_status === 'IN_REVIEW'
                                 && $current?->reviewer_id === request()->user()->id;
@@ -102,14 +98,9 @@
                                 </ol>
                                 @if ($version->workflow_status === 'NEEDS_REVISION')
                                     <span class="badge bg-warning-lt">Perlu revisi</span>
-                                @elseif ($version->workflow_status === 'ESTABLISHED')
-                                    <span class="badge bg-blue-lt">{{ ['PENDING' => 'Menunggu publikasi', 'ACTIVE' => 'Berlaku', 'REVOKED' => 'Dinonaktifkan'][$version->document_status] ?? $version->document_status }}</span>
                                 @elseif ($reviewSteps->isEmpty())
                                     <span class="text-secondary">Belum ada Reviewer yang ditetapkan</span>
                                 @endif
-                                @foreach ($actions as $action)
-                                    <p class="small mb-0 mt-1"><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
-                                @endforeach
                             </td>
                             <td>{{ $version->created_at }}</td>
                             <td>
@@ -126,23 +117,6 @@
                                             data-review-form="{{ route('sop.review.show', ['version' => $version->id, 'panel' => 'return']) }}">Tolak</button>
                                     @elseif ($canRevise)
                                         <a class="btn btn-sm btn-primary" href="{{ route('sop.review.show', $version->id) }}">Revisi SOP</a>
-                                    @endif
-                                    @if ($canManage)
-                                        <details>
-                                            <summary class="btn btn-sm">Tindak lanjut SOP</summary>
-                                            <form method="post" class="mt-2" action="{{ route('sop.submissions.lifecycle', $version->id) }}">
-                                                @csrf
-                                                <label class="form-label">Alasan
-                                                    <textarea class="form-control" name="note" required maxlength="4000" rows="3"></textarea>
-                                                </label>
-                                                <div class="d-flex gap-2">
-                                                    @unless ($actions->contains('action', 'request_revision'))
-                                                        <button class="btn btn-sm" name="action" value="request_revision">Minta revisi</button>
-                                                    @endunless
-                                                    <button class="btn btn-sm btn-outline-danger" name="action" value="deactivate">Nonaktifkan</button>
-                                                </div>
-                                            </form>
-                                        </details>
                                     @endif
                                     @if ($canApproveEstablishment)
                                         <form method="post" action="{{ route('sop.submissions.establish', $version->id) }}">

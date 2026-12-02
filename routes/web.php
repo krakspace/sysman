@@ -70,9 +70,9 @@ Route::post('/pengelolaan/dalam-pengajuan/{version}/tetapkan', [SopSubmissionCon
     ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
     ->name('sop.submissions.establish');
 
-Route::post('/pengelolaan/dalam-pengajuan/{version}/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
+Route::post('/pustaka/detail/{version}/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
     ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
-    ->name('sop.submissions.lifecycle');
+    ->name('pustaka.lifecycle');
 
 Route::post('/pengelolaan/pengajuan', [SopSubmissionController::class, 'store'])
     ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])->name('sop.submissions.store');

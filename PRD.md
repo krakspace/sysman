@@ -129,7 +129,7 @@ Daftar SOP yang sudah tidak berlaku tidak dihitung sebagai tersedia apabila belu
 6. Jika disetujui, pengajuan dilanjutkan kepada Reviewer berikutnya. Jika dikembalikan, Drafter atau Reviewer sebelumnya melakukan perbaikan sesuai tujuan pengembalian.
 7. Setelah seluruh Reviewer memberikan paraf, SOP diteruskan kepada Establisher.
 8. Establisher memeriksa draft dan dapat mengedit, mengembalikan untuk revisi, atau menetapkan SOP melalui tanda tangan.
-9. SOP yang telah ditetapkan dapat diterbitkan dan mulai berlaku sesuai tanggal efektif. Mekanisme publikasi otomatis atau manual masih perlu dikonfirmasi.
+9. Persetujuan Establisher terakhir langsung menerbitkan dan mengaktifkan SOP di Pustaka. Sistem mencatat tanggal tersebut sebagai tanggal efektif.
 10. Sistem menyimpan versi final, riwayat approval, dan aktivitas terkait. Sistem tidak menghasilkan file PDF.
 
 ### 5.4 Aturan Pengembalian dan Revisi Draft
@@ -168,13 +168,13 @@ Status workflow dan status keberlakuan dokumen dipisahkan agar revisi baru tidak
 | Field | Keterangan | Ketentuan |
 |---|---|---|
 | Established Date | Tanggal penetapan oleh Establisher. | Otomatis saat penetapan. |
-| Effective Date | Tanggal SOP mulai berlaku. | Wajib sebelum penetapan. |
+| Effective Date | Tanggal SOP mulai berlaku. | Otomatis saat penetapan akhir. |
 | Review Date | Rencana peninjauan atau pembaruan SOP. | Opsional. |
 | Expired Date | Tanggal SOP berhenti berlaku. | Opsional (nullable), penerapan TBC. |
 
 Tanggal peninjauan tidak otomatis mengakhiri keberlakuan SOP. Pengingat otomatis tanggal peninjauan merupakan fitur P1; tanggalnya tetap dapat dicatat dan ditampilkan sejak MVP.
 
-Sebagai aturan awal, SOP menjadi aktif setelah ditetapkan, diterbitkan, dan mencapai tanggal efektif. Aturan terkait tanggal berlaku dan kedaluwarsa mengikuti kebijakan rumah sakit yang akan dikonfirmasi.
+SOP langsung berlaku setelah persetujuan Establisher terakhir. Penetapan, publikasi, dan tanggal efektif dicatat saat persetujuan tersebut. Kebijakan kedaluwarsa masih perlu dikonfirmasi.
 
 ### 5.7 Version Control dan Arsip
 

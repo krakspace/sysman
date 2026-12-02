@@ -160,14 +160,16 @@ class SopSubmissionController extends Controller
 
         $edits = DB::table('sop_review_events')->whereIn('version_id', $ids)->where('action', 'edit')
             ->get(['version_id', 'actor_id'])->groupBy('version_id');
-        $lifecycle = DB::table('sop_lifecycle_actions')->whereIn('version_id', $ids)->get()->groupBy('version_id');
 
-        return view('pengelolaan.dalam-pengajuan', compact('versions', 'reviewers', 'establishers', 'search', 'events', 'returns', 'edits', 'lifecycle'));
+        return view('pengelolaan.dalam-pengajuan', compact('versions', 'reviewers', 'establishers', 'search', 'events', 'returns', 'edits'));
     }
 
     public function establish(Request $request, string $version): RedirectResponse
     {
         $final = DB::transaction(function () use ($request, $version): bool {
+            $sop = DB::table('sop_versions')->where('id', $version)->value('sop_id');
+            abort_unless($sop, 404);
+            DB::table('sops')->where('id', $sop)->lockForUpdate()->first();
             $document = DB::table('sop_versions')->where('id', $version)->lockForUpdate()->first();
             abort_unless($document, 404);
             $assignment = DB::table('sop_establishment_steps')->where('version_id', $version)
@@ -188,16 +190,20 @@ class SopSubmissionController extends Controller
                 return false;
             }
 
+            $active = DB::table('sop_versions')->where('sop_id', $sop)->where('document_status', 'ACTIVE');
+            abort_if((clone $active)->where('revision', '>', $document->revision)->exists(), 409);
+            $active->update(['document_status' => 'ARCHIVED', 'updated_at' => $now]);
             DB::table('sop_versions')->where('id', $version)->update([
-                'workflow_status' => 'ESTABLISHED', 'document_status' => 'PENDING',
-                'established_at' => $now, 'updated_at' => $now,
+                'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE',
+                'established_at' => $now, 'published_at' => $now, 'effective_date' => $now->toDateString(),
+                'updated_at' => $now,
             ]);
 
             return true;
         }, 3);
 
         return redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', $final
-            ? 'SOP berhasil ditetapkan.'
+            ? 'SOP berhasil ditetapkan dan sudah berlaku di Pustaka SOP.'
             : 'Persetujuan dicatat. Menunggu Establisher lainnya.');
     }
 
@@ -215,7 +221,7 @@ class SopSubmissionController extends Controller
             if ($actions->exists()) {
                 return;
             }
-            abort_unless(in_array($document->document_status, ['ACTIVE', 'PENDING'], true), 409);
+            abort_unless($document->document_status === 'ACTIVE' && $document->published_at !== null, 409);
 
             $now = now();
             DB::table('sop_lifecycle_actions')->insert([
@@ -227,7 +233,7 @@ class SopSubmissionController extends Controller
             }
         }, 3);
 
-        return back()->with('review_status', $input['action'] === 'deactivate' ? 'SOP dinonaktifkan.' : 'Permintaan revisi disimpan.');
+        return redirect()->route('pustaka.detail', $version)->with('review_status', $input['action'] === 'deactivate' ? 'SOP dinonaktifkan.' : 'Permintaan revisi disimpan.');
     }
 
     private function organizations(Request $request): array
@@ -261,11 +267,7 @@ class SopSubmissionController extends Controller
         $review = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_REVIEW);
         $establish = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH);
         $query = DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')
-            ->where(fn ($workflow) => $workflow
-                ->whereIn('v.workflow_status', ['IN_REVIEW', 'NEEDS_REVISION', 'WAITING_ESTABLISHMENT'])
-                ->orWhere(fn ($pending) => $pending->where('v.workflow_status', 'ESTABLISHED')
-                    ->where(fn ($documents) => $documents->whereIn('v.document_status', ['PENDING', 'ACTIVE'])
-                        ->orWhereExists(fn ($actions) => $actions->selectRaw('1')->from('sop_lifecycle_actions')->whereColumn('version_id', 'v.id')))));
+            ->whereIn('v.workflow_status', ['IN_REVIEW', 'NEEDS_REVISION', 'WAITING_ESTABLISHMENT']);
 
         if (! EnsureSuperAdmin::allows($request)) {
             $query->where(function (Builder $visible) use ($actor, $review, $establish): void {

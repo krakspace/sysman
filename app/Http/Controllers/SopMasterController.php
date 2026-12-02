@@ -14,7 +14,7 @@ class SopMasterController extends Controller
     public function index(Request $request, SopQueries $queries): View
     {
         return view('pengelolaan.master-list', [
-            'unlinked' => $queries->pending($request)
+            'unlinked' => $queries->ownOrganization($request, $queries->library($request, true), 's.organization_id')
                 ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('sop_master_entries')->whereColumn('sop_id', 's.id'))
                 ->orderBy('v.title')->orderBy('v.id')->paginate(25, ['v.title', 's.id as sop_id', 's.number', 's.organization_id'], 'unlinked')
                 ->withQueryString(),
