@@ -25,13 +25,15 @@ class SopSubmissionTest extends TestCase
         $secondEstablisher = $this->member('Penetap Dua', EnsurePageAccess::SOP_ESTABLISH);
         $unrelated = $this->member('Tidak Ditugaskan', EnsurePageAccess::SOP_REVIEW);
         $submit = route('sop.submissions.store');
+        $definition = '<strong>Definisi</strong> {{ SOP }}';
+        $document = [
+            'title' => 'Prosedur Baru', 'number' => 'nomor-lama-diabaikan', 'unit' => 'LAB',
+            'definition' => $definition, 'purpose' => 'Tujuan', 'policy' => 'Kebijakan', 'related' => 'Laboratorium',
+            'procedure' => ['ops' => [['insert' => "Tindakan\n", 'attributes' => ['bold' => true]], ['insert' => "\n"]]],
+        ];
         $input = [
             'draft_key' => 'sop-local-1',
-            'document' => json_encode([
-                'title' => 'Prosedur Baru', 'number' => 'nomor-lama-diabaikan', 'unit' => 'LAB',
-                'definition' => 'Definisi', 'purpose' => 'Tujuan', 'policy' => 'Kebijakan', 'related' => 'Laboratorium',
-                'procedure' => ['ops' => [['insert' => "Tindakan\n"], ['insert' => "\n"]]],
-            ]),
+            'document' => json_encode($document),
             'visibility' => 'Private',
             'reviewers' => [$second->id, $first->id],
             'establishers' => [$establisher->id, $secondEstablisher->id],
@@ -44,6 +46,15 @@ class SopSubmissionTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('establishers');
         $this->postJson($submit, array_replace($input, ['reviewers' => [$first->id, $first->id]]))
             ->assertUnprocessable()->assertJsonValidationErrors('reviewers.1');
+        $invalidProcedure = ['ops' => [[
+            'insert' => 'Tindakan',
+            'attributes' => ['bold' => ['value' => true], 'list' => 'checked'],
+        ]]];
+        $this->postJson($submit, array_replace($input, [
+            'document' => json_encode(array_replace($document, ['procedure' => $invalidProcedure])),
+        ]))->assertUnprocessable()->assertJsonValidationErrors([
+            'document.procedure.ops.0.attributes.bold', 'document.procedure.ops.0.attributes.list',
+        ]);
         $this->assertDatabaseCount('sops', 0);
         $this->postJson($submit, $input)->assertOk()->assertJsonPath('number', 'KM_UMUM_001');
         $this->postJson($submit, $input)->assertOk()->assertJsonPath('number', 'KM_UMUM_001');
@@ -59,7 +70,8 @@ class SopSubmissionTest extends TestCase
             'KM_UMUM_001', 'Reviewer 1 · Reviewer Kedua', 'Reviewer 2 · Reviewer Pertama',
             'Establisher 1 · Penetap Satu', 'Establisher 2 · Penetap Dua',
         ]);
-        $this->getJson($preview)->assertOk()->assertJsonPath('title', 'Prosedur Baru');
+        $this->getJson($preview)->assertOk()->assertJsonPath('title', 'Prosedur Baru')
+            ->assertJsonPath('definition', $definition)->assertJsonPath('procedure.ops.0.attributes.bold', true);
         $this->actingAs($unrelated)->get($list)->assertOk()->assertDontSeeText('Prosedur Baru');
         $this->getJson($preview)->assertNotFound();
         $establish = route('sop.submissions.establish', $version->id);
@@ -74,9 +86,12 @@ class SopSubmissionTest extends TestCase
             ->assertSee('id="editReviewDialog"', false)->assertSee('id="rejectReviewDialog"', false)->assertSee('id="large"', false)
             ->assertSeeText('Kembalikan untuk revisi')->assertDontSeeText('Setujui dan beri paraf');
         $this->get($editor.'?panel=edit')->assertOk()->assertSee('name="fields[title]"', false)
-            ->assertDontSeeText('Catatan revisi (wajib)');
+            ->assertSee($definition)->assertDontSee($definition, false)->assertDontSeeText('Catatan revisi (wajib)');
+        $this->getJson($editor.'?panel=edit')->assertOk()->assertJsonPath('event_id', 0)
+            ->assertJsonPath('fields.definition', $definition)->assertJsonStructure(['csrf_token']);
         $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Catatan revisi (wajib)')
             ->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.')->assertDontSee('name="fields[title]"', false);
+        $this->getJson($editor.'?panel=return')->assertOk()->assertJsonMissingPath('fields');
         $this->postJson($review, ['action' => 'return', 'event_id' => 0])
             ->assertUnprocessable()->assertJsonValidationErrors('note');
         $this->postJson($review, [

@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\StoreSopSubmissionRequest;
 use App\Models\User;
 use App\Services\SopApprovalWorkflow;
+use App\Services\SopProcedure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -50,10 +51,7 @@ class SopSubmissionController extends Controller
             'document.policy' => 'required|string|max:30000',
             'document.related' => 'required|string|max:30000',
             'document.procedure' => 'required|array:ops',
-            'document.procedure.ops' => 'required|array|max:5000',
-            'document.procedure.ops.*' => 'required|array:insert,attributes',
-            'document.procedure.ops.*.insert' => 'present|string|max:30000',
-            'document.procedure.ops.*.attributes' => 'sometimes|array:bold,italic,underline,list',
+            ...SopProcedure::operationRules('document.procedure.ops'),
             'visibility' => 'required|in:Public,Private',
             'organization_id' => ['nullable', 'string', Rule::in(array_keys($this->organizations($request)))],
             'reviewers' => 'required|array|list|max:20',
@@ -256,11 +254,13 @@ class SopSubmissionController extends Controller
         abort_unless($record, 404);
 
         $content = json_decode($record->content, true);
-        $data = array_intersect_key(is_array($content) ? $content : [], array_flip(['unit', 'definition', 'purpose', 'policy', 'procedure', 'related']));
+        $fields = array_filter(is_array($content) ? $content : [], is_string(...));
+        $data = array_intersect_key($fields, array_flip(['unit', 'definition', 'purpose', 'policy', 'related']));
 
         return response()->json([
             ...$data, 'title' => $record->title, 'number' => $record->number,
             'unit' => $data['unit'] ?? $record->organization_id, 'revision' => $record->revision,
+            'procedure' => SopProcedure::clean($content['procedure'] ?? ['ops' => $content['ops'] ?? []]),
         ]);
     }
 

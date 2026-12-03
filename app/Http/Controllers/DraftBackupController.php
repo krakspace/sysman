@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\SopProcedure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,14 +45,7 @@ class DraftBackupController extends Controller
             'data.policy' => ['present', 'string', 'max:30000'],
             'data.related' => ['present', 'string', 'max:30000'],
             'data.procedure' => ['required', 'array:ops'],
-            'data.procedure.ops' => ['required', 'list', 'max:5000'],
-            'data.procedure.ops.*' => ['required', 'array:insert,attributes'],
-            'data.procedure.ops.*.insert' => ['present', 'string', 'max:30000'],
-            'data.procedure.ops.*.attributes' => ['sometimes', 'array:bold,italic,underline,list'],
-            'data.procedure.ops.*.attributes.bold' => ['sometimes', 'boolean'],
-            'data.procedure.ops.*.attributes.italic' => ['sometimes', 'boolean'],
-            'data.procedure.ops.*.attributes.underline' => ['sometimes', 'boolean'],
-            'data.procedure.ops.*.attributes.list' => ['sometimes', 'in:ordered,bullet'],
+            ...SopProcedure::operationRules('data.procedure.ops'),
         ]);
 
         $version = (int) $validated['version'];

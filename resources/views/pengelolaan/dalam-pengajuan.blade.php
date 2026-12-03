@@ -142,7 +142,7 @@
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </section>
     </div>
-    @foreach (['editReviewDialog' => 'Edit draf SOP', 'rejectReviewDialog' => 'Kembalikan SOP untuk revisi'] as $modal => $title)
+    @foreach (['edit' => ['editReviewDialog', 'Edit draf SOP'], 'return' => ['rejectReviewDialog', 'Kembalikan SOP untuk revisi']] as $panel => [$modal, $title])
         <dialog id="{{ $modal }}" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="{{ $modal }}Title">
             <div class="modal-header justify-content-between">
                 <h2 class="modal-title" id="{{ $modal }}Title">{{ $title }}</h2>
@@ -151,6 +151,9 @@
             <div class="modal-body overflow-auto">
                 <div class="alert alert-danger" data-review-error role="alert" hidden></div>
                 <div data-review-body></div>
+                <template>
+                    @include('pengelolaan.review-'.$panel.'-form', ['inModal' => true])
+                </template>
             </div>
         </dialog>
     @endforeach

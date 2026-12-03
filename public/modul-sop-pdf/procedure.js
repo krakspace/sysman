@@ -1,3 +1,65 @@
+const PROCEDURE_INLINE_FORMATS = ["bold", "italic", "underline"];
+
+function createProcedureEditor(host) {
+  const editor = new Quill(host, {
+    theme: "snow",
+    formats: [...PROCEDURE_INLINE_FORMATS, "list"],
+    modules: {
+      toolbar: [PROCEDURE_INLINE_FORMATS, [{ list: "ordered" }, { list: "bullet" }], ["clean"]]
+    }
+  });
+  const Delta = Quill.import("delta");
+
+  function handleClipboard(event) {
+    // Keep the browser and Quill from importing or exporting editor HTML.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const range = editor.getSelection();
+    if (!range) return;
+
+    if (event.type === "paste") {
+      const text = clipboard.getData("text/plain").replace(/\r\n?/g, "\n");
+      if (!text || !editor.isEnabled()) return;
+      const change = new Delta().retain(range.index).delete(range.length).insert(text);
+      editor.updateContents(change, Quill.sources.USER);
+      editor.setSelection(range.index + text.length, 0, Quill.sources.SILENT);
+    } else if (range.length > 0) {
+      clipboard.setData("text/plain", editor.getText(range.index, range.length));
+      if (event.type === "cut" && editor.isEnabled()) {
+        editor.deleteText(range.index, range.length, Quill.sources.USER);
+        editor.setSelection(range.index, 0, Quill.sources.SILENT);
+      }
+    }
+  }
+
+  for (const type of ["paste", "copy", "cut", "drop"]) {
+    editor.root.addEventListener(type, handleClipboard, { capture: true });
+  }
+
+  return editor;
+}
+
+function cleanProcedure(value) {
+  if (typeof value === "string") return plainProcedure(value);
+
+  const ops = [];
+  for (const op of Array.isArray(value?.ops) ? value.ops : []) {
+    if (typeof op?.insert !== "string") continue;
+
+    const attributes = {};
+    for (const format of PROCEDURE_INLINE_FORMATS) {
+      if ([true, 1, "1"].includes(op.attributes?.[format])) attributes[format] = true;
+    }
+    const list = op.attributes?.list;
+    if (list === "ordered" || list === "bullet") attributes.list = list;
+    ops.push(Object.keys(attributes).length ? { insert: op.insert, attributes } : { insert: op.insert });
+  }
+
+  return { ops: ops.length ? ops : [{ insert: "\n" }] };
+}
+
 // Quill stores inline styles on text and list types on terminating newlines.
 function plainProcedure(text, formatExample = false) {
   const delta = new (Quill.import("delta"))();

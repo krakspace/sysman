@@ -115,11 +115,7 @@
         }
       }
     }
-    if (typeof raw.procedure === "string") {
-      clean.procedure = plainProcedure(raw.procedure);
-    } else if (Array.isArray(raw.procedure?.ops) && raw.procedure.ops.every((op) => typeof op?.insert === "string")) {
-      clean.procedure = structuredClone(raw.procedure);
-    }
+    clean.procedure = cleanProcedure(raw.procedure);
     return clean;
   }
 
@@ -440,13 +436,7 @@
     label.id = "procedure-label";
     wrap.append(label, editorBox);
 
-    quillInstance = new Quill(host, {
-      theme: "snow",
-      formats: ["bold", "italic", "underline", "list"],
-      modules: {
-        toolbar: [["bold", "italic", "underline"], [{ list: "ordered" }, { list: "bullet" }], ["clean"]]
-      }
-    });
+    quillInstance = createProcedureEditor(host);
     quillInstance.root.id = "procedure";
     quillInstance.root.setAttribute("role", "textbox");
     quillInstance.root.setAttribute("aria-labelledby", label.id);
@@ -471,7 +461,7 @@
     }
     quillInstance.setContents(data.procedure, "silent");
     quillInstance.on("text-change", () =>
-      changed("procedure", { ops: quillInstance.getContents().ops }, quillInstance.root)
+      changed("procedure", cleanProcedure(quillInstance.getContents()), quillInstance.root)
     );
     procedureField = wrap;
     return wrap;
@@ -1455,13 +1445,27 @@
       dialog.showModal();
 
       try {
-        const response = await fetch(button.dataset.reviewForm);
-        if (!response.ok || response.redirected) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
-        const html = await response.text();
+        const url = new URL(button.dataset.reviewForm, window.location.href);
+        if (url.origin !== window.location.origin) throw new Error("Alamat formulir tidak valid.");
+        const response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error" });
+        if (!response.ok) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
+        const values = await response.json();
         if (!dialog.open || !body.contains(loading)) return;
-        body.innerHTML = html;
-        const form = body.querySelector("form");
-        if (!form) throw new Error("Formulir tidak tersedia.");
+
+        const form = dialog.querySelector("template").content.firstElementChild.cloneNode(true);
+        url.searchParams.delete("panel");
+        form.action = url.href;
+        form.elements.namedItem("_token").value = values.csrf_token;
+        form.elements.namedItem("event_id").value = values.event_id;
+        const visibility = form.elements.namedItem("visibility");
+        if (visibility) {
+          visibility.value = values.visibility?.toLowerCase() === "public" ? "Public" : "Private";
+          for (const field of form.querySelectorAll('[name^="fields["]')) {
+            const value = values.fields?.[field.name.slice(7, -1)];
+            field.value = typeof value === "string" ? value : "";
+          }
+        }
+        body.replaceChildren(form);
         form.querySelector('input:not([type="hidden"]), textarea')?.focus();
         form.onsubmit = async event => {
           event.preventDefault();
@@ -1481,7 +1485,9 @@
               throw new Error(Object.values(result.errors || {}).flat().join(" ") ||
                 "Perubahan tidak tersimpan. Muat ulang daftar untuk memeriksa status SOP.");
             }
-            window.location.assign(result.redirect);
+            const target = new URL(result.redirect, window.location.href);
+            if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
+            window.location.assign(target.href);
           } catch (failure) {
             error.textContent = failure.message;
             error.hidden = false;

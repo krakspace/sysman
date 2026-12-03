@@ -45,6 +45,10 @@ class SopDatabaseWorkflowTest extends TestCase
         $this->actingAs($first)->get($show)->assertForbidden();
         $this->actingAs($drafter)->get($show)->assertOk()->assertSeeText('Perbaiki prosedur.');
         $returnedAt = $event();
+        $this->postJson($update, [
+            'action' => 'edit', 'visibility' => 'Public', 'event_id' => $returnedAt,
+            'content' => json_encode(['ops' => [['insert' => ['image' => 'https://example.test/diagram.png']]]]),
+        ])->assertUnprocessable()->assertJsonValidationErrors('content.ops.0.insert');
         $this->post($update, ['action' => 'edit', 'visibility' => 'Public', 'content' => '{"ops":[{"insert":"Revisi"}]}', 'event_id' => $returnedAt])->assertRedirect($show);
         $this->post($update, ['action' => 'resubmit', 'event_id' => $returnedAt])->assertConflict();
         $this->post($update, ['action' => 'resubmit', 'event_id' => $event()])->assertRedirect();
@@ -58,6 +62,26 @@ class SopDatabaseWorkflowTest extends TestCase
         $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'visibility' => 'Public']);
         $this->assertDatabaseCount('sop_review_events', 7);
         $this->assertSame(2, DB::table('sop_review_steps')->where('version_id', $version)->whereNotNull('initialed_at')->count());
+    }
+
+    public function test_preview_keeps_supported_formatting_and_filters_existing_procedure_operations(): void
+    {
+        $drafter = $this->member('LAB', 'pengelolaan.draf-sop');
+        [, $version] = $this->document($drafter, 'IN_REVIEW');
+        $text = '<strong>Prosedur</strong>';
+        DB::table('sop_versions')->where('id', $version)->update(['content' => json_encode([
+            'ops' => [
+                ['insert' => $text, 'attributes' => ['bold' => true, 'link' => 'https://example.test/reference']],
+                ['insert' => ['image' => 'https://example.test/diagram.png']],
+                ['insert' => "\n", 'attributes' => ['list' => 'bullet']],
+            ],
+        ])]);
+
+        $this->actingAs($drafter)->getJson(route('sop.submissions.preview', $version))
+            ->assertOk()->assertJsonPath('procedure.ops', [
+                ['insert' => $text, 'attributes' => ['bold' => true]],
+                ['insert' => "\n", 'attributes' => ['list' => 'bullet']],
+            ]);
     }
 
     public function test_drafter_can_resume_a_legacy_return_addressed_to_a_previous_reviewer(): void

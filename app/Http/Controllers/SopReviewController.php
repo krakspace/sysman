@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
+use App\Services\SopProcedure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -79,7 +81,7 @@ class SopReviewController extends Controller
         return redirect()->route('sop.review.index');
     }
 
-    public function show(Request $request, string $version): View
+    public function show(Request $request, string $version): View|JsonResponse
     {
         [$document, $step] = $this->assignment($request, $version);
         $panel = $request->query('panel');
@@ -89,11 +91,22 @@ class SopReviewController extends Controller
         $history = DB::table('sop_review_events as e')->join('users as u', 'u.id', '=', 'e.actor_id')
             ->where('e.version_id', $version)->orderByDesc('e.id')->get(['e.*', 'u.name']);
 
-        $content = json_decode($document->content, true) ?? [];
-        $fields = array_filter($content, is_string(...));
+        $decoded = json_decode($document->content, true);
+        $content = is_array($decoded) ? $decoded : [];
+        $fields = Arr::only(array_filter($content, is_string(...)), ['unit', 'definition', 'purpose', 'policy', 'related']);
         $procedure = $this->procedureText($content);
 
         if (in_array($panel, ['edit', 'return'], true)) {
+            if ($request->expectsJson()) {
+                $form = ['event_id' => $history->first()->id ?? 0, 'csrf_token' => csrf_token()];
+                if ($panel === 'edit') {
+                    $form['visibility'] = $document->visibility;
+                    $form['fields'] = $fields + ['title' => $document->title, 'procedure' => $procedure];
+                }
+
+                return response()->json($form)->header('Cache-Control', 'private, no-store');
+            }
+
             return view('pengelolaan.review-'.$panel.'-form', [
                 ...compact('document', 'history', 'fields', 'procedure'),
                 'inModal' => true,
@@ -110,7 +123,7 @@ class SopReviewController extends Controller
             'note' => 'required_if:action,return|nullable|string|max:4000',
             'visibility' => 'required_if:action,edit|in:Public,Private',
             'content' => [Rule::requiredIf($request->input('action') === 'edit' && ! $request->has('fields')), 'json', 'max:2000000'],
-            'fields' => 'sometimes|array:title,unit,definition,purpose,policy,procedure,related',
+            'fields' => 'sometimes|required|array:title,unit,definition,purpose,policy,procedure,related',
             'fields.title' => 'required_with:fields|string|max:180',
             'fields.unit' => 'nullable|string|max:110',
             'fields.definition' => 'nullable|string|max:30000',
@@ -139,23 +152,25 @@ class SopReviewController extends Controller
                 $updates['visibility'] = $input['visibility'];
                 if (isset($input['fields'])) {
                     $fields = $input['fields'];
-                    $current = json_decode($document->content, true) ?? [];
+                    $decoded = json_decode($document->content, true);
+                    $current = is_array($decoded) ? $decoded : [];
                     $text = str_replace(["\r\n", "\r"], "\n", $fields['procedure']);
                     unset($fields['procedure']);
-                    if (trim($this->procedureText($current)) !== $text) {
-                        $procedure = ['ops' => [['insert' => $text."\n"]]];
-                        if (isset($current['ops'])) {
-                            $current['ops'] = $procedure['ops'];
-                        } else {
-                            $current['procedure'] = $procedure;
-                        }
+                    $procedure = trim($this->procedureText($current)) === $text
+                        ? SopProcedure::clean($current['procedure'] ?? ['ops' => $current['ops'] ?? []])
+                        : ['ops' => [['insert' => $text."\n"]]];
+
+                    if (isset($current['ops']) && ! isset($current['procedure'])) {
+                        $current['ops'] = $procedure['ops'];
+                    } else {
+                        unset($current['ops']);
+                        $current['procedure'] = $procedure;
                     }
                     $updates['title'] = $fields['title'];
                     $updates['content'] = json_encode(array_replace($current, $fields), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
                 } else {
-                    $content = json_decode($input['content']);
-                    abort_unless(is_object($content) || is_array($content), 422);
-                    $updates['content'] = $input['content'];
+                    $updatedContent = $this->validatedEditedContent($input['content']);
+                    $updates['content'] = json_encode($updatedContent, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
                 }
             }
             if ($action === 'return') {
@@ -202,8 +217,37 @@ class SopReviewController extends Controller
 
     private function procedureText(array $fields): string
     {
-        return collect($fields['procedure']['ops'] ?? $fields['ops'] ?? [])
-            ->pluck('insert')->filter(fn ($insert) => is_string($insert))->implode('');
+        $procedure = SopProcedure::clean($fields['procedure'] ?? ['ops' => $fields['ops'] ?? []]);
+
+        return implode('', array_column($procedure['ops'], 'insert'));
+    }
+
+    /** @return array<string, mixed> */
+    private function validatedEditedContent(string $input): array
+    {
+        $content = json_decode($input, true, 64);
+        $legacy = is_array($content) && array_key_exists('ops', $content);
+        $fields = [
+            'title' => 180,
+            'number' => 55,
+            'unit' => 110,
+            'definition' => 30000,
+            'purpose' => 30000,
+            'policy' => 30000,
+            'related' => 30000,
+        ];
+        $rules = [
+            'content' => 'required|array:'.implode(',', array_keys($fields)).','.($legacy ? 'ops' : 'procedure'),
+            ...SopProcedure::operationRules($legacy ? 'content.ops' : 'content.procedure.ops'),
+        ];
+        if (! $legacy) {
+            $rules['content.procedure'] = 'required|array:ops';
+        }
+        foreach ($fields as $field => $length) {
+            $rules["content.$field"] = 'sometimes|nullable|string|max:'.$length;
+        }
+
+        return validator(['content' => $content], $rules)->validate()['content'];
     }
 
     private function document(string $version, bool $lock): stdClass
