@@ -24,11 +24,12 @@
         $organizationScope = array_key_exists(request()->user()->organization_id ?? '', config('organizations'))
             ? request()->user()->id : '';
         $canViewLocalSubmissions = $organizationScope !== '' || EnsureSuperAdmin::allows(request());
+        $canReviseDraft = EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi');
     @endphp
     <div id="sop-module-root" class="sop-module" data-page-mode="submissions"
         data-organization-scope="{{ $organizationScope }}"
         data-can-view-reviews="1"
-        data-can-view-revisions="{{ (int) EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi') }}"
+        data-can-view-revisions="{{ (int) $canReviseDraft }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
     <section class="card" aria-labelledby="reviewTableTitle">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -36,7 +37,7 @@
             <form method="get" class="d-flex gap-2">
                 <input id="reviewSearchInput" name="q" type="search" class="form-control" maxlength="180"
                     value="{{ $search }}" placeholder="Cari judul, nomor, atau organisasi" aria-label="Cari SOP dalam pengajuan">
-                <button class="btn">Cari</button>
+                <x-button type="submit">Cari</x-button>
             </form>
         </div>
 
@@ -58,6 +59,8 @@
                             $editors = $edits->get($version->id, collect())->pluck('actor_id');
                             $establishmentSteps = $establishers->get($version->id, collect());
                             $current = $reviewSteps->firstWhere('initialed_at', null);
+                            $canRevise = $canReviseDraft && $version->workflow_status === 'NEEDS_REVISION'
+                                && $version->created_by === request()->user()->id;
                         @endphp
                         <tr>
                             <td class="text-wrap">
@@ -71,9 +74,9 @@
                             <td>{{ $version->created_at }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
-                                    <button type="button" class="btn btn-sm btn-primary" aria-haspopup="dialog"
-                                        data-review-workspace="{{ route('sop.submissions.workspace', $version->id) }}">Buka SOP</button>
-                                    <button type="button" class="btn btn-sm" aria-haspopup="dialog" data-submission-preview="{{ route('sop.submissions.preview', $version->id) }}">Pratinjau PDF</button>
+                                    <x-button variant="primary" class="btn-sm" aria-haspopup="dialog"
+                                        :data-review-workspace="route('sop.submissions.workspace', $version->id)">{{ $canRevise ? 'Revisi SOP' : 'Buka SOP' }}</x-button>
+                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-submission-preview="route('sop.submissions.preview', $version->id)">Pratinjau PDF</x-button>
                                 </div>
                             </td>
                         </tr>
@@ -97,7 +100,7 @@
     <dialog id="reviewWorkspaceDialog" class="modal-content sop-dialog sop-dialog-lg sop-review-workspace" aria-labelledby="reviewWorkspaceTitle">
         <div class="modal-header justify-content-between gap-3 flex-shrink-0">
             <h2 class="modal-title text-break" id="reviewWorkspaceTitle">Detail SOP</h2>
-            <button type="button" class="btn sop-dialog-close flex-shrink-0" autofocus>Tutup</button>
+            <x-button class="sop-dialog-close flex-shrink-0" autofocus>Tutup</x-button>
         </div>
         <div class="alert alert-danger m-3" data-review-error role="alert" hidden></div>
         <div class="alert alert-success m-3" data-review-status role="status" hidden></div>

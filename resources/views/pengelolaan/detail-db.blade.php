@@ -34,9 +34,9 @@
                         <label class="form-label" for="lifecycleNote">Alasan</label>
                         <textarea class="form-control mb-3" name="note" id="lifecycleNote" required maxlength="4000" rows="3">{{ old('note') }}</textarea>
                         @unless ($actions->contains('action', 'request_revision'))
-                            <button class="btn" name="action" value="request_revision">Minta revisi</button>
+                            <x-button type="submit" name="action" value="request_revision">Minta revisi</x-button>
                         @endunless
-                        <button class="btn btn-outline-danger" name="action" value="deactivate">Nonaktifkan</button>
+                        <x-button variant="danger" type="submit" name="action" value="deactivate">Nonaktifkan</x-button>
                     </form>
                 @endif
             </div>

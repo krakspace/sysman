@@ -723,12 +723,11 @@
     return row;
   }
 
-  function makeButton(label, handler, className = "btn btn-sm btn-outline-primary") {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = className;
+  function makeButton(label, handler, variant = "default") {
+    const template = get("sop-button-" + variant);
+    const button = template.content.firstElementChild.cloneNode(true);
     button.textContent = label;
-    button.onclick = handler;
+    button.addEventListener("click", handler);
     return button;
   }
 
@@ -1050,7 +1049,7 @@
       actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data)));
       if (get("decisionDialog") && decisionReviewer(item)) {
         actions.append(makeButton("Beri keputusan",
-          () => openReviewDecision(item), "btn btn-sm btn-primary"));
+          () => openReviewDecision(item), "primary"));
       }
       tr.append(
         tableCell(documentTitle(item.data), "ps-3 py-3"),
@@ -1094,7 +1093,7 @@
       reviewer.className = "small text-muted mt-1";
       reviewer.textContent = item.revisionNote?.reviewer || "Pemeriksa";
       notes.append(reviewer);
-      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "btn btn-sm btn-primary");
+      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary");
       tr.append(
         tableCell(documentTitle(item.data), "ps-3 py-3"),
         tableCell(item.data.unit || "—", "small"),
@@ -1259,7 +1258,7 @@
         entry.append(text);
       }
       if (parent.data) {
-        entry.append(makeButton("Pratinjau PDF", () => openPdfModalForData(parent.data), "btn btn-sm btn-outline-secondary"));
+        entry.append(makeButton("Pratinjau PDF", () => openPdfModalForData(parent.data)));
       } else if (parent.detailUrl) {
         const detail = document.createElement("a");
         detail.href = parent.detailUrl;
@@ -1312,7 +1311,7 @@
       actions.className = "d-flex flex-wrap gap-2";
       actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(itemData)));
       if (item.parentId) {
-        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item), "btn btn-sm btn-outline-secondary"));
+        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item)));
       }
       row.append(tableCell(actions));
       tbody.insertBefore(row, empty);

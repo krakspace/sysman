@@ -14,7 +14,7 @@
                 <label class="form-label fw-semibold" for="verifyUuid">UUID dari QR dokumen</label>
                 <div class="input-group">
                     <input class="form-control" name="uuid" id="verifyUuid" value="{{ $uuid }}" required placeholder="Masukkan UUID dari dokumen">
-                    <button class="btn btn-primary">Pilih dokumen</button>
+                    <x-button variant="primary" type="submit">Pilih dokumen</x-button>
                 </div>
                 @if ($uuid && !$document)
                     <p class="text-danger mt-2 mb-0" role="status">UUID tidak ditemukan.</p>
@@ -47,7 +47,7 @@
                 <input id="verifyPdf" type="file" class="form-control" accept=".pdf,application/pdf" data-hash="{{ $document['sha256'] }}">
                 <p id="hashResult" role="status" class="mt-2 mb-0 small">Berkas diperiksa di perangkat ini.</p>
                 @if (!empty($document['pdfUrl']))
-                    <a class="btn btn-sm btn-outline-secondary mt-3" download href="{{ $document['pdfUrl'] }}">Unduh PDF</a>
+                    <x-button class="btn-sm mt-3" download="" :href="$document['pdfUrl']">Unduh PDF</x-button>
                 @endif
             </div>
         </section>

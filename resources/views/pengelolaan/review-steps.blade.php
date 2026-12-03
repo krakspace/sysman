@@ -26,13 +26,17 @@
                     <div class="text-secondary small">{{ $step->approved_at }}</div>
                 @endif
             @else
-                <span class="badge bg-secondary-lt">{{ $status === 'WAITING_ESTABLISHMENT' ? 'Menunggu penetapan' : 'Menunggu review' }}</span>
+                <span class="badge bg-secondary-lt">{{ match ($status) {
+                    'WAITING_ESTABLISHMENT' => 'Menunggu penetapan',
+                    'NEEDS_REVISION' => 'Menunggu revisi',
+                    default => 'Menunggu review',
+                } }}</span>
             @endif
         </li>
     @endforeach
 </ol>
 @if ($status === 'NEEDS_REVISION')
-    <span class="badge bg-warning-lt">Perlu revisi</span>
+    <span class="badge bg-warning-lt">Perlu revisi oleh Drafter</span>
 @elseif ($reviewSteps->isEmpty())
     <span class="text-secondary">Belum ada Reviewer yang ditetapkan</span>
 @endif

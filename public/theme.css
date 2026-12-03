@@ -36,6 +36,11 @@
     background: #f6f8fc;
 }
 
+.btn-danger {
+    /* Keep light labels legible over Tabler's button gradient. */
+    --tblr-btn-variant: color-mix(in oklab, var(--tblr-danger), var(--tblr-black) 7%);
+}
+
 :is(.btn, .nav-link, .card-link, .form-control, .form-select, .form-check-input, .app-skip-link, summary):focus-visible {
     outline: 2px solid var(--blue);
     outline-offset: 2px;

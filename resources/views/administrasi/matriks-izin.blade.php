@@ -11,7 +11,7 @@
 @endsection
 
 @section('page-actions')
-    <a class="btn btn-outline-secondary" href="{{ route('admin.roles.index', ['from' => 'matrix']) }}">Daftar Role</a>
+    <x-button :href="route('admin.roles.index', ['from' => 'matrix'])">Daftar Role</x-button>
 @endsection
 
 @section('content')
@@ -30,7 +30,7 @@
                                 <option value="{{ $role->uuid }}" @selected($role->is($selectedRole))>{{ $role->name }}</option>
                             @endforeach
                         </select>
-                        <noscript><button class="btn btn-outline-secondary" type="submit">Tampilkan Izin</button></noscript>
+                        <noscript><x-button type="submit">Tampilkan Izin</x-button></noscript>
                     </div>
                 </div>
             </form>

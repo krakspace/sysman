@@ -37,7 +37,7 @@
                             <option value="{{ $code }}" @selected($code === $organization)>{{ $code }}</option>
                         @endforeach
                     </select>
-                    <button class="btn btn-outline-secondary flex-shrink-0" type="submit">Tampilkan</button>
+                    <x-button type="submit" class="flex-shrink-0">Tampilkan</x-button>
                 </div>
             </form>
         </div>
@@ -109,7 +109,7 @@
                 </div>
 
                 <div class="card-footer text-end">
-                    <button type="submit" class="btn btn-primary">Simpan pengaturan</button>
+                    <x-button variant="primary" type="submit">Simpan pengaturan</x-button>
                 </div>
             </form>
         @endif

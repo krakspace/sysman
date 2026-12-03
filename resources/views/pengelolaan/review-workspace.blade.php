@@ -1,4 +1,14 @@
-@php($selectedTab = $canEdit ? 'edit' : ($canApproveEstablishment ? 'approval' : 'tracking'))
+@php
+    $selectedTab = $canEdit ? 'edit' : ($canApproveEstablishment ? 'approval' : 'tracking');
+    $actions = [
+        'edit' => 'Mengedit SOP',
+        'initial' => 'Memberi paraf',
+        'return' => 'Mengembalikan SOP dari review',
+        'return_establishment' => 'Mengembalikan SOP dari penetapan',
+        'establishment_approved' => 'Menyetujui penetapan',
+        'resubmit' => 'Mengajukan ulang',
+    ];
+@endphp
 
 <div class="px-3 py-2 text-secondary flex-shrink-0">
     <div class="fw-semibold text-body text-break">{{ $document->title }}</div>
@@ -19,6 +29,12 @@
 
 <div class="tab-content modal-body overflow-auto">
     <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit']) role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
+        @if ($revision)
+            <div class="alert alert-warning">
+                <strong>Catatan revisi dari {{ $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $revision->position }}</strong>
+                <p class="mb-0 text-break">{{ $revision->note }}</p>
+            </div>
+        @endif
         @if ($canEdit)
             @include('pengelolaan.review-edit-form', ['inModal' => true])
         @else
@@ -32,7 +48,6 @@
 
         @if ($canEdit)
             <h3 class="mt-4">Riwayat review</h3>
-            @php($actions = ['edit' => 'Mengedit SOP', 'initial' => 'Memberi paraf', 'return' => 'Mengembalikan SOP', 'resubmit' => 'Mengajukan ulang'])
             <ul class="list-group list-group-flush">
                 @forelse ($history as $event)
                     <li class="list-group-item px-0">
@@ -55,26 +70,27 @@
                 @csrf
                 <input type="hidden" name="event_id" value="{{ $history->first()->id ?? 0 }}">
                 @if ($canDecide)
-                    <button class="btn btn-primary" name="action" value="initial">Setujui</button>
+                    <x-button variant="primary" type="submit" name="action" value="initial">Setujui</x-button>
                 @else
-                    <button class="btn btn-primary" name="action" value="resubmit">Ajukan ulang</button>
+                    <x-button variant="primary" type="submit" name="action" value="resubmit">Ajukan ulang</x-button>
                 @endif
             </form>
-            @if ($canDecide)
-                <details class="mt-3">
-                    <summary class="text-danger">Kembalikan untuk revisi</summary>
-                    <div class="mt-3">
-                        @include('pengelolaan.review-return-form')
-                    </div>
-                </details>
-            @endif
         @elseif ($canApproveEstablishment)
             <form method="post" action="{{ route('sop.submissions.establish', $document->id) }}" data-establishment-form>
                 @csrf
-                <button class="btn btn-primary">Setujui penetapan</button>
+                <input type="hidden" name="event_id" value="{{ $history->first()->id ?? 0 }}">
+                <x-button variant="primary" type="submit">Setujui penetapan</x-button>
             </form>
         @else
             <p class="text-secondary mb-0">Belum ada tindakan persetujuan untuk akun Anda pada tahap ini.</p>
+        @endif
+        @if ($canDecide || $canApproveEstablishment)
+            <details class="mt-3">
+                <summary class="text-danger">Kembalikan untuk revisi</summary>
+                <div class="mt-3">
+                    @include('pengelolaan.review-return-form')
+                </div>
+            </details>
         @endif
     </section>
 </div>

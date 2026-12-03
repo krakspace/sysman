@@ -121,7 +121,7 @@ class SopSubmissionController extends Controller
         $search = $request->string('q')->trim()->limit(180, '')->toString();
         $versions = $query->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
             ->whereLike('v.title', "%{$search}%")->orWhereLike('s.number', "%{$search}%")->orWhereLike('s.organization_id', "%{$search}%")))
-            ->orderByDesc('v.created_at')->orderBy('v.id')->paginate(25, ['v.id', 'v.title', 'v.workflow_status', 'v.created_at', 's.number', 's.organization_id'])->withQueryString();
+            ->orderByDesc('v.created_at')->orderBy('v.id')->paginate(25, ['v.id', 'v.title', 'v.workflow_status', 'v.created_at', 's.number', 's.organization_id', 's.created_by'])->withQueryString();
         $ids = $versions->pluck('id');
         [$reviewers, $establishers] = $queries->submissionSteps($ids);
 
@@ -133,7 +133,9 @@ class SopSubmissionController extends Controller
 
     public function establish(Request $request, string $version): RedirectResponse
     {
-        $final = DB::transaction(function () use ($request, $version): bool {
+        $input = $request->validate(['event_id' => 'sometimes|required|integer|min:0']);
+
+        $final = DB::transaction(function () use ($request, $version, $input): bool {
             $sop = DB::table('sop_versions')->where('id', $version)->value('sop_id');
             abort_unless($sop, 404);
             DB::table('sops')->where('id', $sop)->lockForUpdate()->first();
@@ -150,6 +152,11 @@ class SopSubmissionController extends Controller
             abort_unless($document->workflow_status === 'WAITING_ESTABLISHMENT' && $document->document_status === null
                 && $document->established_at === null && $document->published_at === null, 409);
             abort_if(DB::table('sop_review_steps')->where('version_id', $version)->whereNull('initialed_at')->exists(), 409);
+            $events = DB::table('sop_review_events')->where('version_id', $version);
+            abort_unless(isset($input['event_id'])
+                ? (int) $input['event_id'] === (int) $events->max('id')
+                : ! $events->where('action', 'return_establishment')->exists(), 409, 'SOP telah direvisi. Muat ulang halaman sebelum menyetujui.');
+
             $now = now();
             $assignment->update(['approved_at' => $now]);
 

@@ -12,7 +12,6 @@ class UpdateSopDraftRequest extends FormRequest
     {
         return [
             'action' => 'required|in:edit,initial,return,resubmit',
-            'target' => 'required_if:action,return|in:drafter,previous',
             'note' => 'required_if:action,return|nullable|string|max:4000',
             'visibility' => 'required_if:action,edit|in:Public,Private',
             'content' => [Rule::requiredIf($this->input('action') === 'edit' && ! $this->has('fields')), 'json', 'max:2000000'],

@@ -54,7 +54,7 @@
             @endforeach
         </ul>
     @elseif (auth('web')->guest())
-        <a class="btn btn-primary" href="{{ route('account.login') }}">Masuk untuk melihat ringkasan SOP</a>
+        <x-button variant="primary" :href="route('account.login')">Masuk untuk melihat ringkasan SOP</x-button>
     @endif
     @if ($completion->isNotEmpty())
         <div class="card"><div class="card-body">
