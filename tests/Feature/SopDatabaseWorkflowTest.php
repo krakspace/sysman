@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -88,6 +89,7 @@ class SopDatabaseWorkflowTest extends TestCase
 
     public function test_establisher_returns_sop_to_drafter_and_both_establishers_approve_the_revision(): void
     {
+        $this->travelTo(Carbon::parse('2026-10-10 17:30:00 UTC'));
         $drafter = $this->member('LAB', 'pengelolaan.draf-sop');
         $reviewer = $this->member('LAB', EnsurePageAccess::SOP_REVIEW);
         $first = $this->member('LAB', EnsurePageAccess::SOP_ESTABLISH);
@@ -133,10 +135,12 @@ class SopDatabaseWorkflowTest extends TestCase
         $this->assertDatabaseHas('sop_establishment_steps', ['version_id' => $version, 'establisher_id' => $first->id, 'approved_at' => null]);
         $this->post($establish, ['event_id' => 0])->assertConflict();
         $this->post($update, ['action' => 'resubmit', 'event_id' => $latestEvent()])->assertForbidden();
+        $this->get($workspace)->assertOk()->assertDontSeeText($return['note']);
 
         $this->actingAs($drafter)->get($list)->assertOk()->assertSeeText('Revisi SOP');
         $this->get($workspace)->assertOk()->assertSeeText('Catatan revisi dari Establisher 2')->assertSeeText($return['note'])
-            ->assertSeeText('Menyetujui penetapan')->assertSee('value="resubmit"', false);
+            ->assertSeeText('Menyetujui penetapan')->assertSee('value="resubmit"', false)
+            ->assertSeeInOrder(['datetime="2026-10-11"', 'Mengembalikan SOP dari penetapan', 'datetime="2026-10-10"', 'Memberi paraf'], false);
         $this->get($show)->assertOk()->assertSeeText('Catatan revisi dari Establisher 2')->assertSeeText($return['note']);
         $this->post($update, [
             'action' => 'edit', 'event_id' => $latestEvent(), 'visibility' => 'Private',
@@ -157,6 +161,7 @@ class SopDatabaseWorkflowTest extends TestCase
         $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'published_at' => null]);
         $this->actingAs($first)->post($establish, ['event_id' => $revisionEvent])->assertRedirect($list);
         $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE']);
+        $this->travelBack();
     }
 
     public function test_master_list_and_dashboard_use_database_status_and_organization_scope(): void

@@ -69,13 +69,14 @@
                             </td>
                             <td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
                             <td class="text-wrap">
-                                @include('pengelolaan.review-steps', ['status' => $version->workflow_status, 'showDates' => false])
+                                @include('pengelolaan.review-steps', ['status' => $version->workflow_status])
                             </td>
                             <td>{{ $version->created_at }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
                                     <x-button variant="primary" class="btn-sm" aria-haspopup="dialog"
-                                        :data-review-workspace="route('sop.submissions.workspace', $version->id)">{{ $canRevise ? 'Revisi SOP' : 'Buka SOP' }}</x-button>
+                                        :data-review-workspace="route('sop.submissions.workspace', $version->id)"
+                                        :data-review-version="$version->id">{{ $canRevise ? 'Revisi SOP' : 'Buka SOP' }}</x-button>
                                     <x-button class="btn-sm" aria-haspopup="dialog" :data-submission-preview="route('sop.submissions.preview', $version->id)">Pratinjau PDF</x-button>
                                 </div>
                             </td>
@@ -105,6 +106,14 @@
         <div class="alert alert-danger m-3" data-review-error role="alert" hidden></div>
         <div class="alert alert-success m-3" data-review-status role="status" hidden></div>
         <div class="d-flex flex-column overflow-hidden" data-review-body></div>
+        <div class="toast-container sop-tracking-toast p-3" data-tracking-toast popover="manual" role="region" aria-label="Notifikasi SOP" hidden>
+            <div class="toast show">
+                <div class="d-flex align-items-center">
+                    <div class="toast-body" data-tracking-toast-message role="alert" aria-atomic="true"></div>
+                    <button type="button" class="btn-close me-3 flex-shrink-0" data-dismiss-tracking-toast aria-label="Tutup notifikasi"></button>
+                </div>
+            </div>
+        </div>
     </dialog>
     @include('partials.sop.dialogs')
 @endsection

@@ -11,6 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -135,10 +136,11 @@ class SopReviewController extends Controller
         $content = is_array($content) ? $content : [];
         $fields = array_filter($content, is_string(...));
         $procedure = $this->procedureText($content);
+        $timeline = $this->timeline($document, $reviewSteps, $establishmentSteps, $canEdit ? $history : collect());
 
         return view('pengelolaan.review-workspace', compact(
             'document', 'reviewSteps', 'establishmentSteps', 'current', 'editors', 'history',
-            'canEdit', 'canDecide', 'canRevise', 'canApproveEstablishment', 'revision', 'fields', 'procedure',
+            'canEdit', 'canDecide', 'canRevise', 'canApproveEstablishment', 'revision', 'fields', 'procedure', 'timeline',
         ));
     }
 
@@ -223,6 +225,37 @@ class SopReviewController extends Controller
         return $request->expectsJson()
             ? response()->json(['redirect' => $response->getTargetUrl()])
             : $response;
+    }
+
+    /** @return Collection<string, Collection<int, array{action: string, name: ?string, position: ?int, note: ?string, time: Carbon}>> */
+    private function timeline(stdClass $document, Collection $reviewSteps, Collection $establishmentSteps, Collection $history): Collection
+    {
+        $events = $history->map(fn ($event): array => [
+            'action' => $event->action, 'name' => $event->name, 'position' => $event->position,
+            'note' => $event->note, 'time' => $event->created_at,
+        ]);
+        $recordedReviewPositions = $history->where('action', 'initial')->pluck('position');
+        foreach ($reviewSteps->whereNotNull('initialed_at')->whereNotIn('position', $recordedReviewPositions) as $step) {
+            $events->push([
+                'action' => 'initial', 'name' => $step->name, 'position' => $step->position,
+                'note' => null, 'time' => $step->initialed_at,
+            ]);
+        }
+        foreach ($establishmentSteps->whereNotNull('approved_at') as $step) {
+            $events->push([
+                'action' => 'establishment_approved', 'name' => $step->name, 'position' => $step->position,
+                'note' => null, 'time' => $step->approved_at,
+            ]);
+        }
+        $events->push([
+            'action' => 'submit', 'name' => null, 'position' => null,
+            'note' => null, 'time' => $document->created_at,
+        ]);
+
+        return $events->whereNotNull('time')->map(fn (array $event): array => [
+            ...$event, 'time' => Carbon::parse($event['time'])->setTimezone('Asia/Jakarta'),
+        ])->sortByDesc(fn (array $event): int => $event['time']->getTimestamp())
+            ->groupBy(fn (array $event): string => $event['time']->toDateString());
     }
 
     private function history(string $version): Collection

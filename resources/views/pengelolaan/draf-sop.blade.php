@@ -13,7 +13,7 @@
 
 @section('content')
     @include('partials.sop.submission-dialog')
-    @include('partials.sop.assets')
+    @include('partials.sop.assets', ['selectApprovers' => true])
 
     <div
         id="sop-module-root"
@@ -71,6 +71,14 @@
                 <h1 class="page-title" id="draftEditorHeading" tabindex="-1">Edit draf SOP</h1>
             </header>
 
+            @if (($unitAccess['can_edit_private'] ?? false) === true || ($unitAccess['can_invite'] ?? false) === true)
+                <template id="draftUnitSettings">
+                    <div class="col-12">
+                        @include('partials.sop.visibility', ['visibility' => 'Public'])
+                        @include('partials.sop.unit-fields', ['unitAccess' => $unitAccess, 'prefix' => 'draft', 'visibility' => 'Public'])
+                    </div>
+                </template>
+            @endif
 
             @include('partials.sop.editor-preview-cards', [
                 'editorTitle' => 'Formulir SOP',

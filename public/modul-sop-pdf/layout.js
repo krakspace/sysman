@@ -73,21 +73,28 @@ function createLayout(data) {
     ...item, x:x+label+no+(content-no)/2, y:y+approvalHeight-15-(approver.length-1-i)*leading, align:"center"
   })));
   y+=approvalHeight;
+  function writeSection(caption, all) {
+    const captionLines = lines(caption.toUpperCase(), label-14, bodySize, true);
+    let offset=0;
+    while(offset<all.length) {
+      const minimumLines = Math.max(captionLines.length, Math.min(2, all.length-offset));
+      if (bottom-y < Math.max(44, minimumLines*leading+20)) newPage();
+      const capacity=Math.floor((bottom-y-20)/leading);
+      const part=all.slice(offset,offset+capacity);
+      const h=Math.max(44,Math.max(part.length, captionLines.length)*leading+20);
+      cell(x,y,label,h,captionLines,{yText:y+20});
+      cell(x+label,y,content,h,part,{align:"left",leading,yText:y+20});
+      y+=h;offset+=part.length;
+    }
+  }
   for(const [key,caption] of sections[1].fields) {
     const all = key === "procedure"
       ? procedureLines(data.procedure, content-14, bodySize)
       : (data[key].trim() || "—").split(/\r?\n/).flatMap(p => p.trim() ? lines(p,content-14,bodySize) : [line("")]);
-    let offset=0;
-    while(offset<all.length) {
-      let capacity=Math.floor((bottom-y-20)/leading);
-      if(capacity<Math.min(2,all.length-offset)){newPage();capacity=Math.floor((bottom-y-20)/leading);}
-      const part=all.slice(offset,offset+capacity);
-      const h=Math.max(44,part.length*leading+20);
-      const captionText=caption.toUpperCase();
-      cell(x,y,label,h,[line(captionText,12,true)],{yText:y+20});
-      cell(x+label,y,content,h,part,{align:"left",leading,yText:y+20});
-      y+=h;offset+=part.length;
-    }
+    writeSection(caption, all);
+  }
+  for (const approval of data.approvals ?? []) {
+    writeSection(approval.action + " " + approval.role, lines(approval.name + "\n" + approval.date, content-14, bodySize));
   }
   pages.forEach((p,i)=>{p.pageLine.str=(i+1)+"/"+pages.length;});
   return pages;

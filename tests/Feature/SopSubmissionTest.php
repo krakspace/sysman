@@ -127,8 +127,20 @@ class SopSubmissionTest extends TestCase
         $this->get($list)->assertOk()->assertDontSeeText('Prosedur Disunting')->assertDontSeeText('Tindak lanjut SOP');
         $library = route('pustaka.sop-berlaku');
         $detail = route('pustaka.detail', $version->id);
-        $this->get($library)->assertOk()->assertSeeText('Prosedur Disunting')->assertSee($detail);
-        $this->get($detail)->assertOk()->assertSeeText('Minta revisi')->assertSeeText('Nonaktifkan');
+        $this->get($library)->assertOk()->assertSeeText('Prosedur Disunting')->assertSee('data-published-preview="'.$detail.'"', false);
+        $this->get($detail)->assertOk()->assertSeeText('Minta revisi')->assertSeeText('Nonaktifkan')
+            ->assertSeeTextInOrder(['Paraf dan penetapan', 'Reviewer Kedua', 'Reviewer Pertama', 'Penetap Satu', 'Penetap Dua']);
+        $this->getJson($detail)->assertOk()
+            ->assertJsonPath('number', 'KM_UMUM_001')
+            ->assertJsonPath('title', 'Prosedur Disunting')
+            ->assertJsonPath('procedure.ops.0.insert', "Langkah baru\n")
+            ->assertJsonCount(4, 'approvals')
+            ->assertJsonPath('approvals.0.action', 'Paraf')
+            ->assertJsonPath('approvals.0.role', 'Reviewer 1')
+            ->assertJsonPath('approvals.0.name', 'Reviewer Kedua')
+            ->assertJsonPath('approvals.2.action', 'Penetapan')
+            ->assertJsonPath('approvals.2.name', 'Penetap Satu')
+            ->assertJsonPath('approverName', "Penetap Satu\nPenetap Dua");
 
         $this->authenticateSuperAdmin();
         $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('SOP ditetapkan yang belum ditautkan ke acuan')
@@ -201,6 +213,7 @@ class SopSubmissionTest extends TestCase
         $this->get(route('dashboard'))->assertViewHas('metrics', fn ($metrics) => $metrics['Aktif'] === 2 && $metrics['Total SOP'] === 2);
         $this->actingAs($hc)->get($library)->assertOk()->assertSeeText('Panduan privat HC')->assertSeeText('Panduan publik')->assertDontSeeText('Panduan privat ICT');
         $this->get(route('pustaka.detail', $ictVersion))->assertNotFound();
+        $this->getJson(route('pustaka.detail', $ictVersion))->assertNotFound();
         $this->get(route('dashboard'))->assertViewHas('metrics', fn ($metrics) => $metrics['Aktif'] === 2 && $metrics['Total SOP'] === 2);
         $this->actingAs($reviewer)->get($library)->assertOk()->assertSeeText('Panduan publik')->assertDontSeeText('Panduan privat ICT');
     }

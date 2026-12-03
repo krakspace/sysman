@@ -1,26 +1,52 @@
 @extends('layouts.app')
 @section('title', $document->title)
 @section('content')
+    @include('partials.sop.assets')
     @include('pengelolaan.sop-errors')
     @if (session('review_status'))
         <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
     @endif
-    <div class="card mb-3"><div class="card-body">
+    <div id="sop-module-root" class="card sop-module mb-3" data-page-mode="published-pdf"
+        data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"><div class="card-body">
+        <div class="d-flex justify-content-end mb-3">
+            <x-button aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $document->id)">Pratinjau PDF</x-button>
+        </div>
         <dl>
             <dt>ID SOP</dt><dd>{{ $document->sop_id }}</dd>
             <dt>Nomor SOP</dt><dd>{{ $document->number }}</dd>
+            <dt>Revisi</dt><dd>{{ $document->revision }}</dd>
             <dt>Organisasi</dt><dd>{{ config('organizations')[$document->organization_id] ?? $document->organization_id }}</dd>
             <dt>Status</dt><dd>{{ $document->document_status }}</dd>
             <dt>Tanggal efektif</dt><dd>{{ $document->effective_date }}</dd>
         </dl>
-        @php($content = json_decode($document->content, true))
         <h2>Isi SOP</h2>
-        @if (is_array($content['ops'] ?? null))
-            <div style="white-space: pre-wrap">@foreach ($content['ops'] as $operation)@if (is_string($operation['insert'] ?? null)){{ $operation['insert'] }}@endif @endforeach</div>
-        @else
-            <pre>{{ json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-        @endif
+        @forelse ($sections as $heading => $text)
+            <section class="mb-3">
+                <h3 class="mb-1">{{ $heading }}</h3>
+                <p class="sop-section-text mb-0">{{ $text }}</p>
+            </section>
+        @empty
+            <p class="text-secondary mb-0">Isi SOP belum tersedia.</p>
+        @endforelse
     </div></div>
+    <section class="card mb-3" aria-labelledby="sop-approval-records">
+        <div class="card-body">
+            <h2 id="sop-approval-records">Paraf dan penetapan</h2>
+            @if ($approvals->isNotEmpty())
+                <ul class="list-group list-group-flush">
+                    @foreach ($approvals as $approval)
+                        <li class="list-group-item px-0">
+                            <span class="badge bg-green-lt">{{ $approval['action'] }}</span>
+                            <strong>{{ $approval['name'] }}</strong>
+                            <div class="small text-secondary">{{ $approval['role'] }} &middot; {{ $approval['date'] }}</div>
+                        </li>
+                    @endforeach
+                </ul>
+            @else
+                <p class="text-secondary mb-0">Belum ada catatan paraf atau penetapan untuk versi ini.</p>
+            @endif
+        </div>
+    </section>
     @if ($canManage || $actions->isNotEmpty())
         <section id="tindak-lanjut" class="card mb-3">
             <div class="card-body">
@@ -50,4 +76,5 @@
             @endforeach
         </ul>
     </div></div>
+    @include('partials.sop.dialogs')
 @endsection

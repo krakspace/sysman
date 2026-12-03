@@ -58,6 +58,11 @@
     min-block-size: 2.75rem;
 }
 
+.sop-section-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .auth-page {
     background: radial-gradient(ellipse at top, #e2edfc, var(--canvas) 34rem);
 }

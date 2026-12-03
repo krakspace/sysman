@@ -12,6 +12,9 @@
 
         @if ($account)
             <div class="navbar-nav flex-row ms-auto app-account">
+                @if ($account->is_active && Route::has(['sop.notifications.index', 'sop.notifications.toasts', 'sop.notifications.read']))
+                    @include('partials.sop-notifications')
+                @endif
                 <div class="nav-item dropdown">
                     <button class="nav-link d-flex align-items-center gap-2 p-0 text-start" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu akun {{ $account->name }}">
                         <span class="avatar avatar-sm bg-primary-lt text-primary">

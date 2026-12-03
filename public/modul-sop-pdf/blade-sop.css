@@ -178,6 +178,34 @@
     box-shadow: var(--tblr-box-shadow-lg);
 }
 
+#submissionDialog .form-select:focus {
+  box-shadow: none;
+}
+
+#submissionDialog .form-select:focus-visible {
+  outline: 2px solid var(--blue, #1d55a2);
+  outline-offset: -1px;
+}
+
+#submissionDialog .select2-container .select2-selection--multiple {
+  min-height: 2.5rem;
+  border-color: var(--tblr-control-border-color, #b7c5d5);
+  border-radius: var(--tblr-border-radius);
+}
+
+#submissionDialog .select2-container--focus .select2-selection--multiple,
+#submissionDialog .select2-container--open .select2-selection--multiple {
+  border-color: var(--blue);
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+}
+
+#submissionDialog .select2-selection--multiple .select2-selection__choice {
+  border-color: var(--line);
+  background-color: var(--blue-soft);
+  color: var(--ink);
+}
+
 .sop-dialog:not([open]) {
     display: none;
 }
@@ -196,6 +224,28 @@
 
 .sop-review-workspace .tab-content {
     overscroll-behavior: contain;
+}
+
+.sop-tracking-timeline {
+    --tblr-timeline-icon-size: 1.75rem;
+    --tblr-page-padding: 0.875rem;
+}
+
+.sop-tracking-timeline .timeline-event-icon::after {
+    content: "";
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+}
+
+.sop-tracking-toast {
+    position: fixed;
+    inset-block: 0 auto;
+    inset-inline: auto 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
 }
 
 .sop-dialog-pdf-viewer {

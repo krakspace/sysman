@@ -175,6 +175,109 @@ html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visibl
     object-fit: cover;
 }
 
+.sop-notification-badge {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+}
+
+.sop-notification-menu {
+    inline-size: min(24rem, calc(100vw - 2rem));
+}
+
+@media (width < 768px) {
+    .app-navbar .sop-notification-menu {
+        position: fixed;
+        inset: var(--app-navbar-height) .75rem auto auto;
+    }
+}
+
+.sop-notification-list {
+    max-block-size: min(30rem, 55vh);
+    overflow-y: auto;
+}
+
+.sop-notification-toasts {
+    position: fixed;
+    z-index: 1090;
+    inset: calc(var(--app-navbar-height, 3.5rem) + .75rem) 1rem auto auto;
+    inline-size: min(24rem, calc(100% - 2rem));
+    max-block-size: calc(100dvh - var(--app-navbar-height, 3.5rem) - 1.5rem);
+    overflow-y: auto;
+    padding: .125rem;
+    margin: 0;
+    border: 0;
+    background: transparent;
+}
+
+.sop-notification-toasts .toast {
+    width: 100%;
+    background: var(--surface);
+    border-inline-start: 3px solid var(--blue);
+}
+
+.sop-notification-toasts .toast + .toast {
+    margin-block-start: .5rem;
+}
+
+.permission-matrix__panel {
+    border-radius: .875rem;
+    box-shadow: 0 .25rem 1rem #14233a0a;
+}
+
+.permission-matrix__panel > .card-header {
+    min-block-size: 4rem;
+}
+
+.permission-matrix__panel .card-title {
+    font-weight: 600;
+}
+
+.permission-matrix__roles {
+    display: grid;
+    gap: .5rem;
+    padding: 0 var(--tblr-card-spacer-x) var(--tblr-card-spacer-y);
+}
+
+.permission-matrix__role {
+    min-block-size: 2.75rem;
+    border: 1px solid var(--line);
+    border-radius: .625rem;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.permission-matrix__role:hover,
+.permission-matrix__role[aria-current="page"] {
+    background: var(--blue-soft);
+    border-color: var(--blue-ring);
+    color: var(--blue-dark);
+    text-decoration: none;
+}
+
+.permission-matrix__role:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+
+.permission-matrix__role[aria-current="page"]::after {
+    content: "";
+    inline-size: .65rem;
+    block-size: .375rem;
+    margin-inline-start: auto;
+    flex-shrink: 0;
+    border-inline-start: 2px solid currentColor;
+    border-block-end: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+.permission-matrix__group th {
+    --tblr-table-bg: var(--blue-soft);
+    color: var(--blue-dark);
+    font-size: .8125rem;
+    font-weight: 600;
+}
+
 .user-management__matrix th:last-child:not([colspan]) {
     width: 6rem;
 }

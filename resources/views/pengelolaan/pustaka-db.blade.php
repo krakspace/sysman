@@ -8,8 +8,13 @@
     ]])
 @endsection
 @section('content')
-    <div class="card">
+    @include('partials.sop.assets')
+    <div id="sop-module-root" class="card sop-module" data-page-mode="published-pdf"
+        data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         <div class="card-body">
+            @if (filled($archiveUrl ?? null) && in_array('tidak-berlaku', $filters, true))
+                <x-button :href="$archiveUrl" class="mb-3">Arsip SOP per unit</x-button>
+            @endif
             <form method="get" class="row g-2">
                 <div class="col-md">
                     <label class="form-label" for="q">Cari judul, nomor, organisasi, atau status</label>
@@ -40,9 +45,12 @@
                             <td>{{ $version->number }}</td><td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
                             <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
                             <td>
-                                @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
-                                    <x-button class="btn-sm" :href="route('pustaka.detail', $version->id).'#tindak-lanjut'">Tindak lanjut SOP</x-button>
-                                @endif
+                                <div class="d-flex flex-wrap gap-2">
+                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $version->id)">Pratinjau PDF</x-button>
+                                    @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
+                                        <x-button class="btn-sm" :href="route('pustaka.detail', $version->id).'#tindak-lanjut'">Tindak lanjut SOP</x-button>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -53,4 +61,5 @@
         </div>
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </div>
+    @include('partials.sop.dialogs')
 @endsection

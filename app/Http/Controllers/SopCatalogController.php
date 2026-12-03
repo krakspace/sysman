@@ -6,7 +6,10 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Services\SopQueries;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class SopCatalogController extends Controller
@@ -55,12 +58,34 @@ class SopCatalogController extends Controller
         return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable]);
     }
 
-    public function show(Request $request, SopQueries $queries, string $version): View
+    public function show(Request $request, SopQueries $queries, string $version): View|JsonResponse
     {
         $allowed = collect([true, false])->filter(fn (bool $active) => EnsurePageAccess::allowsLibraryFilter($request, $active));
         $document = $allowed->map(fn (bool $active) => $queries->library($request, $active)
             ->where('v.id', $version)->first(['v.*', 's.number', 's.organization_id', 's.created_by']))->filter()->first();
         abort_unless($document, 404);
+
+        $content = json_decode($document->content, true);
+        $content = is_array($content) ? $content : [];
+        $procedure = $this->procedure($content);
+        $approvals = $this->approvals($queries, $version);
+        if ($request->expectsJson()) {
+            $establishers = $approvals->where('action', 'Penetapan');
+
+            return response()->json([
+                ...array_intersect_key($content, array_flip(['definition', 'purpose', 'policy', 'related'])),
+                'title' => $document->title,
+                'number' => $document->number,
+                'unit' => $content['unit'] ?? config('organizations')[$document->organization_id] ?? $document->organization_id,
+                'revision' => $document->revision,
+                'procedure' => $procedure,
+                'approvalDate' => $document->established_at
+                    ? Carbon::parse($document->established_at)->setTimezone('Asia/Jakarta')->format('d/m/Y') : '',
+                'approverName' => $establishers->pluck('name')->implode("\n"),
+                'approverTitle' => $establishers->isNotEmpty() ? 'Establisher' : '',
+                'approvals' => $approvals,
+            ], headers: ['Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
+        }
 
         $history = $allowed->flatMap(fn (bool $active) => $queries->library($request, $active)
             ->where('s.id', $document->sop_id)->get(['v.id', 'v.title', 'v.revision', 'v.document_status']))
@@ -75,7 +100,65 @@ class SopCatalogController extends Controller
             ? DB::table('sop_lifecycle_actions')->where('version_id', $document->id)->orderBy('id')->get()
             : collect();
 
-        return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage'));
+        $sections = $this->contentSections($content, $procedure);
+
+        return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'sections', 'approvals'));
+    }
+
+    /** @return Collection<int, array{action: string, role: string, name: string, date: string}> */
+    private function approvals(SopQueries $queries, string $version): Collection
+    {
+        [$reviewers, $establishers] = $queries->submissionSteps(collect([$version]));
+
+        return $reviewers->get($version, collect())->whereNotNull('initialed_at')->map(fn ($step): array => [
+            'action' => 'Paraf',
+            'role' => 'Reviewer '.$step->position,
+            'name' => $step->name,
+            'date' => Carbon::parse($step->initialed_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
+        ])->concat($establishers->get($version, collect())->whereNotNull('approved_at')->map(fn ($step): array => [
+            'action' => 'Penetapan',
+            'role' => 'Establisher '.$step->position,
+            'name' => $step->name,
+            'date' => Carbon::parse($step->approved_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
+        ]))->values();
+    }
+
+    /**
+     * @param  array<string, mixed>  $content
+     * @return string|array{ops: list<array{insert: string, attributes: array<string, mixed>}>}
+     */
+    private function procedure(array $content): string|array
+    {
+        $procedure = $content['procedure'] ?? null;
+        if (is_string($procedure)) {
+            return $procedure;
+        }
+        $operations = $procedure['ops'] ?? $content['ops'] ?? [];
+
+        return ['ops' => collect(is_array($operations) ? $operations : [])
+            ->filter(fn (mixed $operation): bool => is_string($operation['insert'] ?? null))
+            ->map(fn (array $operation): array => [
+                'insert' => $operation['insert'],
+                'attributes' => array_intersect_key((array) ($operation['attributes'] ?? []), array_flip(['bold', 'italic', 'underline', 'list'])),
+            ])
+            ->values()->all()];
+    }
+
+    /**
+     * @param  array<string, mixed>  $content
+     * @param  string|array{ops: list<array{insert: string}>}  $procedure
+     * @return array<string, string>
+     */
+    private function contentSections(array $content, string|array $procedure): array
+    {
+        return array_filter([
+            'Unit penyusun' => $content['unit'] ?? null,
+            'Pengertian' => $content['definition'] ?? null,
+            'Tujuan' => $content['purpose'] ?? null,
+            'Kebijakan' => $content['policy'] ?? null,
+            'Prosedur' => is_string($procedure) ? $procedure : implode('', array_column($procedure['ops'], 'insert')),
+            'Unit terkait' => $content['related'] ?? null,
+        ], fn (mixed $value): bool => is_string($value) && filled($value));
     }
 
     public function dashboard(Request $request, SopQueries $queries): View

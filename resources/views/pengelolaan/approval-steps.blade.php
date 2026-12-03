@@ -1,0 +1,69 @@
+@php
+    $groups = [
+        'Reviewer' => [$reviewSteps, 'initialed_at', 'reviewer_id', 'return'],
+        'Establisher' => [$establishmentSteps, 'approved_at', 'establisher_id', 'return_establishment'],
+    ];
+@endphp
+
+<h3>Persetujuan revisi {{ $document->revision }}</h3>
+
+<div class="row g-3 mb-4">
+    @foreach ($groups as $role => [$steps, $timeField, $approverField, $returnAction])
+        <div class="col-12 col-md-6">
+            <h4>{{ $role }}</h4>
+            <ol class="list-group mb-0">
+                @forelse ($steps->whereStrict('version_id', $document->id)->sortBy('position') as $step)
+                    @php
+                        $snapshot = (array) ($step->approval_snapshot ?? []);
+                        $snapshotVersion = $snapshot['version_id'] ?? null;
+                        $approvedAt = $snapshotVersion === null || $snapshotVersion === $document->id ? $step->{$timeField} : null;
+                        $approvedAt = $approvedAt ? \Illuminate\Support\Carbon::parse($approvedAt)->setTimezone('Asia/Jakarta') : null;
+                        $paraf = $approvedAt && $snapshotVersion === $document->id && filled($snapshot['name'] ?? null) ? $snapshot : null;
+                        $returned = ! $approvedAt && $document->workflow_status === 'NEEDS_REVISION'
+                            && $revision?->version_id === $document->id && $revision?->action === $returnAction
+                            && $revision?->actor_id === $step->{$approverField};
+                        $isCurrentReviewer = ! $approvedAt && $role === 'Reviewer' && $document->workflow_status === 'IN_REVIEW'
+                            && ($current?->version_id ?? null) === $document->id && $current?->position === $step->position;
+                        $canEstablish = ! $approvedAt && $role === 'Establisher' && $document->workflow_status === 'WAITING_ESTABLISHMENT';
+                        $status = match (true) {
+                            $approvedAt !== null => 'Disetujui',
+                            $returned => 'Dikembalikan untuk revisi',
+                            default => 'Menunggu persetujuan',
+                        };
+                    @endphp
+                    <li class="list-group-item" data-approval-step @if ($isCurrentReviewer) aria-current="step" @endif>
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                            <span class="fw-semibold text-break">{{ $role }} {{ $step->position }} · {{ $paraf['name'] ?? $step->name }}</span>
+                            <span @class(['badge', 'bg-success-lt' => $approvedAt, 'bg-warning-lt' => $returned, 'bg-secondary-lt' => ! $approvedAt && ! $returned])>
+                                {{ $status }}
+                            </span>
+                        </div>
+                        @if ($isCurrentReviewer || $canEstablish)
+                            <div class="small text-primary mt-1">{{ $isCurrentReviewer ? 'Giliran saat ini' : 'Tahap penetapan dibuka' }}</div>
+                        @endif
+                        @if ($approvedAt)
+                            <div class="small text-secondary mt-2">
+                                <time datetime="{{ $approvedAt->toAtomString() }}">{{ $approvedAt->format('d/m/Y H:i') }} WIB</time>
+                            </div>
+                            @if ($paraf)
+                                <div class="small mt-1">
+                                    <strong>Paraf</strong>
+                                    {{ $paraf['name'] }}
+                                    @if (filled($paraf['job_title'] ?? null))
+                                        &middot; {{ $paraf['job_title'] }}
+                                    @else
+                                        &middot; Jabatan saat persetujuan belum tercatat
+                                    @endif
+                                </div>
+                            @else
+                                <div class="small text-secondary mt-1">Rekaman nama dan jabatan untuk paraf versi ini belum tersedia.</div>
+                            @endif
+                        @endif
+                    </li>
+                @empty
+                    <li class="list-group-item text-secondary">Belum ada {{ $role }} pada versi ini.</li>
+                @endforelse
+            </ol>
+        </div>
+    @endforeach
+</div>

@@ -1,16 +1,8 @@
 @php
     $selectedTab = $canEdit ? 'edit' : ($canApproveEstablishment ? 'approval' : 'tracking');
-    $actions = [
-        'edit' => 'Mengedit SOP',
-        'initial' => 'Memberi paraf',
-        'return' => 'Mengembalikan SOP dari review',
-        'return_establishment' => 'Mengembalikan SOP dari penetapan',
-        'establishment_approved' => 'Menyetujui penetapan',
-        'resubmit' => 'Mengajukan ulang',
-    ];
 @endphp
 
-<div class="px-3 py-2 text-secondary flex-shrink-0">
+<div class="px-3 py-2 text-secondary flex-shrink-0" data-workspace-version="{{ $document->id }}">
     <div class="fw-semibold text-body text-break">{{ $document->title }}</div>
     @if ($document->number)
         <div class="small">{{ $document->number }}</div>
@@ -43,28 +35,27 @@
     </section>
 
     <section id="workspace-panel-tracking" @class(['tab-pane', 'active' => $selectedTab === 'tracking']) role="tabpanel" aria-labelledby="workspace-tab-tracking" tabindex="0">
-        <h3>Tahapan SOP</h3>
-        @include('pengelolaan.review-steps', ['status' => $document->workflow_status, 'showDates' => true])
-
-        @if ($canEdit)
-            <h3 class="mt-4">Riwayat review</h3>
-            <ul class="list-group list-group-flush">
-                @forelse ($history as $event)
-                    <li class="list-group-item px-0">
-                        <div>{{ $event->name }} · {{ $actions[$event->action] }} · Tahap {{ $event->position }}</div>
-                        <div class="small text-secondary">{{ $event->created_at }}</div>
-                        @if ($event->note)
-                            <p class="mt-1 mb-0">{{ $event->note }}</p>
-                        @endif
-                    </li>
-                @empty
-                    <li class="list-group-item px-0 text-secondary">Belum ada tindakan.</li>
-                @endforelse
-            </ul>
-        @endif
+        @include('pengelolaan.review-timeline', ['timeline' => $timeline, 'document' => $document])
+        <details class="border rounded p-3">
+            <summary class="fw-medium">Status Reviewer dan Establisher</summary>
+            <div class="mt-2">
+                @include('pengelolaan.review-steps', ['status' => $document->workflow_status])
+            </div>
+        </details>
     </section>
 
     <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval']) role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
+        @include('pengelolaan.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
+        @isset($unitAccess)
+            @include('partials.sop.unit-access-status', ['unitAccess' => $unitAccess, 'document' => $document])
+        @endisset
+        @if ($canRevise && $document->workflow_status === 'NEEDS_REVISION')
+            @if (($approvalEditor['can_update'] ?? false) === true && filled($approvalEditor['save_url'] ?? null))
+                @include('pengelolaan.approval-editor', ['approvalEditor' => $approvalEditor, 'document' => $document, 'history' => $history])
+            @else
+                <p class="text-secondary mb-3">Perubahan susunan approver belum tersedia untuk versi ini.</p>
+            @endif
+        @endif
         @if ($canDecide || $canRevise)
             <form method="post" action="{{ route('sop.review.update', $document->id) }}">
                 @csrf

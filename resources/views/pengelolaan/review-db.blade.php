@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', $document->title ?? 'Review berjenjang')
+@include('partials.sop.unit-assets')
 @section('content')
     <a class="btn btn-link p-0 mb-3" href="{{ route('pengelolaan.dalam-pengajuan') }}">Kembali ke Dalam Pengajuan</a>
     @include('pengelolaan.sop-errors')
@@ -55,6 +56,9 @@
                     <x-button variant="primary" type="submit" name="action" value="resubmit">Ajukan ulang</x-button>
                 </form>
             @endif
+            @isset($unitAccess)
+                @include('partials.sop.unit-access-status', ['unitAccess' => $unitAccess, 'document' => $document])
+            @endisset
             <h2>Riwayat review</h2>
             <ul>
                 @forelse ($history as $event)

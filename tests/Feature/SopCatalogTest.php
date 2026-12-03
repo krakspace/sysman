@@ -29,11 +29,21 @@ class SopCatalogTest extends TestCase
         DB::table('sops')->insert(['id' => $sop, 'number' => 'UNIT-001', 'organization_id' => 'Administrasi', 'created_by' => auth()->id()]);
         $common = [
             'sop_id' => $sop, 'title' => 'Dokumen terdaftar', 'visibility' => 'Public',
-            'content' => '{}', 'workflow_status' => 'ESTABLISHED', 'published_at' => now(),
+            'workflow_status' => 'ESTABLISHED', 'published_at' => now(),
         ];
         DB::table('sop_versions')->insert([
-            $common + ['id' => $current, 'revision' => 2, 'document_status' => 'ACTIVE'],
-            $common + ['id' => $archived, 'revision' => 1, 'document_status' => 'ARCHIVED'],
+            $common + [
+                'id' => $current, 'revision' => 2, 'document_status' => 'ACTIVE',
+                'content' => json_encode([
+                    'unit' => 'Unit penyusun contoh', 'definition' => 'Pengertian contoh', 'purpose' => 'Tujuan contoh',
+                    'policy' => 'Kebijakan contoh', 'related' => 'Unit terkait contoh',
+                    'procedure' => ['ops' => [['insert' => "Langkah pertama\n"], ['insert' => 'Langkah <kedua>']]],
+                ], JSON_THROW_ON_ERROR),
+            ],
+            $common + [
+                'id' => $archived, 'revision' => 1, 'document_status' => 'ARCHIVED',
+                'content' => json_encode(['ops' => [['insert' => 'Prosedur versi lama']]], JSON_THROW_ON_ERROR),
+            ],
         ]);
 
         $currentLink = route('pustaka.detail', $current);
@@ -42,7 +52,17 @@ class SopCatalogTest extends TestCase
         $this->get(route('pustaka.sop-berlaku'))->assertOk()->assertSee($currentLink)->assertDontSee($archivedLink);
         $this->get($archiveUrl)->assertOk()->assertSee($archivedLink)->assertDontSee($currentLink);
         $this->get(route('pustaka.arsip-sop'))->assertRedirect($archiveUrl);
-        $this->get($currentLink)->assertOk()->assertSeeText('Riwayat versi')->assertSee($archivedLink);
+        $this->get($currentLink)->assertOk()->assertSee($archivedLink)
+            ->assertSeeTextInOrder([
+                'Isi SOP', 'Unit penyusun contoh', 'Pengertian contoh', 'Tujuan contoh', 'Kebijakan contoh',
+                'Prosedur', 'Langkah pertama', 'Unit terkait contoh', 'Riwayat versi',
+            ])
+            ->assertSee("Langkah pertama\nLangkah &lt;kedua&gt;", false)->assertDontSee('<pre>', false);
+        $this->get($archivedLink)->assertOk()->assertSeeTextInOrder(['Isi SOP', 'Prosedur', 'Prosedur versi lama']);
+        $this->getJson($archivedLink)->assertOk()
+            ->assertJsonPath('revision', 1)
+            ->assertJsonPath('procedure.ops.0.insert', 'Prosedur versi lama')
+            ->assertJsonPath('approvals', []);
         foreach (['UNIT-001', 'administrasi', 'terdaftar', 'ARCHIVED'] as $search) {
             $this->get(route('pustaka.sop-berlaku', ['q' => $search, 'status' => 'tidak-berlaku']))
                 ->assertOk()->assertSee($archivedLink);
