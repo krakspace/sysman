@@ -50,6 +50,7 @@ return new class extends Migration
 
         foreach (['sop_review_events', 'sop_lifecycle_actions'] as $source) {
             DB::table($source.' as event')->join('users as actor', 'actor.id', '=', 'event.actor_id')
+                ->select('event.id', 'event.version_id', 'event.actor_id', 'event.action', 'event.note', 'event.created_at', 'actor.name')
                 ->orderBy('event.id')->chunkById(500, function ($events): void {
                     DB::table('sop_activities')->insert($events->map(fn ($event) => [
                         'version_id' => $event->version_id, 'actor_id' => $event->actor_id, 'actor_name' => $event->name,
