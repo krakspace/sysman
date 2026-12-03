@@ -10,6 +10,7 @@
 @section('content')
     @include('pengelolaan.sop-errors')
     @if (\App\Http\Middleware\EnsureSuperAdmin::allows(request()))
+        @include('partials.sop.confirmation')
         <div class="card mb-3"><div class="card-body">
             <h2>Tambah acuan SOP</h2>
             <form method="post" action="{{ route('sop.master.store') }}" class="row g-2">
@@ -40,7 +41,10 @@
                         <form method="post" action="{{ route('sop.master.destroy', $entry->id) }}">
                             @csrf
                             @method('DELETE')
-                            <x-button variant="danger" type="submit">Hapus acuan</x-button>
+                            <x-button variant="danger" type="submit" aria-haspopup="dialog"
+                                data-confirm-title="Yakin ingin menghapus acuan ini?"
+                                data-confirm-detail="Acuan akan dihapus dari Master List SOP."
+                                data-confirm-label="Ya, hapus acuan" data-confirm-variant="danger">Hapus acuan</x-button>
                         </form>
                     </details>
                 @endif

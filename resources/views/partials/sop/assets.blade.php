@@ -1,4 +1,6 @@
 @unless ($summaryOnly ?? false)
+    @include('partials.sop.confirmation')
+    @include('partials.sop.related-units-assets')
     @pushOnce('styles')
         <link rel="stylesheet" href="{{ asset('modul-sop-pdf/assets/quill/quill.snow.css') }}">
         <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}">

@@ -10,14 +10,53 @@
             <x-button id="pdfTab" href="#" class="btn-sm" target="_blank" rel="noopener" hidden>
                 Buka di tab baru
             </x-button>
+            @if ($includePreviewApproval ?? false)
+                <x-button id="previewApproveBtn" variant="primary" class="btn-sm" aria-haspopup="dialog" hidden>Setujui</x-button>
+            @endif
             <x-button class="btn-sm sop-dialog-close" aria-label="Tutup">
                 <i data-icon="x"></i>
             </x-button>
         </div>
     </div>
     <p id="pdfStatus" class="p-4 mb-0 text-muted" role="status"></p>
+    @if ($includePreviewApproval ?? false)
+        <p id="previewApprovalStatus" class="px-3 pt-2 text-secondary" role="status" hidden></p>
+    @endif
     <iframe id="pdfViewer" class="sop-dialog-pdf-viewer" title="Dokumen SOP dalam format PDF" hidden></iframe>
 </dialog>
+
+@if ($includePreviewApproval ?? false)
+    <dialog id="approvalConfirmDialog" class="modal-content sop-dialog" data-confirmation-dialog aria-labelledby="approvalConfirmTitle" aria-describedby="approvalConfirmDocument">
+        <div class="modal-header">
+            <h2 id="approvalConfirmTitle" class="modal-title">Yakin ingin menyetujui SOP ini?</h2>
+        </div>
+        <form id="approvalConfirmForm" method="post">
+            @csrf
+            <div class="modal-body">
+                <p id="approvalConfirmDocument" class="fw-medium text-break"></p>
+                <div class="mb-3">
+                    <label class="form-label" for="approvalMethod">Metode persetujuan</label>
+                    <select class="form-select" id="approvalMethod" name="approval_method">
+                        <option value="signature">TTD/paraf</option>
+                        <option value="qr">QR</option>
+                    </select>
+                </div>
+                <label class="form-check">
+                    <input class="form-check-input" type="checkbox" name="confirmed" value="1" required>
+                    <span class="form-check-label">Saya sudah membaca SOP pada pratinjau.</span>
+                </label>
+                <p id="approvalConfirmError" class="text-danger mb-0" role="alert" hidden></p>
+            </div>
+            <div class="sop-dialog-actions">
+                <x-button id="cancelPreviewApproval" autofocus>Batal</x-button>
+                <x-button id="submitPreviewApproval" variant="primary" type="submit">Ya, setujui</x-button>
+            </div>
+        </form>
+    </dialog>
+    @pushOnce('scripts')
+        <script defer src="{{ asset('modul-sop-pdf/preview-approval.js') }}"></script>
+    @endPushOnce
+@endif
 
 @if (!empty($includeReviewModal))
     <dialog id="decisionDialog" class="modal-content sop-dialog" aria-labelledby="decisionTitle">

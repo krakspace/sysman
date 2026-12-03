@@ -24,6 +24,7 @@ class SaveUserRequest extends FormRequest
         }
 
         return [
+            'job_title' => ['sometimes', 'nullable', 'string', 'max:180'],
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', $username],
             'email' => ['required', 'email', 'max:255', $email],

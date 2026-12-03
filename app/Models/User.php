@@ -28,7 +28,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'username', 'name', 'email', 'phone_number', 'employee_code',
-        'organization_id', 'organization_code', 'password', 'is_active',
+        'organization_id', 'organization_code', 'job_title', 'password', 'is_active',
     ];
 
     protected $hidden = ['password', 'remember_token'];

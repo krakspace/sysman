@@ -18,6 +18,7 @@
     @include('partials.sop.assets')
 
     <div id="sop-module-root" class="sop-module" data-page-mode="needs_revision"
+        data-related-unit-options="{{ json_encode(config('organizations'), JSON_THROW_ON_ERROR) }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         <section class="card" aria-labelledby="revisionTableTitle">
             <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">

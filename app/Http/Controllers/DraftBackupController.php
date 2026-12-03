@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SaveDraftBackupRequest;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,33 +27,9 @@ class DraftBackupController extends Controller
         return response()->json(['data' => json_decode($draft->content), 'version' => $draft->version]);
     }
 
-    public function save(Request $request, string $key): JsonResponse
+    public function save(SaveDraftBackupRequest $request, string $key): JsonResponse
     {
-        $validated = $request->validate([
-            'version' => ['required', 'integer', 'min:0'],
-            'data' => ['required', 'array:title,number,revision,unit,organization,approvalDate,approverName,approverTitle,definition,purpose,policy,procedure,related'],
-            'data.title' => ['present', 'string', 'max:180'],
-            'data.number' => ['present', 'string', 'max:55'],
-            'data.unit' => ['present', 'string', 'max:110'],
-            'data.organization' => ['required', 'string', 'max:180'],
-            'data.revision' => ['required', 'integer', 'min:1'],
-            'data.approvalDate' => ['nullable', 'string', 'max:55'],
-            'data.approverName' => ['nullable', 'string', 'max:110'],
-            'data.approverTitle' => ['nullable', 'string', 'max:110'],
-            'data.definition' => ['present', 'string', 'max:30000'],
-            'data.purpose' => ['present', 'string', 'max:30000'],
-            'data.policy' => ['present', 'string', 'max:30000'],
-            'data.related' => ['present', 'string', 'max:30000'],
-            'data.procedure' => ['required', 'array:ops'],
-            'data.procedure.ops' => ['required', 'list', 'max:5000'],
-            'data.procedure.ops.*' => ['required', 'array:insert,attributes'],
-            'data.procedure.ops.*.insert' => ['present', 'string', 'max:30000'],
-            'data.procedure.ops.*.attributes' => ['sometimes', 'array:bold,italic,underline,list'],
-            'data.procedure.ops.*.attributes.bold' => ['sometimes', 'boolean'],
-            'data.procedure.ops.*.attributes.italic' => ['sometimes', 'boolean'],
-            'data.procedure.ops.*.attributes.underline' => ['sometimes', 'boolean'],
-            'data.procedure.ops.*.attributes.list' => ['sometimes', 'in:ordered,bullet'],
-        ]);
+        $validated = $request->validated();
 
         $version = (int) $validated['version'];
         $values = [

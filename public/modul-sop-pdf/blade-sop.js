@@ -36,6 +36,8 @@
     [sopStatus.archived]: "Diarsipkan"
   };
   const organizationOptions = JSON.parse(root.dataset.organizationOptions || "{}");
+  const relatedUnitOptions = JSON.parse(root.dataset.relatedUnitOptions || "{}");
+  const relatedUnits = window.sopRelatedUnits;
   const organizationScope = root.dataset.organizationScope;
   const STORAGE_KEY = "sysman.sop.records.v3" + (organizationScope ? ":" + organizationScope : "");
   const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
@@ -97,7 +99,7 @@
       purpose: "",
       policy: "",
       procedure: plainProcedure(""),
-      related: ""
+      related: relatedUnits?.defaultValue || ""
     };
   }
 
@@ -115,6 +117,7 @@
         }
       }
     }
+    if (relatedUnits && !clean.related.trim()) clean.related = relatedUnits.defaultValue;
     if (typeof raw.procedure === "string") {
       clean.procedure = plainProcedure(raw.procedure);
     } else if (Array.isArray(raw.procedure?.ops) && raw.procedure.ops.every((op) => typeof op?.insert === "string")) {
@@ -507,6 +510,7 @@
     if (!form) return;
     step = i;
     const section = sections[i];
+    relatedUnits?.destroy(form);
     form.replaceChildren();
 
     const heading = document.createElement("h3");
@@ -540,6 +544,24 @@
 
       if (type === "quill") {
         grid.append(mountProcedure(wrap, label));
+        continue;
+      }
+
+      if (id === "related") {
+        const select = document.createElement("select");
+        select.id = select.name = id;
+        select.className = "form-select";
+        select.dataset.relatedUnits = "";
+        select.multiple = true;
+        select.required = required;
+        const selected = relatedUnits.fromText(data.related);
+        const units = new Set([relatedUnits.defaultValue, ...Object.values(relatedUnitOptions), ...selected]);
+        for (const unit of units) {
+          select.add(new Option(unit, unit, false, selected.includes(unit)));
+        }
+        wrap.append(label, select);
+        grid.append(wrap);
+        relatedUnits.enhance(select, value => changed(id, value, select));
         continue;
       }
 
@@ -1406,7 +1428,7 @@
   let previewUrl = null;
   let previewRequest = 0;
 
-  async function openPdfModalForData(targetData = null) {
+  async function openPdfModalForData(targetData = null, approval = null) {
     const snapshot = targetData
       ? structuredClone({ ...targetData, organization: ORG_NAME, revision: normalizeRevision(targetData.revision) })
       : structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) });
@@ -1430,10 +1452,12 @@
       previewUrl = URL.createObjectURL(blob);
       const pageNum = targetData ? 1 : pageIndex + 1;
       const target = previewUrl + "#page=" + pageNum;
-      get("pdfViewer").src = target;
+      const viewer = get("pdfViewer");
+      viewer.src = target;
       get("pdfTab").href = target;
-      get("pdfTab").hidden = get("pdfViewer").hidden = false;
+      get("pdfTab").hidden = viewer.hidden = false;
       get("pdfStatus").hidden = true;
+      if (approval) window.SopPreviewApproval?.show(approval, snapshot);
     } catch {
       if (request === previewRequest) {
         get("pdfStatus").textContent = "PDF gagal dibuat. Tutup pratinjau dan coba kembali.";
@@ -1451,6 +1475,7 @@
       loading.setAttribute("role", "status");
       loading.textContent = "Memuat formulir...";
       error.hidden = true;
+      relatedUnits.destroy(body);
       body.replaceChildren(loading);
       dialog.showModal();
 
@@ -1460,13 +1485,14 @@
         const html = await response.text();
         if (!dialog.open || !body.contains(loading)) return;
         body.innerHTML = html;
+        relatedUnits.mount(body);
         const form = body.querySelector("form");
         if (!form) throw new Error("Formulir tidak tersedia.");
         form.querySelector('input:not([type="hidden"]), textarea')?.focus();
+        const submit = form.querySelector('button[type="submit"]');
         form.onsubmit = async event => {
           event.preventDefault();
-          const submit = form.querySelector('button');
-          if (submit.disabled) return;
+          if (submit.disabled || !dialog.open) return;
           const payload = new FormData(form);
           close.disabled = submit.disabled = true;
           error.hidden = true;
@@ -1476,10 +1502,18 @@
               headers: { Accept: "application/json" },
               body: payload
             });
-            const result = await response.json();
-            if (!response.ok || !result.redirect) {
-              throw new Error(Object.values(result.errors || {}).flat().join(" ") ||
-                "Perubahan tidak tersimpan. Muat ulang daftar untuk memeriksa status SOP.");
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.redirect) {
+              const validation = Object.values(result?.errors || {}).flat().join(" ");
+              const messages = {
+                401: "Sesi masuk sudah berakhir. Masuk kembali untuk melanjutkan.",
+                403: "Akun ini tidak memiliki giliran untuk menindaklanjuti SOP. Muat ulang daftar pengajuan.",
+                404: "SOP sudah tidak tersedia di tahap ini. Muat ulang daftar pengajuan.",
+                409: result?.message || "Status SOP sudah berubah. Buka kembali formulir sebelum menyimpan.",
+                419: "Sesi formulir sudah berakhir. Muat ulang halaman dan coba kembali."
+              };
+              throw new Error(validation || messages[response.status] ||
+                "Perubahan belum tersimpan (HTTP " + response.status + "). Coba kembali.");
             }
             window.location.assign(result.redirect);
           } catch (failure) {
@@ -1504,11 +1538,14 @@
     button.onclick = async () => {
       button.disabled = true;
       try {
-        const response = await fetch(button.dataset.submissionPreview, { headers: { Accept: "application/json" } });
+        const response = await fetch(button.dataset.submissionPreview, {
+          cache: "no-store",
+          headers: { Accept: "application/json" }
+        });
         if (!response.ok) throw new Error();
         const content = await response.json();
         const snapshot = sanitizeData(content);
-        if (!get("large").open) await openPdfModalForData(snapshot);
+        if (!get("large").open) await openPdfModalForData(snapshot, content.approval);
       } catch {
         notify("Pratinjau SOP gagal dibuka. Coba kembali.");
       } finally {
@@ -1523,10 +1560,12 @@
   const largeDialog = get("large");
   if (largeDialog) {
     largeDialog.addEventListener("close", () => {
+      if (largeDialog.open) return;
       ++previewRequest;
       modalPreviewData = null;
-      get("pdfViewer").hidden = get("pdfTab").hidden = true;
-      get("pdfViewer").removeAttribute("src");
+      const viewer = get("pdfViewer");
+      viewer.hidden = get("pdfTab").hidden = true;
+      viewer.removeAttribute("src");
       get("pdfTab").removeAttribute("href");
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = null;
@@ -1539,7 +1578,7 @@
 
   document.querySelectorAll(".sop-dialog").forEach((dialog) => {
     dialog.addEventListener("click", (e) => {
-      if (e.target === dialog && dialog !== revisionEditor) {
+      if (e.target === dialog && dialog !== revisionEditor && !dialog.hasAttribute("data-confirmation-dialog")) {
         const r = dialog.getBoundingClientRect();
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
           dialog.close();

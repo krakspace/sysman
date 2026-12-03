@@ -46,7 +46,10 @@
         </div>
         <div class="card-footer d-flex justify-content-end gap-2">
             <x-button id="cancelSubmission">Batal</x-button>
-            <x-button variant="primary" type="submit">Ajukan SOP</x-button>
+            <x-button variant="primary" type="submit" aria-haspopup="dialog"
+                data-confirm-title="Yakin ingin mengajukan SOP ini?"
+                data-confirm-detail="SOP akan diteruskan ke Reviewer sesuai urutan yang dipilih."
+                data-confirm-label="Ya, ajukan SOP">Ajukan SOP</x-button>
         </div>
     </form>
 </dialog>

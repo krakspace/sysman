@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Requests\FilterSopCatalogRequest;
+use App\Services\SopActivity;
 use App\Services\SopQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -11,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class SopCatalogController extends Controller
 {
-    public function index(Request $request, SopQueries $queries): View
+    public function index(FilterSopCatalogRequest $request, SopQueries $queries): View
     {
         $filters = array_filter([
             'berlaku' => EnsurePageAccess::allowsLibraryFilter($request, true),
@@ -23,7 +25,7 @@ class SopCatalogController extends Controller
         }
         $filter = $request->query('status') ?? $default;
         abort_unless(is_string($filter) && isset($filters[$filter]), 403);
-        $input = $request->validate(['q' => 'nullable|string|max:180', 'organization' => 'nullable|string|max:255']);
+        $input = $request->validated();
         $search = trim($input['q'] ?? '');
 
         $catalog = match ($filter) {
@@ -55,12 +57,13 @@ class SopCatalogController extends Controller
         return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable]);
     }
 
-    public function show(Request $request, SopQueries $queries, string $version): View
+    public function show(Request $request, SopQueries $queries, SopActivity $activity, string $version): View
     {
         $allowed = collect([true, false])->filter(fn (bool $active) => EnsurePageAccess::allowsLibraryFilter($request, $active));
         $document = $allowed->map(fn (bool $active) => $queries->library($request, $active)
             ->where('v.id', $version)->first(['v.*', 's.number', 's.organization_id', 's.created_by']))->filter()->first();
         abort_unless($document, 404);
+        $activity->record($version, $request->user(), 'version_viewed');
 
         $history = $allowed->flatMap(fn (bool $active) => $queries->library($request, $active)
             ->where('s.id', $document->sop_id)->get(['v.id', 'v.title', 'v.revision', 'v.document_status']))
