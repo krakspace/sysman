@@ -6,6 +6,7 @@
 
   const pageMode = root.dataset.pageMode || "draft";
   const summaryPage = pageMode === "dashboard";
+  const submissionsPage = pageMode === "submissions";
   const reviewStages = ["Kepala Unit", "Atasan", "Direktur"];
   const sopStatus = window.sopStatusCodes;
   const recordStatusNames = new Map(Object.entries(sopStatus).map(([name, code]) => [code, name]));
@@ -182,10 +183,7 @@
           const { records: cleaned, changed } = cleanLegacyRecords(normalized);
           const validRecords = cleaned.filter(record => record &&
             typeof record.id === "string" && recordStatusNames.has(record.status));
-          if (summaryPage) {
-            if (migratedStatuses || changed) saveRecords(cleaned);
-            return validRecords;
-          }
+          if (summaryPage) return validRecords;
 
           let migratedDecisions = false;
           const loaded = validRecords
@@ -211,8 +209,10 @@
               revisionNote: r.revisionNote || null,
               data: sanitizeData(r.data)
             }));
-          if (migratedDecisions) saveRecords(loaded);
-          else if (migratedStatuses || changed) saveRecords(cleaned);
+          if (!submissionsPage) {
+            if (migratedDecisions) saveRecords(loaded);
+            else if (migratedStatuses || changed) saveRecords(cleaned);
+          }
           return loaded;
         }
       }
@@ -247,11 +247,19 @@
     }
   }
 
-  let records = loadRecords();
+  const localSubmissions = get("localSubmissions");
+  let records = submissionsPage && !localSubmissions ? [] : loadRecords();
   window.addEventListener("storage", event => {
-    if (event.key !== STORAGE_KEY && event.key !== null) return;
+    if (event.key !== STORAGE_KEY && event.key !== null && (organizationScope || event.key !== LEGACY_STORAGE_KEY)) return;
     if (summaryPage) {
       refreshDashboard();
+      return;
+    }
+    if (submissionsPage) {
+      if (localSubmissions) {
+        records = loadRecords();
+        renderLocalSubmissions();
+      }
       return;
     }
     const previous = findRecord(activeRecordId);
@@ -312,17 +320,22 @@
   }
 
   function renderDashboard() {
-    const totals = {
-      active: localLibraryRecords(true).length,
-      draft: listedDrafts().length,
-      review: submittedRecords().length,
-      revision: records.filter(isRevisionSource).length,
-      inactive: localLibraryRecords(false).length
-    };
+    const draft = root.querySelector('[data-sop-count="draft"]') ? listedDrafts().length : 0;
+    const inProgress = draft + localPendingSubmissions().length;
+    const totals = { draft, "in-progress": inProgress, total: inProgress };
     const format = new Intl.NumberFormat("id-ID");
-    root.querySelectorAll("[data-sop-count]").forEach(counter => {
+    root.querySelectorAll("[data-sop-count][data-base-count]").forEach(counter => {
       counter.textContent = format.format(totals[counter.dataset.sopCount] + Number(counter.dataset.baseCount));
     });
+  }
+
+  function localPendingSubmissions() {
+    const canViewReviews = root.dataset.canViewReviews === "1";
+    const canViewRevisions = root.dataset.canViewRevisions === "1";
+    return records.filter(record =>
+      (canViewReviews && [sopStatus.in_review, sopStatus.approved].includes(record.status)) ||
+      (canViewRevisions && isRevisionSource(record))
+    );
   }
 
   function findRecord(id) {
@@ -1002,6 +1015,20 @@
       || (item.status === sopStatus.superseded && (item.submittedAt || item.revisionNote)));
   }
 
+  function renderLocalSubmissions() {
+    const rows = localPendingSubmissions().map(record => {
+      const row = document.createElement("li");
+      row.className = "list-group-item d-flex flex-wrap align-items-center gap-3";
+      const preview = makeButton("Pratinjau PDF", () => openPdfModalForData(record.data));
+      preview.classList.add("ms-auto");
+      preview.setAttribute("aria-haspopup", "dialog");
+      row.append(documentTitle(record.data, record.data.unit), preview);
+      return row;
+    });
+    get("localSubmissionList").replaceChildren(...rows);
+    localSubmissions.hidden = rows.length === 0;
+  }
+
   function renderInReviewTable() {
     const tbody = get("reviewListBody");
     const list = submittedRecords();
@@ -1442,64 +1469,97 @@
     }
   }
 
-  root.querySelectorAll("[data-review-form]").forEach(button => {
-    button.onclick = async () => {
-      const dialog = get(button.dataset.reviewModal);
-      const body = dialog.querySelector("[data-review-body]");
-      const error = dialog.querySelector("[data-review-error]");
-      const close = dialog.querySelector(".sop-dialog-close");
-      const loading = document.createElement("p");
-      loading.setAttribute("role", "status");
-      loading.textContent = "Memuat formulir...";
-      error.hidden = true;
-      body.replaceChildren(loading);
-      dialog.showModal();
+  const reviewWorkspace = get("reviewWorkspaceDialog");
+  if (reviewWorkspace) {
+    const body = reviewWorkspace.querySelector("[data-review-body]");
+    const error = reviewWorkspace.querySelector("[data-review-error]");
+    const status = reviewWorkspace.querySelector("[data-review-status]");
+    const close = reviewWorkspace.querySelector(".sop-dialog-close");
+    let workspaceUrl;
+    let refreshOnClose = false;
 
+    async function loadWorkspace() {
+      const loading = document.createElement("p");
+      loading.className = "m-3";
+      loading.setAttribute("role", "status");
+      loading.textContent = "Memuat detail SOP…";
+      body.replaceChildren(loading);
       try {
-        const response = await fetch(button.dataset.reviewForm);
-        if (!response.ok || response.redirected) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
+        const response = await fetch(workspaceUrl, { cache: "no-store" });
+        if (!response.ok || response.redirected) throw new Error();
         const html = await response.text();
-        if (!dialog.open || !body.contains(loading)) return;
+        if (!reviewWorkspace.open || !body.contains(loading)) return;
         body.innerHTML = html;
-        const form = body.querySelector("form");
-        if (!form) throw new Error("Formulir tidak tersedia.");
-        form.querySelector('input:not([type="hidden"]), textarea')?.focus();
-        form.onsubmit = async event => {
-          event.preventDefault();
-          const submit = form.querySelector('button');
-          if (submit.disabled) return;
-          const payload = new FormData(form);
-          close.disabled = submit.disabled = true;
-          error.hidden = true;
-          try {
-            const response = await fetch(form.action, {
-              method: "POST",
-              headers: { Accept: "application/json" },
-              body: payload
-            });
-            const result = await response.json();
-            if (!response.ok || !result.redirect) {
-              throw new Error(Object.values(result.errors || {}).flat().join(" ") ||
-                "Perubahan tidak tersimpan. Muat ulang daftar untuk memeriksa status SOP.");
-            }
-            window.location.assign(result.redirect);
-          } catch (failure) {
-            error.textContent = failure.message;
-            error.hidden = false;
-          } finally {
-            close.disabled = submit.disabled = false;
-          }
-        };
-        dialog.oncancel = event => {
-          if (close.disabled) event.preventDefault();
-        };
+        body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
+        body.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+      } catch {
+        if (reviewWorkspace.open && body.contains(loading)) {
+          loading.remove();
+          error.textContent = "Detail SOP gagal dibuka. Muat ulang daftar lalu coba lagi.";
+          error.hidden = false;
+        }
+      }
+    }
+
+    root.querySelectorAll("[data-review-workspace]").forEach(button => {
+      button.onclick = () => {
+        workspaceUrl = button.dataset.reviewWorkspace;
+        error.hidden = status.hidden = true;
+        reviewWorkspace.showModal();
+        loadWorkspace();
+      };
+    });
+
+    body.addEventListener("shown.bs.tab", () => {
+      body.querySelector(".tab-content").scrollTop = 0;
+    });
+
+    reviewWorkspace.addEventListener("submit", async event => {
+      const form = event.target;
+      if (form.hasAttribute("data-establishment-form")) return;
+      event.preventDefault();
+      if (close.disabled) return;
+      const submit = event.submitter;
+      const payload = new FormData(form, submit);
+      close.disabled = true;
+      if (submit) submit.disabled = true;
+      error.hidden = status.hidden = true;
+      try {
+        const response = await fetch(form.getAttribute("action"), {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          body: payload
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.redirect) {
+          throw new Error(Object.values(result.errors || {}).flat().join(" ") ||
+            "Perubahan tidak tersimpan. Muat ulang daftar untuk memeriksa status SOP.");
+        }
+        if (payload.get("action") === "edit") {
+          refreshOnClose = true;
+          await loadWorkspace();
+          status.textContent = "Perubahan SOP disimpan.";
+          status.hidden = false;
+        } else {
+          window.location.assign(result.redirect);
+        }
       } catch (failure) {
-        if (dialog.open && body.contains(loading)) body.replaceChildren();
         error.textContent = failure.message;
         error.hidden = false;
+      } finally {
+        close.disabled = false;
+        if (submit) submit.disabled = false;
       }
-    };
-  });
+    });
+
+    reviewWorkspace.addEventListener("cancel", event => {
+      if (close.disabled) event.preventDefault();
+    });
+    reviewWorkspace.addEventListener("close", () => {
+      body.replaceChildren();
+      if (refreshOnClose) window.location.reload();
+    });
+  }
 
   root.querySelectorAll("[data-submission-preview]").forEach(button => {
     button.onclick = async () => {
@@ -1540,7 +1600,7 @@
 
   document.querySelectorAll(".sop-dialog").forEach((dialog) => {
     dialog.addEventListener("click", (e) => {
-      if (e.target === dialog && dialog !== revisionEditor) {
+      if (e.target === dialog && dialog !== revisionEditor && !dialog.querySelector(".sop-dialog-close:disabled")) {
         const r = dialog.getBoundingClientRect();
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
           dialog.close();
@@ -1592,6 +1652,8 @@
       setDraftUrl(null);
       renderDraftList();
     }
+  } else if (localSubmissions) {
+    renderLocalSubmissions();
   } else if (pageMode === "in_review") {
     renderInReviewTable();
   } else if (pageMode === "needs_revision") {

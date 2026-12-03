@@ -190,6 +190,14 @@
     width: min(94vw, 860px);
 }
 
+.sop-review-workspace {
+    overflow: hidden;
+}
+
+.sop-review-workspace .tab-content {
+    overscroll-behavior: contain;
+}
+
 .sop-dialog-pdf-viewer {
     display: block;
     flex: 0 0 auto;

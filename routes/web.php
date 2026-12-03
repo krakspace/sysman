@@ -66,6 +66,9 @@ Route::middleware($pageMiddleware)->group(function () {
 Route::get('/pengelolaan/dalam-pengajuan/{version}/pratinjau', [SopSubmissionController::class, 'preview'])
     ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.preview');
 
+Route::get('/pengelolaan/dalam-pengajuan/{version}/detail', [SopReviewController::class, 'workspace'])
+    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.workspace');
+
 Route::post('/pengelolaan/dalam-pengajuan/{version}/tetapkan', [SopSubmissionController::class, 'establish'])
     ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
     ->name('sop.submissions.establish');

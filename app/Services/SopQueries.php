@@ -6,11 +6,59 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class SopQueries
 {
     public const IN_PROGRESS = ['DRAFT', 'IN_REVIEW', 'NEEDS_REVISION', 'WAITING_ESTABLISHMENT'];
+
+    /** @return array<string, string> */
+    public function submissionOrganizations(Request $request): array
+    {
+        $organizations = config('organizations');
+        $organization = $request->user()->organization_id;
+
+        return filled($organization) && ! EnsureSuperAdmin::allows($request)
+            ? array_intersect_key($organizations, [$organization => true])
+            : $organizations;
+    }
+
+    public function submissions(Request $request): Builder
+    {
+        $actor = $request->user()->id;
+        $review = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_REVIEW);
+        $establish = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH);
+        $query = DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')
+            ->whereIn('v.workflow_status', ['IN_REVIEW', 'NEEDS_REVISION', 'WAITING_ESTABLISHMENT']);
+
+        if (! EnsureSuperAdmin::allows($request)) {
+            $query->where(function (Builder $visible) use ($actor, $review, $establish): void {
+                $visible->where('s.created_by', $actor);
+                if ($review) {
+                    $visible->orWhereExists(fn ($steps) => $steps->selectRaw('1')->from('sop_review_steps')->whereColumn('version_id', 'v.id')->where('reviewer_id', $actor));
+                }
+                if ($establish) {
+                    $visible->orWhereExists(fn ($steps) => $steps->selectRaw('1')->from('sop_establishment_steps')->whereColumn('version_id', 'v.id')->where('establisher_id', $actor));
+                }
+            });
+        }
+
+        return $query;
+    }
+
+    /** @param Collection<int, string> $versions
+     * @return array{Collection<string, Collection>, Collection<string, Collection>}
+     */
+    public function submissionSteps(Collection $versions): array
+    {
+        return [
+            DB::table('sop_review_steps as step')->join('users as u', 'u.id', '=', 'step.reviewer_id')
+                ->whereIn('step.version_id', $versions)->orderBy('step.position')->get(['step.*', 'u.name'])->groupBy('version_id'),
+            DB::table('sop_establishment_steps as step')->join('users as u', 'u.id', '=', 'step.establisher_id')
+                ->whereIn('step.version_id', $versions)->orderBy('step.position')->get(['step.*', 'u.name'])->groupBy('version_id'),
+        ];
+    }
 
     public function library(Request $request, bool $active): Builder
     {

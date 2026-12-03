@@ -55,6 +55,7 @@ class SopSubmissionTest extends TestCase
 
         $list = route('pengelolaan.dalam-pengajuan');
         $preview = route('sop.submissions.preview', $version->id);
+        $workspace = route('sop.submissions.workspace', $version->id);
         $this->get($list)->assertOk()->assertSeeTextInOrder([
             'KM_UMUM_001', 'Reviewer 1 · Reviewer Kedua', 'Reviewer 2 · Reviewer Pertama',
             'Establisher 1 · Penetap Satu', 'Establisher 2 · Penetap Dua',
@@ -62,17 +63,23 @@ class SopSubmissionTest extends TestCase
         $this->getJson($preview)->assertOk()->assertJsonPath('title', 'Prosedur Baru');
         $this->actingAs($unrelated)->get($list)->assertOk()->assertDontSeeText('Prosedur Baru');
         $this->getJson($preview)->assertNotFound();
+        $this->get($workspace)->assertNotFound();
         $establish = route('sop.submissions.establish', $version->id);
         $this->actingAs($establisher)->get($list)->assertOk()->assertSeeText('Prosedur Baru')->assertDontSeeText('Setujui penetapan')
             ->assertSeeText('Daftar SOP');
+        $this->get($workspace)->assertOk()->assertSeeText('Tahapan SOP')->assertDontSeeText('Setujui penetapan');
         $this->post($establish)->assertConflict();
         $review = route('sop.review.update', $version->id);
         $editor = route('sop.review.show', $version->id);
-        $this->actingAs($first)->get($list)->assertOk()->assertDontSee('value="initial"', false);
+        $this->actingAs($first)->get($workspace)->assertOk()->assertSeeText('Tahapan SOP')
+            ->assertDontSee('value="initial"', false)->assertDontSee('name="fields[title]"', false);
         $this->post($review, ['action' => 'initial', 'event_id' => 0])->assertForbidden();
-        $this->actingAs($second)->get($list)->assertOk()->assertSee('value="initial"', false)
-            ->assertSee('id="editReviewDialog"', false)->assertSee('id="rejectReviewDialog"', false)->assertSee('id="large"', false)
-            ->assertDontSeeText('Tolak dan kembalikan')->assertDontSeeText('Setujui dan beri paraf');
+        $this->actingAs($second)->get($list)->assertOk()->assertSee('id="reviewWorkspaceDialog"', false)
+            ->assertSee('data-review-workspace="'.$workspace.'"', false)->assertSee('id="large"', false)
+            ->assertDontSee('value="initial"', false);
+        $this->get($workspace)->assertOk()->assertSeeTextInOrder(['Edit draf', 'Tracking', 'Approval'])
+            ->assertSee('name="fields[title]"', false)->assertSee('value="initial"', false)
+            ->assertSeeText('Dikembalikan ke Drafter.');
         $this->get($editor.'?panel=edit')->assertOk()->assertSee('name="fields[title]"', false)
             ->assertDontSeeText('Alasan penolakan atau catatan revisi');
         $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Alasan penolakan atau catatan revisi')
@@ -93,15 +100,17 @@ class SopSubmissionTest extends TestCase
         $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Dikembalikan ke Reviewer tahap 1.');
         $this->post($review, ['action' => 'return', 'target' => 'previous', 'note' => 'Mohon perbaiki prosedur.', 'event_id' => $event()])
             ->assertRedirect($list);
-        $this->actingAs($second)->get($list)->assertOk()->assertSeeText('Revisi SOP');
+        $this->actingAs($second)->get($workspace)->assertOk()->assertSeeText('Mohon perbaiki prosedur.')
+            ->assertSee('name="fields[title]"', false)->assertSee('value="resubmit"', false);
         $this->get($editor)->assertOk()->assertSeeText('Mohon perbaiki prosedur.');
         $this->post($review, ['action' => 'resubmit', 'event_id' => $event()])->assertRedirect();
         $this->actingAs($first)->post($review, ['action' => 'initial', 'event_id' => $event()])->assertRedirect($list);
         $this->post($establish)->assertForbidden();
 
-        $this->actingAs($secondEstablisher)->get($list)->assertOk()->assertSeeText('Setujui penetapan');
+        $this->actingAs($secondEstablisher)->get($workspace)->assertOk()->assertSeeText('Setujui penetapan')
+            ->assertDontSee('name="fields[title]"', false);
         $this->post($establish)->assertRedirect($list);
-        $this->get($list)->assertOk()->assertSeeText('Sudah menyetujui')->assertDontSeeText('Setujui penetapan');
+        $this->get($workspace)->assertOk()->assertSeeText('Sudah menyetujui')->assertDontSeeText('Setujui penetapan');
         $this->assertDatabaseHas('sop_versions', ['id' => $version->id, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'established_at' => null]);
 
         $this->actingAs($establisher)->post($establish)->assertRedirect($list);

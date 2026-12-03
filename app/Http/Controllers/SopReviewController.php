@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Requests\SopDraft\UpdateSopDraftRequest;
 use App\Models\User;
+use App\Services\SopQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
@@ -86,8 +88,7 @@ class SopReviewController extends Controller
     public function show(Request $request, string $version): View
     {
         [$document, $step, $previous] = $this->assignment($request, $version);
-        $history = DB::table('sop_review_events as e')->join('users as u', 'u.id', '=', 'e.actor_id')
-            ->where('e.version_id', $version)->orderByDesc('e.id')->get(['e.*', 'u.name']);
+        $history = $this->history($version);
 
         $content = json_decode($document->content, true) ?? [];
         $fields = array_filter($content, is_string(...));
@@ -106,24 +107,46 @@ class SopReviewController extends Controller
         return view('pengelolaan.review-db', compact('document', 'step', 'previous', 'history', 'fields', 'procedure'));
     }
 
-    public function update(Request $request, string $version): RedirectResponse|JsonResponse
+    public function workspace(Request $request, SopQueries $queries, string $version): View
     {
-        $input = $request->validate([
-            'action' => 'required|in:edit,initial,return,resubmit',
-            'target' => 'required_if:action,return|in:drafter,previous',
-            'note' => 'required_if:action,return|nullable|string|max:4000',
-            'visibility' => 'required_if:action,edit|in:Public,Private',
-            'content' => [Rule::requiredIf($request->input('action') === 'edit' && ! $request->has('fields')), 'json', 'max:2000000'],
-            'fields' => 'sometimes|array:title,unit,definition,purpose,policy,procedure,related',
-            'fields.title' => 'required_with:fields|string|max:180',
-            'fields.unit' => 'nullable|string|max:110',
-            'fields.definition' => 'nullable|string|max:30000',
-            'fields.purpose' => 'nullable|string|max:30000',
-            'fields.policy' => 'nullable|string|max:30000',
-            'fields.procedure' => 'required_with:fields|string|max:30000',
-            'fields.related' => 'nullable|string|max:30000',
-            'event_id' => 'required|integer|min:0',
-        ]);
+        $document = $queries->submissions($request)->where('v.id', $version)->first(['v.*', 's.created_by', 's.number']);
+        abort_unless($document, 404);
+
+        [$reviewers, $establishers] = $queries->submissionSteps(collect([$version]));
+        $reviewSteps = $reviewers->get($version, collect());
+        $establishmentSteps = $establishers->get($version, collect());
+        $current = $reviewSteps->firstWhere('initialed_at', null);
+        $actor = $request->user()->id;
+        $canReview = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_REVIEW);
+        $pending = $document->published_at === null && $document->established_at === null && $document->document_status === null;
+        $canDecide = $pending && $document->workflow_status === 'IN_REVIEW' && $canReview && $current?->reviewer_id === $actor;
+        $canRevise = $pending && $current !== null && $document->workflow_status === 'NEEDS_REVISION'
+            && EnsurePageAccess::allows($request, $document->created_by === $actor ? 'pengelolaan.perlu-revisi' : EnsurePageAccess::SOP_REVIEW)
+            && DB::table('sop_review_events')->where('version_id', $version)->where('action', 'return')->latest('id')->value('recipient_id') === $actor;
+        $canApproveEstablishment = $pending && $document->workflow_status === 'WAITING_ESTABLISHMENT' && $current === null
+            && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH)
+            && $establishmentSteps->contains(fn ($step): bool => $step->establisher_id === $actor && $step->approved_at === null);
+
+        $canEdit = $canDecide || $canRevise;
+        $history = $canEdit ? $this->history($version) : collect();
+        $editors = $canEdit
+            ? $history->where('action', 'edit')->pluck('actor_id')
+            : DB::table('sop_review_events')->where('version_id', $version)->where('action', 'edit')->pluck('actor_id');
+        $previous = $canDecide ? $reviewSteps->where('position', '<', $current->position)->whereNotNull('initialed_at')->last() : null;
+        $content = $canEdit ? json_decode($document->content, true) : null;
+        $content = is_array($content) ? $content : [];
+        $fields = array_filter($content, is_string(...));
+        $procedure = $this->procedureText($content);
+
+        return view('pengelolaan.review-workspace', compact(
+            'document', 'reviewSteps', 'establishmentSteps', 'current', 'editors', 'history',
+            'canEdit', 'canDecide', 'canRevise', 'canApproveEstablishment', 'previous', 'fields', 'procedure',
+        ));
+    }
+
+    public function update(UpdateSopDraftRequest $request, string $version): RedirectResponse|JsonResponse
+    {
+        $input = $request->validated();
 
         DB::transaction(function () use ($request, $version, $input): void {
             [$document, $step, $previous] = $this->assignment($request, $version, true);
@@ -193,6 +216,12 @@ class SopReviewController extends Controller
         return $request->expectsJson()
             ? response()->json(['redirect' => $response->getTargetUrl()])
             : $response;
+    }
+
+    private function history(string $version): Collection
+    {
+        return DB::table('sop_review_events as e')->join('users as u', 'u.id', '=', 'e.actor_id')
+            ->where('e.version_id', $version)->orderByDesc('e.id')->get(['e.*', 'u.name']);
     }
 
     private function procedureText(array $fields): string

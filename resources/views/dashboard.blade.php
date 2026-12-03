@@ -1,5 +1,8 @@
 @extends('layouts.app')
 
+@use('App\Http\Middleware\EnsurePageAccess')
+@use('App\Http\Middleware\EnsureSuperAdmin')
+
 @section('title', 'Beranda')
 @section('description', 'Pantau status dan kelengkapan SOP.')
 
@@ -10,19 +13,43 @@
             'Tidak berlaku' => ['inactive', route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku'])],
             'Draf SOP' => ['draft', route('pengelolaan.draf-sop')],
         ];
+        $browserMetrics = ['Draf SOP' => 'draft', 'Dalam proses' => 'in-progress', 'Total SOP' => 'total'];
+        $canOpenSubmissions = EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan');
+        $organizationScope = array_key_exists(request()->user()?->organization_id ?? '', config('organizations'))
+            ? request()->user()->id : '';
+        $canViewLocalSubmissions = $organizationScope !== '' || EnsureSuperAdmin::allows(request());
     @endphp
     @if ($metrics !== [])
-        <ul id="sop-module-root" class="dashboard-metrics list-unstyled mb-3" aria-label="Ringkasan SOP" role="list">
+        @include('partials.sop.assets', ['summaryOnly' => true])
+
+        <ul
+            id="sop-module-root"
+            class="dashboard-metrics list-unstyled mb-3"
+            data-page-mode="dashboard"
+            data-organization-scope="{{ $organizationScope }}"
+            data-can-view-reviews="{{ (int) ($canViewLocalSubmissions && $canOpenSubmissions) }}"
+            data-can-view-revisions="{{ (int) ($canViewLocalSubmissions && EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi')) }}"
+            aria-label="Ringkasan SOP"
+            role="list"
+        >
             @foreach ($metrics as $label => $count)
                 <li><div class="card dashboard-metric h-100"><div class="card-body">
                     <h2 class="card-title">
                         @if (isset($links[$label]))
                             <a href="{{ $links[$label][1] }}">{{ $label }}</a>
+                        @elseif ($label === 'Dalam proses' && $canOpenSubmissions)
+                            <a href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ $label }}</a>
                         @else
                             {{ $label }}
                         @endif
                     </h2>
-                    <div class="dashboard-metric-count" @if (isset($links[$label])) data-sop-count="{{ $links[$label][0] }}" @endif>{{ $count }}</div>
+                    <div class="dashboard-metric-count"
+                        @isset($browserMetrics[$label])
+                            data-sop-count="{{ $browserMetrics[$label] }}" data-base-count="{{ $count }}"
+                        @elseif (isset($links[$label]))
+                            data-sop-count="{{ $links[$label][0] }}"
+                        @endisset
+                    >{{ $count }}</div>
                 </div></div></li>
             @endforeach
         </ul>
