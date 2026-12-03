@@ -352,10 +352,12 @@
     return records.find((r) => r.id === id) || null;
   }
 
-  function notify(message) {
+  function notify(message, success = false) {
+    if (success && !document.dispatchEvent(new CustomEvent("sop:feedback", { detail: message, cancelable: true }))) return;
     const fb = get("feedback");
     if (!fb) return;
     fb.textContent = message;
+    fb.classList.toggle("sop-toast-success", success);
     fb.hidden = false;
     clearTimeout(feedbackTimer);
     feedbackTimer = setTimeout(() => {
@@ -828,7 +830,11 @@
     data = blankData("1");
     pageIndex = 0;
     switchStep(0, true);
-    updateActiveDocBadge();
+    if (persistActiveEdit()) {
+      notify("Draf SOP berhasil dibuat.", true);
+    } else {
+      notify("Draf belum tersimpan di browser. Coba lagi.");
+    }
     refreshPreview();
   }
 
@@ -963,7 +969,9 @@
           body: JSON.stringify(payload)
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(Object.values(result.errors || {}).flat().join(" ") || "Pengajuan gagal disimpan.");
+        if (!response.ok || !result?.number) {
+          throw new Error(Object.values(result?.errors || {}).flat().join(" ") || "Pengajuan gagal disimpan.");
+        }
         const next = records.filter(item => item.id !== draftId);
         saveRecords(next);
         records = next;
@@ -973,6 +981,7 @@
         get("draftSubmittedMessage").textContent = "SOP " + result.number + " berhasil diajukan untuk diperiksa.";
         get("draftSubmitted").hidden = false;
         showDraftList("draftSubmitted");
+        notify("SOP " + result.number + " berhasil diajukan.", true);
       } catch (failure) {
         error.textContent = failure.message;
         error.hidden = false;

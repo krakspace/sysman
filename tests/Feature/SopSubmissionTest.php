@@ -63,6 +63,7 @@ class SopSubmissionTest extends TestCase
         $this->assertDatabaseCount('sop_versions', 1);
         $version = DB::table('sop_versions')->first();
         $this->assertSame("\n", json_decode($version->content, true)['procedure']['ops'][1]['insert']);
+        $this->assertDatabaseHas('sop_notifications', ['version_id' => $version->id, 'recipient_id' => $second->id, 'action' => 'submitted']);
 
         $list = route('pengelolaan.dalam-pengajuan');
         $preview = route('sop.submissions.preview', $version->id);
@@ -113,10 +114,13 @@ class SopSubmissionTest extends TestCase
         $this->assertSame("Human Capital\nLaboratorium", json_decode($version->content, true)['related']);
         $event = fn () => DB::table('sop_review_events')->where('version_id', $version->id)->max('id');
         $this->post($review, [...$this->previewApproval($version->id), 'action' => 'initial'])->assertRedirect($list);
+        $this->assertDatabaseHas('sop_notifications', ['version_id' => $version->id, 'recipient_id' => $drafter->id, 'action' => 'initial']);
+        $this->assertDatabaseHas('sop_notifications', ['version_id' => $version->id, 'recipient_id' => $first->id, 'action' => 'initial']);
         $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Diedit dan disetujui');
         $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.');
         $this->post($review, ['action' => 'return', 'note' => 'Mohon perbaiki prosedur.', 'event_id' => $event()])
             ->assertRedirect($list);
+        $this->assertDatabaseHas('sop_notifications', ['version_id' => $version->id, 'recipient_id' => $drafter->id, 'action' => 'return']);
         $this->actingAs($second)->get($list)->assertOk()->assertDontSeeText('Revisi SOP');
         $this->actingAs($drafter)->get($list)->assertOk()->assertSeeText('Revisi SOP');
         $this->get($editor)->assertOk()->assertSeeText('Mohon perbaiki prosedur.');
@@ -136,6 +140,7 @@ class SopSubmissionTest extends TestCase
 
         $this->actingAs($establisher)->get($list)->assertOk()->assertDontSeeText('Setujui penetapan')->assertSee('id="approvalConfirmDialog"', false);
         $this->post($establish, $this->previewApproval($version->id))->assertRedirect($list);
+        $this->assertDatabaseHas('sop_notifications', ['version_id' => $version->id, 'recipient_id' => $drafter->id, 'action' => 'establishment_approved']);
         $this->get($list)->assertOk()->assertSeeText('Sudah menyetujui')->assertDontSeeText('Setujui penetapan');
         $this->assertDatabaseHas('sop_versions', ['id' => $version->id, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'established_at' => null]);
 
@@ -147,6 +152,9 @@ class SopSubmissionTest extends TestCase
         $this->assertNotNull($record->established_at);
         $this->post($establish)->assertRedirect($list);
         $this->assertSame($record->established_at, DB::table('sop_versions')->find($version->id)->established_at);
+        $this->assertSame(['establishment_approved', 'established'], DB::table('sop_notifications')
+            ->where('version_id', $version->id)->where('recipient_id', $drafter->id)
+            ->whereIn('action', ['establishment_approved', 'established'])->orderBy('id')->pluck('action')->all());
         $this->get($list)->assertOk()->assertDontSeeText('Prosedur Disunting')->assertDontSeeText('Tindak lanjut SOP');
         $library = route('pustaka.sop-berlaku');
         $detail = route('pustaka.detail', $version->id);

@@ -267,7 +267,9 @@ class SopReviewController extends Controller
                         ->whereNull('approved_at')->orderBy('position')->value('establisher_id');
                 }
                 unset($signature['verification_token']);
-                $this->activity->record($version, $actor, 'review_approved', changes: $signature, recipients: $next ? [$next] : []);
+                $drafters = $this->workflow->draftersForVersion($document);
+                $this->activity->record($version, $actor, 'review_approved', changes: $signature,
+                    recipients: $next === null ? $drafters : [$next, ...$drafters]);
             }
 
             DB::table('sop_versions')->where('id', $version)->update($updates);

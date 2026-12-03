@@ -11,10 +11,12 @@ use stdClass;
 class SopNotifications
 {
     public const ACTION_LABELS = [
+        'submitted' => 'SOP diajukan untuk diperiksa',
         'initial' => 'Disetujui Reviewer',
         'return' => 'Dikembalikan untuk revisi oleh Reviewer',
         'return_establishment' => 'Dikembalikan untuk revisi oleh Establisher',
         'resubmit' => 'Revisi diajukan ulang oleh Drafter',
+        'revision_requested' => 'Revisi SOP diminta',
         'establishment_approved' => 'Disetujui Establisher',
         'established' => 'SOP ditetapkan',
     ];

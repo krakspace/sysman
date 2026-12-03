@@ -216,6 +216,10 @@ html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visibl
     border-inline-start: 3px solid var(--blue);
 }
 
+.sop-notification-toasts .sop-feedback-toast {
+    border-inline-start-color: var(--green);
+}
+
 .sop-notification-toasts .toast + .toast {
     margin-block-start: .5rem;
 }

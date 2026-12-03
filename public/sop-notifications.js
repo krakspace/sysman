@@ -36,7 +36,8 @@
     }
 
     function describe(element, item) {
-        const description = 'Revisi ' + item.revision + ' · ' + item.action;
+        const versionLabel = item.revision === 1 ? 'Versi 1' : 'Revisi ' + item.revision;
+        const description = versionLabel + ' · ' + item.action;
         element.querySelector('[data-notification-title]').textContent = item.title;
         element.querySelector('[data-notification-description]').textContent = description;
         return item.title + '. ' + description;
@@ -105,8 +106,16 @@
         const priorFocus = document.activeElement;
         const messages = pendingToasts.map(item => {
             const toast = toastTemplate.content.firstElementChild.cloneNode(true);
-            const message = describe(toast, item);
-            toast.querySelector('[data-notification-dismiss]').addEventListener('click', () => {
+            let message;
+            if (item.feedback) {
+                message = item.title;
+                toast.classList.add('sop-feedback-toast');
+                toast.querySelector('[data-notification-title]').textContent = message;
+                toast.querySelector('[data-notification-description]').hidden = true;
+            } else {
+                message = describe(toast, item);
+            }
+            const dismiss = () => {
                 const hadFocus = toast.contains(document.activeElement);
                 toast.remove();
                 if (!toasts.childElementCount) {
@@ -117,13 +126,26 @@
                     const fallback = priorFocus?.isConnected && priorFocus !== document.body ? priorFocus : toggle;
                     (toasts.querySelector('[data-notification-dismiss]') ?? fallback).focus();
                 }
-            });
+            };
+            toast.querySelector('[data-notification-dismiss]').addEventListener('click', dismiss);
+            if (item.feedback) {
+                const closeWhenIdle = () => {
+                    if (!toast.isConnected) return;
+                    if (toast.contains(document.activeElement)) {
+                        toast.addEventListener('focusout', () => window.setTimeout(closeWhenIdle, 1000), { once: true });
+                    } else {
+                        dismiss();
+                    }
+                };
+                window.setTimeout(closeWhenIdle, 6500);
+            }
             toasts.append(toast);
             return message;
         });
         pendingToasts = [];
+        const wasHidden = toasts.hidden;
         toasts.hidden = false;
-        toasts.showPopover?.();
+        if (wasHidden) toasts.showPopover?.();
         if (typeof document.ariaNotify === 'function') document.ariaNotify(messages.join(' '));
         else announcement.textContent = messages.join(' ');
     }
@@ -143,7 +165,7 @@
             }
             if (poll && data.has_new && !pendingToasts.length && !toasts.childElementCount && canShowToasts()) {
                 const result = await request(root.dataset.toastsUrl, 'POST');
-                pendingToasts = result.items;
+                pendingToasts.push(...result.items);
             }
             showPendingToasts();
         } catch {
@@ -154,6 +176,12 @@
     }
 
     const poll = () => loadInbox(page, true);
+    document.addEventListener('sop:feedback', event => {
+        if (typeof event.detail !== 'string' || !event.detail.trim()) return;
+        event.preventDefault();
+        pendingToasts.push({ feedback: true, title: event.detail });
+        showPendingToasts();
+    });
     toggle.addEventListener('shown.bs.dropdown', () => loadInbox(1));
     prev.addEventListener('click', () => loadInbox(page - 1));
     next.addEventListener('click', () => loadInbox(page + 1));

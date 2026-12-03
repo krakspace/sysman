@@ -162,7 +162,9 @@ class SopSubmissionController extends Controller
             $assignment->update(['approved_at' => $now, ...$signature]);
             $next = $pending->orderBy('position')->value('establisher_id');
             unset($signature['verification_token']);
-            $this->activity->record($version, $actor, 'establishment_approved', changes: $signature, recipients: $next ? [$next] : []);
+            $drafters = $this->versions->draftersForVersion($document);
+            $this->activity->record($version, $actor, 'establishment_approved', changes: $signature,
+                recipients: $next === null ? [] : [$next, ...$drafters]);
             if ($next !== null) {
                 return false;
             }
@@ -178,7 +180,7 @@ class SopSubmissionController extends Controller
                 'updated_at' => $now,
             ]);
 
-            $this->activity->record($version, $actor, 'established');
+            $this->activity->record($version, $actor, 'established', recipients: $drafters);
 
             return true;
         }, 3);

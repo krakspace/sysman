@@ -2,31 +2,18 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\SopNotificationController;
+use App\Events\SopActivityRecorded;
 use App\Models\User;
+use App\Services\SopActivity;
 use App\Services\SopNotifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SopNotificationTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Route::middleware(['web', 'auth:web'])->group(function (): void {
-            Route::get('/notifikasi/sop', [SopNotificationController::class, 'index'])->name('sop.notifications.index');
-            Route::post('/notifikasi/sop/toast', [SopNotificationController::class, 'claim'])->name('sop.notifications.toasts');
-            Route::patch('/notifikasi/sop/{notification}/baca', [SopNotificationController::class, 'markRead'])
-                ->whereNumber('notification')->name('sop.notifications.read');
-        });
-        Route::getRoutes()->refreshNameLookups();
-    }
 
     public function test_retry_of_the_same_event_keeps_one_notification_and_retains_read_and_toast_state(): void
     {
@@ -115,6 +102,40 @@ class SopNotificationTest extends TestCase
             ->assertJsonPath('unread_count', 1)
             ->assertJsonPath('has_new', false);
         $this->actingAs($reviewer, 'web')->postJson($toasts)->assertOk()->assertJsonCount(1, 'items');
+    }
+
+    public function test_recorded_workflow_events_publish_only_to_their_recipients_after_commit(): void
+    {
+        [$actor, $drafter, $reviewer] = User::factory()->count(3)->create(['is_active' => true])->all();
+        $version = $this->version($drafter);
+        $activity = app(SopActivity::class);
+        $recipients = [$actor->id, $drafter->id, $reviewer->id];
+
+        DB::transaction(function () use ($activity, $version, $actor, $recipients): void {
+            $activity->record($version, $actor, 'returned', changes: ['stage' => 'reviewer'], recipients: $recipients);
+            $activity->record($version, $actor, 'rejected', changes: ['stage' => 'establisher'], recipients: $recipients);
+            $activity->record($version, $actor, 'resubmitted', recipients: $recipients);
+            $activity->record($version, $actor, 'review_approved', recipients: $recipients);
+            $activity->record($version, $actor, 'establishment_approved', recipients: $recipients);
+            $activity->record($version, $actor, 'revision_requested', recipients: $recipients);
+            $this->assertDatabaseCount('sop_notifications', 0);
+        });
+
+        $returnedEvent = DB::table('sop_activities')->where('action', 'returned')->sole();
+        event(new SopActivityRecorded($returnedEvent->id, $returnedEvent->action, $version, [$drafter->id, $reviewer->id]));
+
+        $this->assertDatabaseCount('sop_notifications', 12);
+        $this->assertDatabaseMissing('sop_notifications', ['recipient_id' => $actor->id]);
+        $expected = ['return', 'return_establishment', 'resubmit', 'initial', 'establishment_approved', 'revision_requested'];
+        foreach ([$drafter, $reviewer] as $recipient) {
+            $this->assertSame($expected, DB::table('sop_notifications')->where('recipient_id', $recipient->id)->orderBy('id')->pluck('action')->all());
+        }
+        $this->assertDatabaseHas('sop_notifications', [
+            'event_id' => 'activity:'.$returnedEvent->id,
+            'version_id' => $version,
+            'title' => 'Prosedur layanan',
+            'revision' => 2,
+        ]);
     }
 
     private function version(User $owner): string

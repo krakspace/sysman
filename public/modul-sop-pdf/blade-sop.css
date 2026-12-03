@@ -219,3 +219,9 @@
     max-width: min(90vw, 420px);
     box-shadow: 0 6px 20px rgba(23, 40, 73, 0.25);
 }
+
+.sop-toast-success {
+    top: calc(var(--app-navbar-height, 4rem) + .75rem);
+    bottom: auto;
+    background: var(--green-dark);
+}
