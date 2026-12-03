@@ -3,16 +3,16 @@
     <div class="modal-header flex-wrap justify-content-between gap-2">
         <h2 id="pdfModalTitle" class="modal-title">Pratinjau Dokumen PDF</h2>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <button id="modalDownloadPdfBtn" type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
+            <x-button id="modalDownloadPdfBtn" variant="primary" class="btn-sm d-inline-flex align-items-center gap-1">
                 <i data-icon="download"></i>
                 <span>Unduh PDF</span>
-            </button>
-            <a id="pdfTab" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" hidden>
+            </x-button>
+            <x-button id="pdfTab" href="#" class="btn-sm" target="_blank" rel="noopener" hidden>
                 Buka di tab baru
-            </a>
-            <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close" aria-label="Tutup">
+            </x-button>
+            <x-button class="btn-sm sop-dialog-close" aria-label="Tutup">
                 <i data-icon="x"></i>
-            </button>
+            </x-button>
         </div>
     </div>
     <p id="pdfStatus" class="p-4 mb-0 text-muted" role="status"></p>
@@ -23,7 +23,7 @@
     <dialog id="decisionDialog" class="modal-content sop-dialog" aria-labelledby="decisionTitle">
         <div class="modal-header flex-wrap justify-content-between gap-2">
             <h2 id="decisionTitle" class="modal-title">Keputusan pemeriksaan</h2>
-            <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close">Tutup</button>
+            <x-button class="btn-sm sop-dialog-close">Tutup</x-button>
         </div>
         <div class="modal-body">
             <p id="decisionSummary"></p>
@@ -35,9 +35,9 @@
             </div>
             <p id="reviewFeedback" class="small text-danger" role="status" hidden></p>
             <div class="d-flex flex-wrap justify-content-end gap-2">
-                <button type="button" class="btn btn-outline-danger" data-review-decision="{{ \App\SopReviewStatus::Rejected->value }}">Tolak</button>
+                <x-button variant="danger" :data-review-decision="\App\SopReviewStatus::Rejected->value">Tolak</x-button>
                 <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="{{ \App\SopReviewStatus::Revision->value }}">Perlu revisi</button>
-                <button type="button" class="btn btn-primary" data-review-decision="{{ \App\SopReviewStatus::Approved->value }}">Setujui</button>
+                <x-button variant="primary" :data-review-decision="\App\SopReviewStatus::Approved->value">Setujui</x-button>
             </div>
         </div>
     </dialog>

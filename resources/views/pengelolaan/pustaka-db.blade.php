@@ -27,7 +27,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-auto align-self-end"><button class="btn btn-primary">Cari</button></div>
+                <div class="col-auto align-self-end"><x-button variant="primary" type="submit">Cari</x-button></div>
             </form>
         </div>
         <div class="table-responsive">
@@ -41,7 +41,7 @@
                             <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
                             <td>
                                 @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
-                                    <a class="btn btn-sm" href="{{ route('pustaka.detail', $version->id) }}#tindak-lanjut">Tindak lanjut SOP</a>
+                                    <x-button class="btn-sm" :href="route('pustaka.detail', $version->id).'#tindak-lanjut'">Tindak lanjut SOP</x-button>
                                 @endif
                             </td>
                         </tr>

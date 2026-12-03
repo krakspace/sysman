@@ -17,7 +17,7 @@
                 <label class="col-md form-label">Organisasi (opsional) <input class="form-control" name="organization_id" maxlength="255"></label>
                 <label class="col-md form-label">Judul acuan <input class="form-control" name="title" required maxlength="180"></label>
                 <label class="col-md form-label">ID SOP (opsional) <input class="form-control" name="sop_id" maxlength="36"></label>
-                <div class="col-auto align-self-center"><button class="btn btn-primary">Tambah</button></div>
+                <div class="col-auto align-self-center"><x-button variant="primary" type="submit">Tambah</x-button></div>
             </form>
         </div></div>
     @endif
@@ -35,12 +35,12 @@
                             <label class="col-md form-label">Organisasi (opsional) <input class="form-control" name="organization_id" value="{{ $entry->organization_id }}" maxlength="255"></label>
                             <label class="col-md form-label">Judul acuan <input class="form-control" name="title" value="{{ $entry->title }}" required maxlength="180"></label>
                             <label class="col-md form-label">ID SOP (opsional) <input class="form-control" name="sop_id" value="{{ $entry->sop_id }}" maxlength="36"></label>
-                            <div class="col-auto align-self-center"><button class="btn btn-primary">Simpan</button></div>
+                            <div class="col-auto align-self-center"><x-button variant="primary" type="submit">Simpan</x-button></div>
                         </form>
                         <form method="post" action="{{ route('sop.master.destroy', $entry->id) }}">
                             @csrf
                             @method('DELETE')
-                            <button class="btn btn-outline-danger">Hapus acuan</button>
+                            <x-button variant="danger" type="submit">Hapus acuan</x-button>
                         </form>
                     </details>
                 @endif

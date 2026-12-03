@@ -29,7 +29,7 @@
                                 <form method="post" action="{{ route('admin.impersonation.destroy') }}">
                                     @csrf
                                     @method('DELETE')
-                                    <button class="btn btn-sm btn-outline-dark" type="submit">Kembali ke Super Admin</button>
+                                    <x-button type="submit" class="btn-sm">Kembali ke Super Admin</x-button>
                                 </form>
                             </div>
                         </div>

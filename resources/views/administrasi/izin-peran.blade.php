@@ -40,7 +40,7 @@
         </div>
 
         <div class="card-footer d-flex justify-content-end">
-            <button class="btn btn-primary" type="submit">Simpan Izin</button>
+            <x-button variant="primary" type="submit">Simpan Izin</x-button>
         </div>
     </form>
 </section>

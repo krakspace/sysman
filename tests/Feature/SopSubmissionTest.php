@@ -72,12 +72,12 @@ class SopSubmissionTest extends TestCase
         $this->post($review, ['action' => 'initial', 'event_id' => 0])->assertForbidden();
         $this->actingAs($second)->get($list)->assertOk()->assertSee('value="initial"', false)
             ->assertSee('id="editReviewDialog"', false)->assertSee('id="rejectReviewDialog"', false)->assertSee('id="large"', false)
-            ->assertDontSeeText('Tolak dan kembalikan')->assertDontSeeText('Setujui dan beri paraf');
+            ->assertSeeText('Kembalikan untuk revisi')->assertDontSeeText('Setujui dan beri paraf');
         $this->get($editor.'?panel=edit')->assertOk()->assertSee('name="fields[title]"', false)
-            ->assertDontSeeText('Alasan penolakan atau catatan revisi');
-        $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Alasan penolakan atau catatan revisi')
-            ->assertSeeText('Dikembalikan ke Drafter.')->assertDontSee('name="fields[title]"', false);
-        $this->postJson($review, ['action' => 'return', 'event_id' => 0, 'target' => 'drafter'])
+            ->assertDontSeeText('Catatan revisi (wajib)');
+        $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Catatan revisi (wajib)')
+            ->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.')->assertDontSee('name="fields[title]"', false);
+        $this->postJson($review, ['action' => 'return', 'event_id' => 0])
             ->assertUnprocessable()->assertJsonValidationErrors('note');
         $this->postJson($review, [
             'action' => 'edit', 'event_id' => 0, 'visibility' => 'Public', 'from_submission' => 1,
@@ -90,10 +90,11 @@ class SopSubmissionTest extends TestCase
         $event = fn () => DB::table('sop_review_events')->where('version_id', $version->id)->max('id');
         $this->post($review, ['action' => 'initial', 'event_id' => $event()])->assertRedirect($list);
         $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Diedit dan disetujui');
-        $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Dikembalikan ke Reviewer tahap 1.');
-        $this->post($review, ['action' => 'return', 'target' => 'previous', 'note' => 'Mohon perbaiki prosedur.', 'event_id' => $event()])
+        $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.');
+        $this->post($review, ['action' => 'return', 'note' => 'Mohon perbaiki prosedur.', 'event_id' => $event()])
             ->assertRedirect($list);
-        $this->actingAs($second)->get($list)->assertOk()->assertSeeText('Revisi SOP');
+        $this->actingAs($second)->get($list)->assertOk()->assertDontSeeText('Revisi SOP');
+        $this->actingAs($drafter)->get($list)->assertOk()->assertSeeText('Revisi SOP');
         $this->get($editor)->assertOk()->assertSeeText('Mohon perbaiki prosedur.');
         $this->post($review, ['action' => 'resubmit', 'event_id' => $event()])->assertRedirect();
         $this->actingAs($first)->post($review, ['action' => 'initial', 'event_id' => $event()])->assertRedirect($list);
