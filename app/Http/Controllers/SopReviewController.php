@@ -4,29 +4,36 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Requests\AssignSopReviewersRequest;
+use App\Http\Requests\UpdateSopReviewRequest;
 use App\Models\User;
+use App\Services\SopActivity;
+use App\Services\SopApprovalPreview;
 use App\Services\SopProcedure;
+use App\Services\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
 class SopReviewController extends Controller
 {
+    public function __construct(private SopVersionWorkflow $workflow, private SopActivity $activity, private SopApprovalPreview $approvalPreview) {}
+
     public function index(Request $request): View
     {
         abort_unless($request->user()->is_active, 403);
         $actor = $request->user()->id;
         $reviewer = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_REVIEW);
-        $draft = EnsurePageAccess::allows($request, 'pengelolaan.perlu-revisi');
+        $draft = SopVersionWorkflow::isDrafter($request->user());
+        $organization = SopVersionWorkflow::organization($request->user());
 
         $versions = DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')
-            ->where(function ($query) use ($actor, $reviewer, $draft): void {
+            ->where(function ($query) use ($actor, $reviewer, $draft, $organization): void {
                 $query->whereRaw('1 = 0');
                 if ($reviewer) {
                     $query->orWhere(fn ($review) => $review->where('v.workflow_status', 'IN_REVIEW')
@@ -34,7 +41,8 @@ class SopReviewController extends Controller
                 }
                 if ($draft) {
                     $query->orWhere(fn ($revision) => $revision->where('v.workflow_status', 'NEEDS_REVISION')
-                        ->where('s.created_by', $actor));
+                        ->where(fn ($owner) => $organization === '' ? $owner->where('s.created_by', $actor) : $owner->where('s.organization_id', $organization))
+                        ->whereNotExists(fn ($child) => $child->selectRaw('1')->from('sop_versions as child')->whereColumn('child.previous_version_id', 'v.id')));
                 }
             })->orderBy('v.title')->orderBy('v.id')->paginate(25, ['v.id', 'v.title', 'v.workflow_status', 's.number']);
 
@@ -49,17 +57,11 @@ class SopReviewController extends Controller
         return view('pengelolaan.review-db', compact('versions', 'unassigned'));
     }
 
-    public function assign(Request $request, string $version): RedirectResponse
+    public function assign(AssignSopReviewersRequest $request, string $version): RedirectResponse
     {
-        $input = $request->validate(['reviewers' => 'required|string|max:1000']);
-        $ids = preg_split('/[\s,]+/', trim($input['reviewers']), -1, PREG_SPLIT_NO_EMPTY);
-        $validated = validator(['reviewers' => $ids], [
-            'reviewers' => 'required|array|max:20',
-            'reviewers.*' => 'required|uuid|distinct:ignore_case',
-        ])->validate();
-        $ids = array_map(strtolower(...), $validated['reviewers']);
+        $ids = array_map(strtolower(...), $request->validated('reviewers'));
 
-        DB::transaction(function () use ($version, $ids): void {
+        DB::transaction(function () use ($request, $version, $ids): void {
             $document = $this->document($version, lock: true);
             abort_unless($document->workflow_status === 'IN_REVIEW' && $document->document_status === null
                 && ! $document->published_at && ! $document->established_at
@@ -76,6 +78,9 @@ class SopReviewController extends Controller
                 $steps[] = ['version_id' => $version, 'position' => $index + 1, 'reviewer_id' => $id];
             }
             DB::table('sop_review_steps')->insert($steps);
+            $this->activity->record($version, $request->user(), 'approvers_changed', changes: [
+                'stage' => 'reviewer', 'before' => [], 'after' => $ids,
+            ], recipients: [$ids[0]]);
         }, 3);
 
         return redirect()->route('sop.review.index');
@@ -91,10 +96,14 @@ class SopReviewController extends Controller
         $history = DB::table('sop_review_events as e')->join('users as u', 'u.id', '=', 'e.actor_id')
             ->where('e.version_id', $version)->orderByDesc('e.id')->get(['e.*', 'u.name']);
 
+        $this->activity->record($version, $request->user(), 'version_viewed');
         $decoded = json_decode($document->content, true);
         $content = is_array($decoded) ? $decoded : [];
         $fields = Arr::only(array_filter($content, is_string(...)), ['unit', 'definition', 'purpose', 'policy', 'related']);
         $procedure = $this->procedureText($content);
+        $relatedUnitOptions = $panel === 'edit' || $document->workflow_status === 'NEEDS_REVISION'
+            ? $this->workflow->organizations()
+            : [];
 
         if (in_array($panel, ['edit', 'return'], true)) {
             if ($request->expectsJson()) {
@@ -102,54 +111,46 @@ class SopReviewController extends Controller
                 if ($panel === 'edit') {
                     $form['visibility'] = $document->visibility;
                     $form['fields'] = $fields + ['title' => $document->title, 'procedure' => $procedure];
+                    $form['related_unit_options'] = array_values($relatedUnitOptions);
                 }
 
                 return response()->json($form)->header('Cache-Control', 'private, no-store');
             }
 
             return view('pengelolaan.review-'.$panel.'-form', [
-                ...compact('document', 'history', 'fields', 'procedure'),
+                ...compact('document', 'history', 'fields', 'procedure', 'relatedUnitOptions'),
                 'inModal' => true,
             ]);
         }
 
-        return view('pengelolaan.review-db', compact('document', 'step', 'history', 'fields', 'procedure'));
+        return view('pengelolaan.review-db', compact('document', 'step', 'history', 'fields', 'procedure', 'relatedUnitOptions'));
     }
 
-    public function update(Request $request, string $version): RedirectResponse|JsonResponse
+    public function update(UpdateSopReviewRequest $request, string $version): RedirectResponse|JsonResponse
     {
-        $input = $request->validate([
-            'action' => 'required|in:edit,initial,return,resubmit',
-            'note' => 'required_if:action,return|nullable|string|max:4000',
-            'visibility' => 'required_if:action,edit|in:Public,Private',
-            'content' => [Rule::requiredIf($request->input('action') === 'edit' && ! $request->has('fields')), 'json', 'max:2000000'],
-            'fields' => 'sometimes|required|array:title,unit,definition,purpose,policy,procedure,related',
-            'fields.title' => 'required_with:fields|string|max:180',
-            'fields.unit' => 'nullable|string|max:110',
-            'fields.definition' => 'nullable|string|max:30000',
-            'fields.purpose' => 'nullable|string|max:30000',
-            'fields.policy' => 'nullable|string|max:30000',
-            'fields.procedure' => 'required_with:fields|string|max:30000',
-            'fields.related' => 'nullable|string|max:30000',
-            'event_id' => 'required|integer|min:0',
-        ]);
+        $input = $request->validated();
 
         DB::transaction(function () use ($request, $version, $input): void {
             [$document, $step] = $this->assignment($request, $version, lock: true);
             $latestEvent = DB::table('sop_review_events')->where('version_id', $version)->max('id');
-            abort_unless((int) $input['event_id'] === (int) $latestEvent, 409);
             $action = $input['action'];
+            abort_unless((int) $input['event_id'] === (int) $latestEvent, 409, $action === 'initial'
+                ? 'SOP telah berubah. Buka kembali pratinjau sebelum menyetujui.'
+                : 'SOP telah berubah. Buka kembali formulir sebelum menyimpan.');
             $allowedActions = match ($document->workflow_status) {
-                'NEEDS_REVISION' => ['edit', 'resubmit'],
-                'WAITING_ESTABLISHMENT' => ['return'],
-                'IN_REVIEW' => ['edit', 'initial', 'return'],
+                'NEEDS_REVISION' => [],
+                'WAITING_ESTABLISHMENT' => ['return', 'reject'],
+                'IN_REVIEW' => ['edit', 'initial', 'return', 'reject'],
             };
-            abort_unless(in_array($action, $allowedActions, true), 409);
+            abort_unless($document->document_status === null && in_array($action, $allowedActions, true), 409);
             $updates = ['updated_at' => now()];
             $eventAction = $action;
             $recipient = null;
             if ($action === 'edit') {
                 $updates['visibility'] = $input['visibility'];
+                if ($input['visibility'] === 'Shared' && strtolower($document->visibility) !== 'shared') {
+                    throw ValidationException::withMessages(['visibility' => 'Pilih unit tambahan ketika mengatur akses draf.']);
+                }
                 if (isset($input['fields'])) {
                     $fields = $input['fields'];
                     $decoded = json_decode($document->content, true);
@@ -169,28 +170,43 @@ class SopReviewController extends Controller
                     $updates['title'] = $fields['title'];
                     $updates['content'] = json_encode(array_replace($current, $fields), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
                 } else {
-                    $updatedContent = $this->validatedEditedContent($input['content']);
-                    $updates['content'] = json_encode($updatedContent, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                    $updates['content'] = json_encode($input['content'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
                 }
             }
-            if ($action === 'return') {
+            $actor = $request->user();
+            if ($action === 'edit') {
+                if (strtolower($document->visibility) === 'shared' && $updates['visibility'] !== 'Shared') {
+                    $units = $this->workflow->sharedUnits($version);
+                    $this->workflow->syncSharedUnits($version, []);
+                    $updates['shared_access_approved_at'] = null;
+                    $this->activity->record($version, $actor, 'shared_units_changed', changes: ['before' => $units, 'after' => []]);
+                }
+                if (json_decode($updates['content'], true) !== json_decode($document->content, true)
+                    || strcasecmp($updates['visibility'], $document->visibility) !== 0
+                    || ($updates['title'] ?? $document->title) !== $document->title) {
+                    $this->workflow->invalidateReviews($version, $actor);
+                }
+                $this->workflow->recordEdit($document, $actor, $updates);
+            }
+            if (in_array($action, ['return', 'reject'], true)) {
                 $recipient = $document->created_by;
-                $updates['workflow_status'] = 'NEEDS_REVISION';
-
-                if ($document->workflow_status === 'WAITING_ESTABLISHMENT') {
-                    $this->resetEstablishmentApprovals($version);
-                    $eventAction = 'return_establishment';
-                }
-            }
-            if ($action === 'resubmit') {
-                $updates['workflow_status'] = $step->action === 'return_establishment' ? 'WAITING_ESTABLISHMENT' : 'IN_REVIEW';
+                $eventAction = $document->workflow_status === 'WAITING_ESTABLISHMENT' ? 'return_establishment' : 'return';
+                $this->workflow->returnForRevision($document, $actor, $action, $input['note']);
             }
             if ($action === 'initial') {
-                DB::table('sop_review_steps')->where('version_id', $version)->where('position', $step->position)
-                    ->update(['initialed_at' => now()]);
-                if (! DB::table('sop_review_steps')->where('version_id', $version)->whereNull('initialed_at')->exists()) {
+                $this->approvalPreview->requireConfirmation($request, $document, 'reviewer', (int) $latestEvent, $input);
+                $signature = $this->workflow->approvalSnapshot($actor, 'reviewer', $input['approval_method'] ?? 'signature');
+                $this->workflow->approveSharedAccess($document, $actor);
+                $steps = DB::table('sop_review_steps')->where('version_id', $version);
+                (clone $steps)->where('position', $step->position)->update(['initialed_at' => now(), ...$signature]);
+                $next = $steps->whereNull('initialed_at')->orderBy('position')->value('reviewer_id');
+                if ($next === null) {
                     $updates['workflow_status'] = 'WAITING_ESTABLISHMENT';
+                    $next = DB::table('sop_establishment_steps')->where('version_id', $version)
+                        ->whereNull('approved_at')->orderBy('position')->value('establisher_id');
                 }
+                unset($signature['verification_token']);
+                $this->activity->record($version, $actor, 'review_approved', changes: $signature, recipients: $next ? [$next] : []);
             }
 
             DB::table('sop_versions')->where('id', $version)->update($updates);
@@ -206,8 +222,8 @@ class SopReviewController extends Controller
                 ? redirect()->route('pengelolaan.dalam-pengajuan')
                 : redirect()->route('sop.review.show', $version))->with('review_status', 'Perubahan SOP disimpan.'),
             'initial' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP disetujui dan diteruskan ke tahap berikutnya.'),
-            'return' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP dikembalikan ke Drafter beserta catatan revisi.'),
-            'resubmit' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP diajukan ulang.'),
+            'return', 'reject' => redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', 'SOP dikembalikan ke Drafter beserta catatan revisi.'),
+            'resubmit' => abort(409, 'Buat versi revisi dari draf yang dikembalikan.'),
         };
 
         return $request->expectsJson()
@@ -222,38 +238,11 @@ class SopReviewController extends Controller
         return implode('', array_column($procedure['ops'], 'insert'));
     }
 
-    /** @return array<string, mixed> */
-    private function validatedEditedContent(string $input): array
-    {
-        $content = json_decode($input, true, 64);
-        $legacy = is_array($content) && array_key_exists('ops', $content);
-        $fields = [
-            'title' => 180,
-            'number' => 55,
-            'unit' => 110,
-            'definition' => 30000,
-            'purpose' => 30000,
-            'policy' => 30000,
-            'related' => 30000,
-        ];
-        $rules = [
-            'content' => 'required|array:'.implode(',', array_keys($fields)).','.($legacy ? 'ops' : 'procedure'),
-            ...SopProcedure::operationRules($legacy ? 'content.ops' : 'content.procedure.ops'),
-        ];
-        if (! $legacy) {
-            $rules['content.procedure'] = 'required|array:ops';
-        }
-        foreach ($fields as $field => $length) {
-            $rules["content.$field"] = 'sometimes|nullable|string|max:'.$length;
-        }
-
-        return validator(['content' => $content], $rules)->validate()['content'];
-    }
-
     private function document(string $version, bool $lock): stdClass
     {
         $document = DB::table('sop_versions as v')->select('v.*')
             ->selectSub(DB::table('sops as s')->select('s.created_by')->whereColumn('s.id', 'v.sop_id'), 'created_by')
+            ->selectSub(DB::table('sops as s')->select('s.organization_id')->whereColumn('s.id', 'v.sop_id'), 'organization_id')
             ->where('v.id', $version)->when($lock, fn ($query) => $query->lockForUpdate())->first();
         abort_unless($document, 404);
 
@@ -264,20 +253,21 @@ class SopReviewController extends Controller
     private function assignment(Request $request, string $version, bool $lock = false): array
     {
         abort_unless($request->user()->is_active, 403);
-        $document = $this->document($version, $lock);
+        $document = $lock ? $this->workflow->lockVersion($version) : $this->document($version, false);
         abort_unless(in_array($document->workflow_status, ['IN_REVIEW', 'NEEDS_REVISION', 'WAITING_ESTABLISHMENT'], true), 404);
-        abort_if($document->published_at || $document->established_at || $document->document_status !== null, 409);
+        abort_if($document->published_at || $document->established_at
+            || ($document->document_status !== null && $document->workflow_status !== 'NEEDS_REVISION'), 409);
 
         $actor = $request->user()->id;
         if ($document->workflow_status === 'NEEDS_REVISION') {
-            abort_unless($actor === $document->created_by && EnsurePageAccess::allows($request, 'pengelolaan.perlu-revisi'), 403);
+            abort_unless($this->workflow->owns($request->user(), $document), 403);
             $step = DB::table('sop_review_events')->where('version_id', $version)
                 ->whereIn('action', ['return', 'return_establishment'])->latest('id')->first();
             abort_unless($step, 404);
         } elseif ($document->workflow_status === 'WAITING_ESTABLISHMENT') {
             $step = DB::table('sop_establishment_steps')->where('version_id', $version)
-                ->where('establisher_id', $actor)->whereNull('approved_at')->first();
-            abort_unless($step && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH), 403);
+                ->whereNull('approved_at')->orderBy('position')->first();
+            abort_unless($step && $step->establisher_id === $actor && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH), 403);
         } else {
             $step = DB::table('sop_review_steps')->where('version_id', $version)->whereNull('initialed_at')->orderBy('position')->first();
             abort_unless($step, 404);
@@ -285,17 +275,5 @@ class SopReviewController extends Controller
         }
 
         return [$document, $step];
-    }
-
-    private function resetEstablishmentApprovals(string $version): void
-    {
-        $approvals = DB::table('sop_establishment_steps')->where('version_id', $version)->whereNotNull('approved_at');
-
-        DB::table('sop_review_events')->insertUsing(
-            ['version_id', 'actor_id', 'position', 'created_at', 'action'],
-            (clone $approvals)->select('version_id', 'establisher_id', 'position', 'approved_at')
-                ->selectRaw('? as action', ['establishment_approved']),
-        );
-        $approvals->update(['approved_at' => null]);
     }
 }

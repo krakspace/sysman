@@ -5,5 +5,10 @@
     <label class="form-label" for="note">Catatan revisi (wajib)</label>
     <textarea class="form-control mb-2" id="note" name="note" rows="4" maxlength="4000" required>{{ old('note') }}</textarea>
     <input type="hidden" name="action" value="return">
-    <x-button variant="danger" type="submit">Kembalikan ke Drafter</x-button>
+    <div class="d-flex justify-content-center mt-3">
+        <x-button variant="danger" type="submit" aria-haspopup="dialog"
+            data-confirm-title="Yakin ingin mengembalikan SOP ke Drafter?"
+            data-confirm-detail="Versi ini akan diarsipkan dan catatan revisi dikirim ke Drafter."
+            data-confirm-label="Ya, kembalikan" data-confirm-variant="danger">Kembalikan ke Drafter</x-button>
+    </div>
 </form>

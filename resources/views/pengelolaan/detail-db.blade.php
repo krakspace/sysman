@@ -29,14 +29,21 @@
                     <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
                 @endforeach
                 @if ($canManage)
+                    @include('partials.sop.confirmation')
                     <form method="post" action="{{ route('pustaka.lifecycle', $document->id) }}">
                         @csrf
                         <label class="form-label" for="lifecycleNote">Alasan</label>
                         <textarea class="form-control mb-3" name="note" id="lifecycleNote" required maxlength="4000" rows="3">{{ old('note') }}</textarea>
                         @unless ($actions->contains('action', 'request_revision'))
-                            <x-button type="submit" name="action" value="request_revision">Minta revisi</x-button>
+                            <x-button type="submit" name="action" value="request_revision" aria-haspopup="dialog"
+                                data-confirm-title="Yakin ingin meminta revisi SOP ini?"
+                                data-confirm-detail="Permintaan dan catatan revisi akan dicatat untuk Drafter."
+                                data-confirm-label="Ya, minta revisi">Minta revisi</x-button>
                         @endunless
-                        <x-button variant="danger" type="submit" name="action" value="deactivate">Nonaktifkan</x-button>
+                        <x-button variant="danger" type="submit" name="action" value="deactivate" aria-haspopup="dialog"
+                            data-confirm-title="Yakin ingin menonaktifkan SOP ini?"
+                            data-confirm-detail="SOP akan dipindahkan ke daftar SOP tidak berlaku."
+                            data-confirm-label="Ya, nonaktifkan" data-confirm-variant="danger">Nonaktifkan</x-button>
                     </form>
                 @endif
             </div>

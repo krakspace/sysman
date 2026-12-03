@@ -7,11 +7,11 @@ final class SopProcedure
     private const INLINE_FORMATS = ['bold', 'italic', 'underline'];
 
     /** @return array<string, string> */
-    public static function operationRules(string $ops): array
+    public static function operationRules(string $ops, bool $required = true): array
     {
         $formats = implode(',', [...self::INLINE_FORMATS, 'list']);
         $rules = [
-            $ops => 'required|list|max:5000',
+            $ops => $required ? 'required|list|max:5000' : 'list|max:5000',
             "$ops.*" => 'required|array:insert,attributes',
             "$ops.*.insert" => 'present|string|max:30000',
             "$ops.*.attributes" => 'sometimes|array:'.$formats,

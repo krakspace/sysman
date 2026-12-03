@@ -52,8 +52,9 @@
                             $reviewSteps = $reviewers->get($version->id, collect());
                             $editors = $edits->get($version->id, collect())->pluck('actor_id');
                             $establishmentSteps = $establishers->get($version->id, collect());
-                            $canApproveEstablishment = $canEstablish && $version->workflow_status === 'WAITING_ESTABLISHMENT'
-                                && $establishmentSteps->contains(fn ($step) => $step->establisher_id === request()->user()->id && $step->approved_at === null);
+                            $currentEstablisher = $establishmentSteps->first(fn ($step) => $step->approved_at === null);
+                            $canReturnEstablishment = $canEstablish && $version->workflow_status === 'WAITING_ESTABLISHMENT'
+                                && $currentEstablisher?->establisher_id === request()->user()->id;
                             $current = $reviewSteps->first(fn ($step) => $step->initialed_at === null);
                             $canDecide = $canReview && $version->workflow_status === 'IN_REVIEW'
                                 && $current?->reviewer_id === request()->user()->id;
@@ -108,24 +109,12 @@
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
                                     @if ($canDecide)
-                                        <form method="post" action="{{ route('sop.review.update', $version->id) }}">
-                                            @csrf
-                                            <input type="hidden" name="event_id" value="{{ $events->get($version->id, 0) }}">
-                                            <x-button variant="primary" type="submit" class="btn-sm" name="action" value="initial">Setujui</x-button>
-                                        </form>
                                         <x-button class="btn-sm" aria-haspopup="dialog" data-review-modal="editReviewDialog"
                                             :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'edit'])">Edit draf</x-button>
                                     @elseif ($canRevise)
                                         <x-button variant="primary" class="btn-sm" :href="route('sop.review.show', $version->id)">Revisi SOP</x-button>
                                     @endif
-                                    @if ($canApproveEstablishment)
-                                        <form method="post" action="{{ route('sop.submissions.establish', $version->id) }}">
-                                            @csrf
-                                            <input type="hidden" name="event_id" value="{{ $events->get($version->id, 0) }}">
-                                            <x-button variant="primary" type="submit" class="btn-sm">Setujui penetapan</x-button>
-                                        </form>
-                                    @endif
-                                    @if ($canDecide || $canApproveEstablishment)
+                                    @if ($canDecide || $canReturnEstablishment)
                                         <x-button variant="danger" class="btn-sm" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"
                                             :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'return'])">Kembalikan untuk revisi</x-button>
                                     @endif
@@ -157,5 +146,5 @@
             </div>
         </dialog>
     @endforeach
-    @include('partials.sop.dialogs')
+    @include('partials.sop.dialogs', ['includePreviewApproval' => true])
 @endsection

@@ -82,13 +82,15 @@ class SopSubmissionTest extends TestCase
         $editor = route('sop.review.show', $version->id);
         $this->actingAs($first)->get($list)->assertOk()->assertDontSee('value="initial"', false);
         $this->post($review, ['action' => 'initial', 'event_id' => 0])->assertForbidden();
-        $this->actingAs($second)->get($list)->assertOk()->assertSee('value="initial"', false)
+        $this->actingAs($second)->get($list)->assertOk()->assertDontSee('value="initial"', false)->assertSee('id="previewApproveBtn"', false)
             ->assertSee('id="editReviewDialog"', false)->assertSee('id="rejectReviewDialog"', false)->assertSee('id="large"', false)
             ->assertSeeText('Kembalikan untuk revisi')->assertDontSeeText('Setujui dan beri paraf');
         $this->get($editor.'?panel=edit')->assertOk()->assertSee('name="fields[title]"', false)
+            ->assertSee('name="related_units[]"', false)->assertSee('multiple', false)
+            ->assertSeeText(config('sop.related_units_default'))->assertSeeText('Laboratorium')
             ->assertSee($definition)->assertDontSee($definition, false)->assertDontSeeText('Catatan revisi (wajib)');
         $this->getJson($editor.'?panel=edit')->assertOk()->assertJsonPath('event_id', 0)
-            ->assertJsonPath('fields.definition', $definition)->assertJsonStructure(['csrf_token']);
+            ->assertJsonPath('fields.definition', $definition)->assertJsonStructure(['csrf_token', 'related_unit_options']);
         $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Catatan revisi (wajib)')
             ->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.')->assertDontSee('name="fields[title]"', false);
         $this->getJson($editor.'?panel=return')->assertOk()->assertJsonMissingPath('fields');
@@ -97,13 +99,15 @@ class SopSubmissionTest extends TestCase
         $this->postJson($review, [
             'action' => 'edit', 'event_id' => 0, 'visibility' => 'Public', 'from_submission' => 1,
             'fields' => ['title' => 'Prosedur Disunting', 'purpose' => 'Tujuan baru', 'procedure' => 'Langkah baru'],
+            'related_units' => ['Human Capital', 'Laboratorium'],
         ])->assertOk()->assertJsonPath('redirect', $list);
         $this->get($list)->assertOk()->assertSeeText('Diedit')->assertDontSeeText('Diedit dan disetujui');
         $this->assertDatabaseHas('sop_versions', ['id' => $version->id, 'title' => 'Prosedur Disunting', 'visibility' => 'Public']);
         $version = DB::table('sop_versions')->find($version->id);
         $this->assertSame("Langkah baru\n", json_decode($version->content, true)['procedure']['ops'][0]['insert']);
+        $this->assertSame("Human Capital\nLaboratorium", json_decode($version->content, true)['related']);
         $event = fn () => DB::table('sop_review_events')->where('version_id', $version->id)->max('id');
-        $this->post($review, ['action' => 'initial', 'event_id' => $event()])->assertRedirect($list);
+        $this->post($review, [...$this->previewApproval($version->id), 'action' => 'initial'])->assertRedirect($list);
         $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Diedit dan disetujui');
         $this->get($editor.'?panel=return')->assertOk()->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.');
         $this->post($review, ['action' => 'return', 'note' => 'Mohon perbaiki prosedur.', 'event_id' => $event()])
@@ -111,16 +115,26 @@ class SopSubmissionTest extends TestCase
         $this->actingAs($second)->get($list)->assertOk()->assertDontSeeText('Revisi SOP');
         $this->actingAs($drafter)->get($list)->assertOk()->assertSeeText('Revisi SOP');
         $this->get($editor)->assertOk()->assertSeeText('Mohon perbaiki prosedur.');
-        $this->post($review, ['action' => 'resubmit', 'event_id' => $event()])->assertRedirect();
-        $this->actingAs($first)->post($review, ['action' => 'initial', 'event_id' => $event()])->assertRedirect($list);
-        $this->post($establish)->assertForbidden();
+        $original = $version;
+        $draft = $this->postJson(route('sop.versions.revise', $original->id))->assertOk()->assertJsonPath('previous_version_id', $original->id)->json();
+        $version = DB::table('sop_versions')->find($draft['version_id']);
+        $this->postJson(route('sop.versions.submit', $version->id), ['lock_version' => $draft['lock_version']])->assertOk();
+        $this->assertDatabaseHas('sop_versions', ['id' => $original->id, 'document_status' => 'ARCHIVED']);
+        $establish = route('sop.submissions.establish', $version->id);
+        $review = route('sop.review.update', $version->id);
+        $event = fn () => DB::table('sop_review_events')->where('version_id', $version->id)->max('id');
 
-        $this->actingAs($secondEstablisher)->get($list)->assertOk()->assertSeeText('Setujui penetapan');
-        $this->post($establish)->assertRedirect($list);
+        $this->actingAs($second)->post($review, [...$this->previewApproval($version->id), 'action' => 'initial'])->assertRedirect($list);
+        $this->actingAs($first)->post($review, [...$this->previewApproval($version->id), 'action' => 'initial'])->assertRedirect($list);
+        $this->post($establish)->assertForbidden();
+        $this->actingAs($secondEstablisher)->post($establish)->assertForbidden();
+
+        $this->actingAs($establisher)->get($list)->assertOk()->assertDontSeeText('Setujui penetapan')->assertSee('id="approvalConfirmDialog"', false);
+        $this->post($establish, $this->previewApproval($version->id))->assertRedirect($list);
         $this->get($list)->assertOk()->assertSeeText('Sudah menyetujui')->assertDontSeeText('Setujui penetapan');
         $this->assertDatabaseHas('sop_versions', ['id' => $version->id, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'established_at' => null]);
 
-        $this->actingAs($establisher)->post($establish)->assertRedirect($list);
+        $this->actingAs($secondEstablisher)->post($establish, $this->previewApproval($version->id))->assertRedirect($list);
         $record = DB::table('sop_versions')->find($version->id);
         $this->assertSame('ESTABLISHED', $record->workflow_status);
         $this->assertSame('ACTIVE', $record->document_status);
@@ -132,7 +146,10 @@ class SopSubmissionTest extends TestCase
         $library = route('pustaka.sop-berlaku');
         $detail = route('pustaka.detail', $version->id);
         $this->get($library)->assertOk()->assertSeeText('Prosedur Disunting')->assertSee($detail);
-        $this->get($detail)->assertOk()->assertSeeText('Minta revisi')->assertSeeText('Nonaktifkan');
+        $this->get($detail)->assertOk()->assertSeeText('Minta revisi')->assertSeeText('Nonaktifkan')
+            ->assertSee('data-confirm-title="Yakin ingin meminta revisi SOP ini?"', false)
+            ->assertSee('data-confirm-title="Yakin ingin menonaktifkan SOP ini?"', false)
+            ->assertSee('id="sopActionConfirmation"', false);
 
         $this->authenticateSuperAdmin();
         $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('SOP ditetapkan yang belum ditautkan ke acuan')
@@ -169,7 +186,8 @@ class SopSubmissionTest extends TestCase
         $reviewer = $this->member('Pemeriksa', EnsurePageAccess::SOP_REVIEW);
         $establisher = $this->member('Penetap', EnsurePageAccess::SOP_ESTABLISH);
         $this->actingAs($ict)->get(route('pengelolaan.draf-sop'))->assertOk()
-            ->assertSee('Information & Comunication Technologies')->assertDontSee('Human Capital');
+            ->assertViewHas('organizations', fn (array $units) => array_keys($units) === ['ICT'])
+            ->assertViewHas('relatedUnitOptions', fn (array $units) => isset($units['ICT'], $units['HC']));
         $payload = [
             'draft_key' => 'ict-private',
             'document' => json_encode([
