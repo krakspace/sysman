@@ -18,6 +18,7 @@
             </ul>
             {{ $versions->links() }}
             @if (isset($unassigned) && $unassigned->isNotEmpty())
+                @include('partials.sop.confirmation')
                 <h2>Pengajuan tanpa Reviewer</h2>
                 @foreach ($unassigned as $item)
                     <form method="post" action="{{ route('sop.review.assign', $item->id) }}" class="mb-3">
@@ -25,7 +26,10 @@
                         <label class="form-label">ID Reviewer berurutan untuk {{ $item->title }} {{ $item->number }}
                             <input class="form-control" name="reviewers" required maxlength="1000" aria-describedby="reviewer-format">
                         </label>
-                        <x-button variant="primary" type="submit">Tetapkan urutan</x-button>
+                        <x-button variant="primary" type="submit" aria-haspopup="dialog"
+                            data-confirm-title="Yakin ingin menetapkan urutan Reviewer?"
+                            data-confirm-detail="Reviewer pertama akan mendapat giliran memeriksa SOP."
+                            data-confirm-label="Ya, tetapkan urutan">Tetapkan urutan</x-button>
                     </form>
                 @endforeach
                 <p id="reviewer-format" class="text-secondary">Pisahkan ID akun dengan koma sesuai urutan pemeriksaan.</p>
@@ -45,6 +49,7 @@
             @endphp
             <p>{{ $revising ? 'Perlu revisi' : 'Review tahap '.$step->position }}</p>
             @if ($revising)
+                @include('partials.sop.related-units-assets')
                 <div class="alert alert-warning">
                     <strong>Catatan revisi dari {{ $step->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $step->position }}</strong>
                     <p class="mb-0 text-break">{{ $step->note }}</p>

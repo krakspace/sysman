@@ -1,8 +1,5 @@
 @extends('layouts.app')
 
-@use('App\Http\Middleware\EnsurePageAccess')
-@use('App\Http\Middleware\EnsureSuperAdmin')
-
 @section('title', 'Dalam Pengajuan')
 @section('description', 'Pantau urutan pemeriksaan dan penetapan SOP.')
 
@@ -20,17 +17,14 @@
     @if (session('review_status'))
         <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
     @endif
-    @php
-        $organizationScope = array_key_exists(request()->user()->organization_id ?? '', config('organizations'))
-            ? request()->user()->id : '';
-        $canViewLocalSubmissions = $organizationScope !== '' || EnsureSuperAdmin::allows(request());
-        $canReviseDraft = EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi');
-    @endphp
     <div id="sop-module-root" class="sop-module" data-page-mode="submissions"
-        data-organization-scope="{{ $organizationScope }}"
-        data-can-view-reviews="1"
-        data-can-view-revisions="{{ (int) $canReviseDraft }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
+    @php
+        $canReview = \App\Http\Middleware\EnsurePageAccess::allows(request(), \App\Http\Middleware\EnsurePageAccess::SOP_REVIEW);
+        $canEstablish = \App\Http\Middleware\EnsurePageAccess::allows(request(), \App\Http\Middleware\EnsurePageAccess::SOP_ESTABLISH);
+        $canReviseDraft = \App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi');
+    @endphp
+
     <section class="card" aria-labelledby="reviewTableTitle">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
             <h2 id="reviewTableTitle" class="card-title">Daftar SOP Dalam Pengajuan</h2>
@@ -58,7 +52,12 @@
                             $reviewSteps = $reviewers->get($version->id, collect());
                             $editors = $edits->get($version->id, collect())->pluck('actor_id');
                             $establishmentSteps = $establishers->get($version->id, collect());
-                            $current = $reviewSteps->firstWhere('initialed_at', null);
+                            $currentEstablisher = $establishmentSteps->first(fn ($step) => $step->approved_at === null);
+                            $canReturnEstablishment = $canEstablish && $version->workflow_status === 'WAITING_ESTABLISHMENT'
+                                && $currentEstablisher?->establisher_id === request()->user()->id;
+                            $current = $reviewSteps->first(fn ($step) => $step->initialed_at === null);
+                            $canDecide = $canReview && $version->workflow_status === 'IN_REVIEW'
+                                && $current?->reviewer_id === request()->user()->id;
                             $canRevise = $canReviseDraft && $version->workflow_status === 'NEEDS_REVISION'
                                 && $version->created_by === request()->user()->id;
                         @endphp
@@ -69,14 +68,58 @@
                             </td>
                             <td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
                             <td class="text-wrap">
-                                @include('pengelolaan.review-steps', ['status' => $version->workflow_status])
+                                <ol class="list-unstyled mb-0">
+                                    @foreach ($reviewSteps as $step)
+                                        <li>
+                                            Reviewer {{ $step->position }} · {{ $step->name }}
+                                            @if ($step->initialed_at)
+                                                <span class="badge bg-success-lt">{{ $editors->containsStrict($step->reviewer_id) ? 'Diedit dan disetujui' : 'Disetujui' }}</span>
+                                            @elseif ($version->workflow_status === 'IN_REVIEW' && $current?->position === $step->position)
+                                                <span class="badge bg-blue-lt">Sedang memeriksa</span>
+                                            @else
+                                                <span class="badge bg-secondary-lt">Menunggu</span>
+                                            @endif
+                                            @if (! $step->initialed_at && $editors->containsStrict($step->reviewer_id))
+                                                <span class="badge bg-yellow-lt">Diedit</span>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                    @foreach ($establishmentSteps as $step)
+                                        <li>
+                                            Establisher {{ $step->position }} · {{ $step->name }}
+                                            @if ($step->approved_at !== null)
+                                                <span class="badge bg-success-lt">Sudah menyetujui</span>
+                                            @else
+                                                <span class="badge bg-secondary-lt">{{ match ($version->workflow_status) {
+                                                    'WAITING_ESTABLISHMENT' => 'Menunggu penetapan',
+                                                    'NEEDS_REVISION' => 'Menunggu revisi',
+                                                    default => 'Menunggu review',
+                                                } }}</span>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ol>
+                                @if ($version->workflow_status === 'NEEDS_REVISION')
+                                    <span class="badge bg-warning-lt">Perlu revisi oleh Drafter</span>
+                                @elseif ($reviewSteps->isEmpty())
+                                    <span class="text-secondary">Belum ada Reviewer yang ditetapkan</span>
+                                @endif
                             </td>
                             <td>{{ $version->created_at }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
-                                    <x-button variant="primary" class="btn-sm" aria-haspopup="dialog"
-                                        :data-review-workspace="route('sop.submissions.workspace', $version->id)"
-                                        :data-review-version="$version->id">{{ $canRevise ? 'Revisi SOP' : 'Buka SOP' }}</x-button>
+                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-review-workspace="route('sop.submissions.workspace', $version->id)"
+                                        :data-review-version="$version->id">Detail SOP</x-button>
+                                    @if ($canDecide)
+                                        <x-button class="btn-sm" aria-haspopup="dialog" data-review-modal="editReviewDialog"
+                                            :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'edit'])">Edit draf</x-button>
+                                    @elseif ($canRevise)
+                                        <x-button variant="primary" class="btn-sm" :href="route('sop.review.show', $version->id)">Revisi SOP</x-button>
+                                    @endif
+                                    @if ($canDecide || $canReturnEstablishment)
+                                        <x-button variant="danger" class="btn-sm" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"
+                                            :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'return'])">Kembalikan untuk revisi</x-button>
+                                    @endif
                                     <x-button class="btn-sm" aria-haspopup="dialog" :data-submission-preview="route('sop.submissions.preview', $version->id)">Pratinjau PDF</x-button>
                                 </div>
                             </td>
@@ -89,31 +132,28 @@
         </div>
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </section>
-    @if ($canViewLocalSubmissions)
-        <section id="localSubmissions" class="card mt-3" aria-labelledby="localSubmissionsTitle" hidden>
-            <div class="card-header">
-                <h2 id="localSubmissionsTitle" class="card-title">Salinan SOP di browser ini</h2>
-            </div>
-            <ul id="localSubmissionList" class="list-group list-group-flush"></ul>
-        </section>
-    @endif
     </div>
-    <dialog id="reviewWorkspaceDialog" class="modal-content sop-dialog sop-dialog-lg sop-review-workspace" aria-labelledby="reviewWorkspaceTitle">
-        <div class="modal-header justify-content-between gap-3 flex-shrink-0">
-            <h2 class="modal-title text-break" id="reviewWorkspaceTitle">Detail SOP</h2>
-            <x-button class="sop-dialog-close flex-shrink-0" autofocus>Tutup</x-button>
-        </div>
-        <div class="alert alert-danger m-3" data-review-error role="alert" hidden></div>
-        <div class="alert alert-success m-3" data-review-status role="status" hidden></div>
-        <div class="d-flex flex-column overflow-hidden" data-review-body></div>
-        <div class="toast-container sop-tracking-toast p-3" data-tracking-toast popover="manual" role="region" aria-label="Notifikasi SOP" hidden>
-            <div class="toast show">
-                <div class="d-flex align-items-center">
-                    <div class="toast-body" data-tracking-toast-message role="alert" aria-atomic="true"></div>
-                    <button type="button" class="btn-close me-3 flex-shrink-0" data-dismiss-tracking-toast aria-label="Tutup notifikasi"></button>
-                </div>
+    @foreach (['edit' => ['editReviewDialog', 'Edit draf SOP'], 'return' => ['rejectReviewDialog', 'Kembalikan SOP untuk revisi']] as $panel => [$modal, $title])
+        <dialog id="{{ $modal }}" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="{{ $modal }}Title">
+            <div class="modal-header justify-content-between">
+                <h2 class="modal-title" id="{{ $modal }}Title">{{ $title }}</h2>
+                <x-button class="sop-dialog-close">Tutup</x-button>
             </div>
+            <div class="modal-body overflow-auto">
+                <div class="alert alert-danger" data-review-error role="alert" hidden></div>
+                <div data-review-body></div>
+                <template>
+                    @include('pengelolaan.review-'.$panel.'-form', ['inModal' => true])
+                </template>
+            </div>
+        </dialog>
+    @endforeach
+    <dialog id="reviewWorkspaceDialog" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="reviewWorkspaceTitle">
+        <div class="modal-header justify-content-between">
+            <h2 id="reviewWorkspaceTitle" class="modal-title">Detail SOP</h2>
+            <x-button class="sop-dialog-close" autofocus>Tutup</x-button>
         </div>
+        <div class="d-flex flex-column overflow-auto" data-review-workspace-body></div>
     </dialog>
-    @include('partials.sop.dialogs')
+    @include('partials.sop.dialogs', ['includePreviewApproval' => true])
 @endsection

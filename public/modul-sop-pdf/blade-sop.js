@@ -38,6 +38,8 @@
     [sopStatus.archived]: "Diarsipkan"
   };
   const organizationOptions = JSON.parse(root.dataset.organizationOptions || "{}");
+  const relatedUnitOptions = JSON.parse(root.dataset.relatedUnitOptions || "{}");
+  const relatedUnits = window.sopRelatedUnits;
   const organizationScope = root.dataset.organizationScope;
   const STORAGE_KEY = "sysman.sop.records.v3" + (organizationScope ? ":" + organizationScope : "");
   const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
@@ -99,7 +101,7 @@
       purpose: "",
       policy: "",
       procedure: plainProcedure(""),
-      related: ""
+      related: relatedUnits?.defaultValue || ""
     };
   }
 
@@ -126,11 +128,8 @@
         }
       }
     }
-    if (typeof raw.procedure === "string") {
-      clean.procedure = plainProcedure(raw.procedure);
-    } else if (Array.isArray(raw.procedure?.ops) && raw.procedure.ops.every((op) => typeof op?.insert === "string")) {
-      clean.procedure = structuredClone(raw.procedure);
-    }
+    if (relatedUnits && !clean.related.trim()) clean.related = relatedUnits.defaultValue;
+    clean.procedure = cleanProcedure(raw.procedure);
     return clean;
   }
 
@@ -464,13 +463,7 @@
     label.id = "procedure-label";
     wrap.append(label, editorBox);
 
-    quillInstance = new Quill(host, {
-      theme: "snow",
-      formats: ["bold", "italic", "underline", "list"],
-      modules: {
-        toolbar: [["bold", "italic", "underline"], [{ list: "ordered" }, { list: "bullet" }], ["clean"]]
-      }
-    });
+    quillInstance = createProcedureEditor(host);
     quillInstance.root.id = "procedure";
     quillInstance.root.setAttribute("role", "textbox");
     quillInstance.root.setAttribute("aria-labelledby", label.id);
@@ -495,7 +488,7 @@
     }
     quillInstance.setContents(data.procedure, "silent");
     quillInstance.on("text-change", () =>
-      changed("procedure", { ops: quillInstance.getContents().ops }, quillInstance.root)
+      changed("procedure", cleanProcedure(quillInstance.getContents()), quillInstance.root)
     );
     procedureField = wrap;
     return wrap;
@@ -531,6 +524,7 @@
     if (!form) return;
     step = i;
     const section = sections[i];
+    relatedUnits?.destroy(form);
     form.replaceChildren();
 
     const heading = document.createElement("h3");
@@ -564,6 +558,24 @@
 
       if (type === "quill") {
         grid.append(mountProcedure(wrap, label));
+        continue;
+      }
+
+      if (id === "related") {
+        const select = document.createElement("select");
+        select.id = select.name = id;
+        select.className = "form-select";
+        select.dataset.relatedUnits = "";
+        select.multiple = true;
+        select.required = required;
+        const selected = relatedUnits.fromText(data.related);
+        const units = new Set([relatedUnits.defaultValue, ...Object.values(relatedUnitOptions), ...selected]);
+        for (const unit of units) {
+          select.add(new Option(unit, unit, false, selected.includes(unit)));
+        }
+        wrap.append(label, select);
+        grid.append(wrap);
+        relatedUnits.enhance(select, value => changed(id, value, select));
         continue;
       }
 
@@ -1473,7 +1485,7 @@
   let previewUrl = null;
   let previewRequest = 0;
 
-  async function openPdfModalForData(targetData = null) {
+  async function openPdfModalForData(targetData = null, approval = null) {
     const snapshot = targetData
       ? structuredClone({ ...targetData, organization: ORG_NAME, revision: normalizeRevision(targetData.revision) })
       : structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) });
@@ -1497,10 +1509,12 @@
       previewUrl = URL.createObjectURL(blob);
       const pageNum = targetData ? 1 : pageIndex + 1;
       const target = previewUrl + "#page=" + pageNum;
-      get("pdfViewer").src = target;
+      const viewer = get("pdfViewer");
+      viewer.src = target;
       get("pdfTab").href = target;
-      get("pdfTab").hidden = get("pdfViewer").hidden = false;
+      get("pdfTab").hidden = viewer.hidden = false;
       get("pdfStatus").hidden = true;
+      if (approval) window.SopPreviewApproval?.show(approval, snapshot);
     } catch {
       if (request === previewRequest) {
         get("pdfStatus").textContent = "PDF gagal dibuat. Tutup pratinjau dan coba kembali.";
@@ -1508,264 +1522,178 @@
     }
   }
 
-  const reviewWorkspace = get("reviewWorkspaceDialog");
-  if (reviewWorkspace) {
-    const body = reviewWorkspace.querySelector("[data-review-body]");
-    const error = reviewWorkspace.querySelector("[data-review-error]");
-    const status = reviewWorkspace.querySelector("[data-review-status]");
-    const close = reviewWorkspace.querySelector(".sop-dialog-close");
-    const trackingToast = reviewWorkspace.querySelector("[data-tracking-toast]");
-    const toastMessage = trackingToast.querySelector("[data-tracking-toast-message]");
-    let workspaceButton;
-    let pendingWorkspace;
-    let refreshOnClose = false;
-
-    function hideWorkspaceToast() {
-      trackingToast.hidePopover?.();
-      trackingToast.hidden = true;
-      toastMessage.textContent = "";
-    }
-
-    function showWorkspaceToast(message) {
-      trackingToast.hidden = false;
-      trackingToast.showPopover?.();
-      toastMessage.textContent = message;
-    }
-
-    trackingToast.querySelector("[data-dismiss-tracking-toast]").onclick = () => {
-      hideWorkspaceToast();
-      close.focus();
-    };
-
-    function initializeApprovalEditor(form) {
-      if (!form) return;
-      const groups = [...form.querySelectorAll("[data-approval-group]")];
-      const savedSelections = new Map(groups.map(group => {
-        const selected = JSON.parse(group.dataset.approvalSelected);
-        return [group, selected.length ? selected : [""]];
-      }));
-      function updateDirtyState() {
-        form.dataset.approvalDirty = String(groups.some(group => {
-          const values = [...group.querySelectorAll("select")].map(select => select.value);
-          return JSON.stringify(values) !== JSON.stringify(savedSelections.get(group));
-        }));
-      }
-
-      for (const group of groups) {
-        const rows = group.querySelector("[data-approval-rows]");
-        const template = group.querySelector("[data-approval-row-template]");
-        const add = group.querySelector("[data-add-approval-row]");
-        const role = group.dataset.approvalRole;
-        const limit = Math.min(Number(group.dataset.approvalLimit), template.content.querySelector("select").options.length - 1);
-
-        function updateRows() {
-          const selects = [...rows.querySelectorAll("select")];
-          const selections = selects.map(select => select.value.toLowerCase());
-          selects.forEach((select, index) => {
-            const value = selections[index];
-            const otherSelections = new Set(selections.filter((_, position) => position !== index));
-            for (const option of select.options) {
-              const choice = option.value.toLowerCase();
-              option.disabled = choice !== "" && choice !== value && otherSelections.has(choice);
-            }
-            const isDuplicate = value !== "" && otherSelections.has(value);
-            select.setCustomValidity(isDuplicate ? "Pilih akun yang berbeda untuk setiap posisi." : "");
-            if (isDuplicate) select.setAttribute("aria-invalid", "true");
-            else select.removeAttribute("aria-invalid");
-            const row = select.closest("[data-approval-row]");
-            const label = role + " " + (index + 1);
-            row.querySelector("[data-approval-row-label]").textContent = label;
-            const remove = row.querySelector("[data-remove-approval-row]");
-            remove.hidden = selects.length === 1;
-            remove.setAttribute("aria-label", "Hapus " + label);
-          });
-          add.disabled = selects.length >= limit;
-          updateDirtyState();
-        }
-
-        function addRow(value = "") {
-          const row = template.content.firstElementChild.cloneNode(true);
-          row.dataset.approvalRow = "";
-          const select = row.querySelector("select");
-          if (value && ![...select.options].some(option => option.value === value)) {
-            select.add(new Option("Akun tersimpan (" + value + ")", value));
-          }
-          select.value = value;
-          select.onchange = updateRows;
-          row.querySelector("[data-remove-approval-row]").onclick = () => {
-            const nextRow = row.nextElementSibling ?? row.previousElementSibling;
-            row.remove();
-            updateRows();
-            (nextRow?.querySelector("select") ?? add).focus();
-          };
-          rows.append(row);
-          return select;
-        }
-
-        savedSelections.get(group).forEach(value => addRow(value));
-        add.onclick = () => {
-          const select = addRow();
-          updateRows();
-          select.focus();
-        };
-        updateRows();
-      }
-    }
-
-    async function loadWorkspace(preferredTab = null) {
-      const { reviewWorkspace: url, reviewVersion: version } = workspaceButton.dataset;
-      pendingWorkspace?.abort();
-      const request = new AbortController();
-      pendingWorkspace = request;
-      hideWorkspaceToast();
+  root.querySelectorAll("[data-review-form]").forEach(button => {
+    button.onclick = async () => {
+      const dialog = get(button.dataset.reviewModal);
+      const body = dialog.querySelector("[data-review-body]");
+      const error = dialog.querySelector("[data-review-error]");
+      const close = dialog.querySelector(".sop-dialog-close");
       const loading = document.createElement("p");
-      loading.className = "m-3";
       loading.setAttribute("role", "status");
-      loading.textContent = "Memuat detail SOP…";
+      loading.textContent = "Memuat formulir...";
+      error.hidden = true;
+      relatedUnits.destroy(body);
       body.replaceChildren(loading);
+      dialog.showModal();
+
       try {
-        const response = await fetch(url, { cache: "no-store", signal: request.signal });
-        if (!response.ok || response.redirected) throw new Error();
-        const html = await response.text();
-        if (request.signal.aborted || !reviewWorkspace.open) return;
-        const fragment = document.createElement("template");
-        fragment.innerHTML = html;
-        const returnedVersion = fragment.content.querySelector("[data-workspace-version]")?.dataset.workspaceVersion;
-        if (returnedVersion !== version || !fragment.content.querySelector("#workspace-panel-tracking")) throw new Error();
-        body.replaceChildren(fragment.content);
-        initializeApprovalEditor(body.querySelector("[data-approval-editor]"));
-        body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
-        if (preferredTab) {
-          const tab = get("workspace-tab-" + preferredTab);
-          if (tab) window.tabler.Tab.getOrCreateInstance(tab).show();
-        }
-        body.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
-        return true;
-      } catch {
-        if (request.signal.aborted || !reviewWorkspace.open) return;
-        loading.removeAttribute("role");
-        loading.textContent = "Riwayat dan detail SOP gagal dimuat. Tutup modal lalu buka kembali untuk mencoba lagi.";
-        body.replaceChildren(loading);
-        showWorkspaceToast("Riwayat SOP gagal dimuat.");
-        return false;
-      } finally {
-        if (pendingWorkspace === request) pendingWorkspace = null;
-      }
-    }
+        const url = new URL(button.dataset.reviewForm, window.location.href);
+        if (url.origin !== window.location.origin) throw new Error("Alamat formulir tidak valid.");
+        const response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error" });
+        if (!response.ok) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
+        const values = await response.json();
+        if (!dialog.open || !body.contains(loading)) return;
+        const form = dialog.querySelector("template").content.firstElementChild.cloneNode(true);
+        url.searchParams.delete("panel");
+        form.action = url.href;
+        form.elements.namedItem("_token").value = values.csrf_token;
+        form.elements.namedItem("event_id").value = values.event_id;
 
-    root.querySelectorAll("[data-review-workspace]").forEach(button => {
-      button.onclick = () => {
-        if (close.disabled) return;
-        workspaceButton = button;
-        error.hidden = status.hidden = true;
-        if (!reviewWorkspace.open) reviewWorkspace.showModal();
-        loadWorkspace();
-      };
-    });
-
-    body.addEventListener("shown.bs.tab", () => {
-      body.querySelector(".tab-content").scrollTop = 0;
-    });
-
-    reviewWorkspace.addEventListener("submit", async event => {
-      const form = event.target;
-      if (form.hasAttribute("data-establishment-form")) return;
-      event.preventDefault();
-      if (close.disabled) return;
-      const submit = event.submitter;
-      const payload = new FormData(form, submit);
-      const isApprovalEditor = form.hasAttribute("data-approval-editor");
-      const isUnitInvitationApproval = form.hasAttribute("data-unit-invitation-approval");
-      const groups = isApprovalEditor ? [...form.querySelectorAll("[data-approval-group]")] : [];
-      if (payload.get("action") === "resubmit" && body.querySelector('[data-approval-editor][data-approval-dirty="true"]')) {
-        error.textContent = "Simpan perubahan approver sebelum mengajukan ulang.";
-        error.hidden = false;
-        return;
-      }
-      close.disabled = true;
-      if (submit) submit.disabled = true;
-      groups.forEach(group => { group.disabled = true; });
-      error.hidden = status.hidden = true;
-      hideWorkspaceToast();
-      try {
-        const response = await fetch(form.getAttribute("action"), {
-          method: "POST",
-          headers: { Accept: "application/json" },
-          body: payload
-        });
-        const result = await response.json().catch(() => ({}));
-        if (isApprovalEditor || isUnitInvitationApproval) {
-          const failureMessage = isApprovalEditor
-            ? "Penyimpanan susunan approver gagal. Coba lagi."
-            : "Undangan unit gagal disetujui. Coba lagi.";
-          if (!response.ok || response.redirected || result.saved !== true || result.version_id !== payload.get("version_id")) {
-            throw new Error(Object.values(result.errors || {}).flat().join(" ") || result.message || failureMessage);
+        const visibility = form.elements.namedItem("visibility");
+        if (visibility) {
+          const current = values.visibility?.toLowerCase();
+          const shared = visibility.querySelector('option[value="Shared"]');
+          shared.disabled = current !== "shared";
+          visibility.value = Array.from(visibility.options).find(option => option.value.toLowerCase() === current)?.value || "Private";
+          for (const field of form.querySelectorAll('[name^="fields["]')) {
+            const value = values.fields?.[field.name.slice(7, -1)];
+            field.value = typeof value === "string" ? value : "";
           }
-          const refreshed = await loadWorkspace("approval");
-          status.textContent = result.message || (isApprovalEditor ? "Susunan approver disimpan." : "Undangan unit disetujui.");
-          status.hidden = false;
-          if (refreshed) showWorkspaceToast(status.textContent);
-          return;
+
+          const related = form.querySelector("[data-related-units]");
+          const saved = values.fields?.related;
+          const selected = relatedUnits.fromText(typeof saved === "string" ? saved : "");
+          const choices = new Set([relatedUnits.defaultValue, ...values.related_unit_options, ...selected]);
+          related.replaceChildren(...Array.from(choices, unit => new Option(unit, unit, false, selected.includes(unit))));
         }
-        if (!response.ok || !result.redirect) {
-          throw new Error(Object.values(result.errors || {}).flat().join(" ") ||
-            "Perubahan tidak tersimpan. Muat ulang daftar untuk memeriksa status SOP.");
-        }
-        if (payload.get("action") === "edit") {
-          refreshOnClose = true;
-          await loadWorkspace();
-          status.textContent = "Perubahan SOP disimpan.";
-          status.hidden = false;
-        } else {
-          window.location.assign(result.redirect);
-        }
+        body.replaceChildren(form);
+        relatedUnits.mount(body);
+        form.querySelector('input:not([type="hidden"]), textarea')?.focus();
+        const submit = form.querySelector('button[type="submit"]');
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (submit.disabled || !dialog.open) return;
+          const payload = new FormData(form);
+          close.disabled = submit.disabled = true;
+          error.hidden = true;
+          try {
+            const response = await fetch(form.action, {
+              method: "POST",
+              headers: { Accept: "application/json" },
+              body: payload
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.redirect) {
+              const validation = Object.values(result?.errors || {}).flat().join(" ");
+              const messages = {
+                401: "Sesi masuk sudah berakhir. Masuk kembali untuk melanjutkan.",
+                403: "Akun ini tidak memiliki giliran untuk menindaklanjuti SOP. Muat ulang daftar pengajuan.",
+                404: "SOP sudah tidak tersedia di tahap ini. Muat ulang daftar pengajuan.",
+                409: result?.message || "Status SOP sudah berubah. Buka kembali formulir sebelum menyimpan.",
+                419: "Sesi formulir sudah berakhir. Muat ulang halaman dan coba kembali."
+              };
+              throw new Error(validation || messages[response.status] ||
+                "Perubahan belum tersimpan (HTTP " + response.status + "). Coba kembali.");
+            }
+            const target = new URL(result.redirect, window.location.href);
+            if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
+            window.location.assign(target.href);
+          } catch (failure) {
+            error.textContent = failure.message;
+            error.hidden = false;
+          } finally {
+            close.disabled = submit.disabled = false;
+          }
+        };
+        dialog.oncancel = event => {
+          if (close.disabled) event.preventDefault();
+        };
       } catch (failure) {
+        if (dialog.open && body.contains(loading)) body.replaceChildren();
         error.textContent = failure.message;
         error.hidden = false;
-        if (isApprovalEditor) showWorkspaceToast("Susunan approver gagal disimpan.");
-        if (isUnitInvitationApproval) showWorkspaceToast("Undangan unit gagal disetujui.");
-      } finally {
-        close.disabled = false;
-        if (submit) submit.disabled = false;
-        groups.forEach(group => { group.disabled = false; });
-      }
-    });
-
-    reviewWorkspace.addEventListener("cancel", event => {
-      if (close.disabled) event.preventDefault();
-    });
-    reviewWorkspace.addEventListener("close", () => {
-      if (reviewWorkspace.open) return;
-      pendingWorkspace?.abort();
-      hideWorkspaceToast();
-      body.replaceChildren();
-      if (refreshOnClose) window.location.reload();
-    });
-  }
-
-  root.querySelectorAll("[data-submission-preview], [data-published-preview]").forEach(button => {
-    button.onclick = async () => {
-      button.disabled = true;
-      try {
-        const published = button.dataset.publishedPreview;
-        const response = await fetch(published || button.dataset.submissionPreview, { headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error();
-        const content = await response.json();
-        const snapshot = sanitizeData(content);
-        if (published) {
-          snapshot.approvalDate = content.approvalDate;
-          snapshot.approverName = content.approverName;
-          snapshot.approverTitle = content.approverTitle;
-          snapshot.approvals = content.approvals;
-        }
-        if (!get("large").open) await openPdfModalForData(snapshot);
-      } catch {
-        notify("Pratinjau SOP gagal dibuka. Coba kembali.");
-      } finally {
-        button.disabled = false;
       }
     };
   });
+
+  function bindPreviews(scope) {
+    scope.querySelectorAll("[data-submission-preview], [data-published-preview]").forEach(button => {
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const published = button.dataset.publishedPreview;
+          const response = await fetch(published || button.dataset.submissionPreview, {
+            cache: "no-store",
+            headers: { Accept: "application/json" }
+          });
+          if (!response.ok) throw new Error();
+          const content = await response.json();
+          const snapshot = sanitizeData(content);
+          if (published) {
+            snapshot.approvalDate = content.approvalDate;
+            snapshot.approverName = content.approverName;
+            snapshot.approverTitle = content.approverTitle;
+            snapshot.approvals = content.approvals;
+          }
+          if (!get("large").open) await openPdfModalForData(snapshot, content.approval);
+        } catch {
+          notify("Pratinjau SOP gagal dibuka. Coba kembali.");
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
+  }
+  bindPreviews(root);
+
+  const detailDialog = get("reviewWorkspaceDialog");
+  if (detailDialog) {
+    const body = detailDialog.querySelector("[data-review-workspace-body]");
+    let pending;
+    root.querySelectorAll("[data-review-workspace]").forEach(button => {
+      button.onclick = async () => {
+        pending?.abort();
+        const request = new AbortController();
+        pending = request;
+        const loading = document.createElement("p");
+        loading.className = "p-3 mb-0";
+        loading.setAttribute("role", "status");
+        loading.textContent = "Memuat detail SOP…";
+        relatedUnits.destroy(body);
+        body.replaceChildren(loading);
+        if (!detailDialog.open) detailDialog.showModal();
+        try {
+          const url = new URL(button.dataset.reviewWorkspace, window.location.href);
+          if (url.origin !== window.location.origin) throw new Error();
+          const response = await fetch(url, { cache: "no-store", redirect: "error", signal: request.signal });
+          if (!response.ok) throw new Error();
+          const html = await response.text();
+          if (request.signal.aborted || !detailDialog.open) return;
+          const fragment = document.createElement("template");
+          fragment.innerHTML = html;
+          const header = fragment.content.querySelector("[data-workspace-version]");
+          if (header?.dataset.workspaceVersion !== button.dataset.reviewVersion) throw new Error();
+          body.replaceChildren(fragment.content);
+          relatedUnits.mount(body);
+          bindPreviews(body);
+          body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
+          body.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        } catch {
+          if (request.signal.aborted || !detailDialog.open) return;
+          loading.setAttribute("role", "alert");
+          loading.textContent = "Detail SOP gagal dimuat. Tutup modal dan coba lagi.";
+        } finally {
+          if (pending === request) pending = null;
+        }
+      };
+    });
+    detailDialog.addEventListener("close", () => {
+      if (detailDialog.open) return;
+      pending?.abort();
+      relatedUnits.destroy(body);
+      body.replaceChildren();
+    });
+  }
 
   const expandBtn = get("expand");
   if (expandBtn) expandBtn.onclick = () => openPdfModalForData(null);
@@ -1773,10 +1701,12 @@
   const largeDialog = get("large");
   if (largeDialog) {
     largeDialog.addEventListener("close", () => {
+      if (largeDialog.open) return;
       ++previewRequest;
       modalPreviewData = null;
-      get("pdfViewer").hidden = get("pdfTab").hidden = true;
-      get("pdfViewer").removeAttribute("src");
+      const viewer = get("pdfViewer");
+      viewer.hidden = get("pdfTab").hidden = true;
+      viewer.removeAttribute("src");
       get("pdfTab").removeAttribute("href");
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = null;
@@ -1789,7 +1719,7 @@
 
   document.querySelectorAll(".sop-dialog").forEach((dialog) => {
     dialog.addEventListener("click", (e) => {
-      if (e.target === dialog && dialog !== revisionEditor && !dialog.querySelector(".sop-dialog-close:disabled")) {
+      if (e.target === dialog && dialog !== revisionEditor && !dialog.hasAttribute("data-confirmation-dialog") && !dialog.querySelector(".sop-dialog-close:disabled")) {
         const r = dialog.getBoundingClientRect();
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
           dialog.close();

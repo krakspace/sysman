@@ -12,6 +12,23 @@
         'approver_changed' => ['Approver diperbarui', 'Mengubah Reviewer atau Establisher', 'yellow'],
         'visibility_changed' => ['Visibilitas diperbarui', 'Mengubah visibilitas SOP', 'blue'],
     ];
+    $activities += [
+        'submitted' => $activities['submit'],
+        'draft_edited' => $activities['edit'],
+        'review_approved' => $activities['initial'],
+        'returned' => ['Perlu revisi', 'Mengembalikan SOP untuk revisi', 'red'],
+        'rejected' => ['Ditolak', 'Mengembalikan SOP untuk revisi', 'red'],
+        'resubmitted' => $activities['resubmit'],
+        'established' => $activities['establish'],
+        'archived' => $activities['archive'],
+        'approvers_changed' => $activities['approver_changed'],
+        'revision_created' => ['Revisi dibuat', 'Membuat versi revisi', 'blue'],
+        'revision_started' => ['Revisi dimulai', 'Memulai revisi SOP', 'blue'],
+        'revision_requested' => ['Revisi diminta', 'Meminta revisi SOP', 'red'],
+        'shared_units_changed' => ['Akses unit diperbarui', 'Mengubah unit yang diberi akses', 'yellow'],
+        'shared_access_approved' => ['Akses disetujui', 'Menyetujui akses unit', 'green'],
+        'approvals_invalidated' => ['Persetujuan diulang', 'Mengatur ulang persetujuan', 'yellow'],
+    ];
     $visibilityLabels = ['private' => 'Privat', 'public' => 'Publik', 'shared' => 'Dibagikan'];
     $loggedTimeline = ($timeline ?? collect())
         ->map(fn ($events) => $events->reject(fn (array $event): bool => $event['action'] === 'submit' && blank($event['name'] ?? null)))

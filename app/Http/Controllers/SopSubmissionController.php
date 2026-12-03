@@ -3,12 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePageAccess;
-use App\Http\Requests\SopDraft\StoreSopDraftRequest;
+use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Requests\EstablishSopRequest;
+use App\Http\Requests\ManageSopLifecycleRequest;
 use App\Http\Requests\StoreSopSubmissionRequest;
+use App\Http\Requests\SubmitSopDocumentRequest;
 use App\Models\User;
+use App\Services\SopActivity;
+use App\Services\SopApprovalPreview;
 use App\Services\SopApprovalWorkflow;
-use App\Services\SopQueries;
+use App\Services\SopProcedure;
+use App\Services\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,13 +25,16 @@ use Illuminate\Validation\ValidationException;
 
 class SopSubmissionController extends Controller
 {
-    public function draft(Request $request, SopApprovalWorkflow $workflow, SopQueries $queries): View
+    public function __construct(private SopVersionWorkflow $versions, private SopActivity $activity, private SopApprovalPreview $approvalPreview) {}
+
+    public function draft(Request $request, SopApprovalWorkflow $workflow): View
     {
         $people = $this->eligible($request);
 
         return view('pengelolaan.draf-sop', [
             'approvalSettings' => $workflow->draftSettings($request->user('web')),
-            'organizations' => $queries->submissionOrganizations($request),
+            'organizations' => $this->organizations($request),
+            'relatedUnitOptions' => $this->versions->organizations(),
             'reviewers' => $people[EnsurePageAccess::SOP_REVIEW]->values(),
             'establishers' => $people[EnsurePageAccess::SOP_ESTABLISH]->values(),
         ]);
@@ -35,24 +45,27 @@ class SopSubmissionController extends Controller
         return response()->json($workflow->submit($request->user('web'), $draft, $request->validated()));
     }
 
-    public function store(StoreSopDraftRequest $request, SopApprovalWorkflow $workflow): JsonResponse
+    public function store(SubmitSopDocumentRequest $request): JsonResponse
     {
         $input = $request->validated();
         $actor = $request->user();
 
-        $number = DB::transaction(function () use ($request, $input, $actor, $workflow): string {
+        $number = DB::transaction(function () use ($request, $input, $actor): array {
             User::query()->whereKey($actor->id)->lockForUpdate()->firstOrFail();
-            $existing = DB::table('sops')->where('created_by', $actor->id)->where('submission_key', $input['draft_key'])->value('number');
+            $existing = DB::table('sops')->where('created_by', $actor->id)->where('submission_key', $input['draft_key'])->first(['id', 'number']);
             if ($existing !== null) {
-                return $existing;
+                return ['number' => $existing->number, 'sop_id' => $existing->id, 'version_id' => DB::table('sop_versions')
+                    ->where('sop_id', $existing->id)->where('revision', 1)->value('id')];
             }
-            $organization = $input['organization_id'] ?? $actor->organization_id ?? $actor->organization_code ?? '';
-            $settings = $workflow->settings($organization);
-            abort_unless($settings === null || $settings['drafter_id'] === $actor->id, 403, 'Akun ini belum ditetapkan sebagai Drafter organisasi.');
+            $organization = $input['organization_id'] ?? SopVersionWorkflow::organization($actor);
+            $units = $this->versions->validateSharedUnits(strtolower($input['visibility']), $input['shared_unit_ids'] ?? [], $organization);
 
             $reviewerIds = array_map(strtolower(...), $input['reviewers']);
             $establisherIds = array_map(strtolower(...), $input['establishers']);
-            $people = $this->eligible($request, [...$reviewerIds, ...$establisherIds]);
+            $people = $units === [] ? $this->eligible($request, [...$reviewerIds, ...$establisherIds]) : array_combine(
+                [EnsurePageAccess::SOP_REVIEW, EnsurePageAccess::SOP_ESTABLISH],
+                array_map(collect(...), $this->versions->candidates($actor, (object) ['organization_id' => $organization, 'created_by' => $actor->id], $units)),
+            );
             foreach (['reviewers' => [EnsurePageAccess::SOP_REVIEW, $reviewerIds], 'establishers' => [EnsurePageAccess::SOP_ESTABLISH, $establisherIds]] as $field => [$permission, $ids]) {
                 if (array_diff($ids, $people[$permission]->pluck('id')->all())) {
                     throw ValidationException::withMessages([$field => 'Pilih akun aktif dengan izin yang sesuai.']);
@@ -63,7 +76,7 @@ class SopSubmissionController extends Controller
             if (isset($input['organization_id'])) {
                 $document['unit'] = config('organizations')[$organization];
             }
-            $document['number'] = $this->nextNumber($organization);
+            $document['number'] = $this->versions->nextNumber($organization);
             $content = json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             if (strlen($content) > 2000000 || trim(implode('', array_column($document['procedure']['ops'], 'insert'))) === '') {
                 throw ValidationException::withMessages(['document.procedure' => 'Isi prosedur wajib diisi dan ukuran dokumen maksimal 2 MB.']);
@@ -83,47 +96,32 @@ class SopSubmissionController extends Controller
             DB::table('sop_review_steps')->insert($this->steps($version, 'reviewer_id', $reviewerIds));
             DB::table('sop_establishment_steps')->insert($this->steps($version, 'establisher_id', $establisherIds));
 
-            return $document['number'];
+            $this->versions->syncSharedUnits($version, $units);
+            if ($units !== []) {
+                $this->activity->record($version, $actor, 'shared_units_changed', changes: ['before' => [], 'after' => $units]);
+            }
+            $this->activity->record($version, $actor, 'submitted', changes: [
+                'reviewer_ids' => $reviewerIds, 'establisher_ids' => $establisherIds, 'visibility' => strtolower($input['visibility']),
+            ], recipients: [$reviewerIds[0]]);
+
+            return ['number' => $document['number'], 'sop_id' => $sop, 'version_id' => $version];
         }, 3);
 
-        return response()->json(['number' => $number]);
+        return response()->json($number);
     }
 
-    private function nextNumber(string $organization): string
+    public function index(Request $request): View
     {
-        $code = strtoupper(Str::slug($organization));
-        $prefix = 'KM_'.(substr($code, 0, 32) ?: 'UMUM').'_';
-        DB::table('sop_number_sequences')->insertOrIgnore(['prefix' => $prefix, 'last_number' => 0]);
-        $sequence = DB::table('sop_number_sequences')->where('prefix', $prefix);
-        $last = (int) $sequence->lockForUpdate()->value('last_number');
-
-        if ($last === 0) {
-            foreach (DB::table('sops')->whereRaw('substr(number, 1, ?) = ?', [strlen($prefix), $prefix])->select('number')->cursor() as $existing) {
-                $suffix = substr($existing->number, strlen($prefix));
-                if (ctype_digit($suffix)) {
-                    $last = max($last, (int) $suffix);
-                }
-            }
-        }
-
-        do {
-            $number = $prefix.str_pad((string) ++$last, 3, '0', STR_PAD_LEFT);
-        } while (DB::table('sops')->where('number', $number)->exists());
-
-        $sequence->update(['last_number' => $last]);
-
-        return $number;
-    }
-
-    public function index(Request $request, SopQueries $queries): View
-    {
-        $query = $queries->submissions($request);
+        $query = $this->visible($request);
         $search = $request->string('q')->trim()->limit(180, '')->toString();
         $versions = $query->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
             ->whereLike('v.title', "%{$search}%")->orWhereLike('s.number', "%{$search}%")->orWhereLike('s.organization_id', "%{$search}%")))
-            ->orderByDesc('v.created_at')->orderBy('v.id')->paginate(25, ['v.id', 'v.title', 'v.workflow_status', 'v.created_at', 's.number', 's.organization_id', 's.created_by'])->withQueryString();
+            ->orderByDesc('v.created_at')->orderBy('v.id')->paginate(25, ['v.id', 'v.title', 'v.workflow_status', 'v.document_status', 'v.created_at', 's.number', 's.organization_id', 's.created_by'])->withQueryString();
         $ids = $versions->pluck('id');
-        [$reviewers, $establishers] = $queries->submissionSteps($ids);
+        $reviewers = DB::table('sop_review_steps as step')->join('users as u', 'u.id', '=', 'step.reviewer_id')
+            ->whereIn('step.version_id', $ids)->orderBy('step.position')->get(['step.*', 'u.name'])->groupBy('version_id');
+        $establishers = DB::table('sop_establishment_steps as step')->join('users as u', 'u.id', '=', 'step.establisher_id')
+            ->whereIn('step.version_id', $ids)->orderBy('step.position')->get(['step.*', 'u.name'])->groupBy('version_id');
 
         $edits = DB::table('sop_review_events')->whereIn('version_id', $ids)->where('action', 'edit')
             ->get(['version_id', 'actor_id'])->groupBy('version_id');
@@ -131,16 +129,14 @@ class SopSubmissionController extends Controller
         return view('pengelolaan.dalam-pengajuan', compact('versions', 'reviewers', 'establishers', 'search', 'edits'));
     }
 
-    public function establish(Request $request, string $version): RedirectResponse
+    public function establish(EstablishSopRequest $request, string $version): RedirectResponse|JsonResponse
     {
-        $input = $request->validate(['event_id' => 'sometimes|required|integer|min:0']);
+        $input = $request->validated();
 
         $final = DB::transaction(function () use ($request, $version, $input): bool {
-            $sop = DB::table('sop_versions')->where('id', $version)->value('sop_id');
-            abort_unless($sop, 404);
-            DB::table('sops')->where('id', $sop)->lockForUpdate()->first();
-            $document = DB::table('sop_versions')->where('id', $version)->lockForUpdate()->first();
-            abort_unless($document, 404);
+            $document = $this->versions->lockVersion($version);
+            $actor = $request->user();
+            $sop = $document->sop_id;
             $assignment = DB::table('sop_establishment_steps')->where('version_id', $version)
                 ->where('establisher_id', $request->user()->id);
             $step = $assignment->first();
@@ -153,41 +149,55 @@ class SopSubmissionController extends Controller
                 && $document->established_at === null && $document->published_at === null, 409);
             abort_if(DB::table('sop_review_steps')->where('version_id', $version)->whereNull('initialed_at')->exists(), 409);
             $events = DB::table('sop_review_events')->where('version_id', $version);
+            $latestEvent = (int) (clone $events)->max('id');
             abort_unless(isset($input['event_id'])
-                ? (int) $input['event_id'] === (int) $events->max('id')
-                : ! $events->where('action', 'return_establishment')->exists(), 409, 'SOP telah direvisi. Muat ulang halaman sebelum menyetujui.');
+                ? (int) $input['event_id'] === $latestEvent
+                : ! $events->where('action', 'return_establishment')->exists(), 409, 'SOP telah berubah. Buka kembali pratinjau sebelum menyetujui.');
 
+            $pending = DB::table('sop_establishment_steps')->where('version_id', $version)->whereNull('approved_at');
+            abort_unless((clone $pending)->orderBy('position')->value('establisher_id') === $actor->id, 403);
+            $this->approvalPreview->requireConfirmation($request, $document, 'establisher', $latestEvent, $input);
             $now = now();
-            $assignment->update(['approved_at' => $now]);
-
-            if (DB::table('sop_establishment_steps')->where('version_id', $version)->whereNull('approved_at')->exists()) {
+            $signature = $this->versions->approvalSnapshot($actor, 'establisher', $input['approval_method'] ?? 'signature');
+            $assignment->update(['approved_at' => $now, ...$signature]);
+            $next = $pending->orderBy('position')->value('establisher_id');
+            unset($signature['verification_token']);
+            $this->activity->record($version, $actor, 'establishment_approved', changes: $signature, recipients: $next ? [$next] : []);
+            if ($next !== null) {
                 return false;
             }
 
-            $active = DB::table('sop_versions')->where('sop_id', $sop)->where('document_status', 'ACTIVE');
-            abort_if((clone $active)->where('revision', '>', $document->revision)->exists(), 409);
-            $active->update(['document_status' => 'ARCHIVED', 'updated_at' => $now]);
+            $active = DB::table('sop_versions')->where('sop_id', $sop)->where('document_status', 'ACTIVE')->first();
+            if ($active !== null) {
+                abort_if($active->revision > $document->revision, 409);
+                $this->versions->archive($active, $actor);
+            }
             DB::table('sop_versions')->where('id', $version)->update([
                 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE',
                 'established_at' => $now, 'published_at' => $now, 'effective_date' => $now->toDateString(),
                 'updated_at' => $now,
             ]);
 
+            $this->activity->record($version, $actor, 'established');
+
             return true;
         }, 3);
 
-        return redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', $final
+        $response = redirect()->route('pengelolaan.dalam-pengajuan')->with('review_status', $final
             ? 'SOP berhasil ditetapkan dan sudah berlaku di Pustaka SOP.'
             : 'Persetujuan dicatat. Menunggu Establisher lainnya.');
+
+        return $request->expectsJson()
+            ? response()->json(['version_id' => $version, 'established' => $final, 'redirect' => $response->getTargetUrl()])
+            : $response;
     }
 
-    public function lifecycle(Request $request, string $version): RedirectResponse
+    public function lifecycle(ManageSopLifecycleRequest $request, string $version): RedirectResponse
     {
-        $input = $request->validate(['action' => 'required|in:deactivate,request_revision', 'note' => 'required|string|max:4000']);
+        $input = $request->validated();
         DB::transaction(function () use ($request, $version, $input): void {
             $query = DB::table('sop_versions')->where('id', $version);
-            $document = $query->lockForUpdate()->first();
-            abort_unless($document, 404);
+            $document = $this->versions->lockVersion($version);
             abort_unless(DB::table('sop_establishment_steps')->where('version_id', $version)
                 ->where('establisher_id', $request->user()->id)->whereNotNull('approved_at')->exists(), 403);
             abort_unless($document->workflow_status === 'ESTABLISHED', 409);
@@ -202,27 +212,56 @@ class SopSubmissionController extends Controller
                 'version_id' => $version, 'actor_id' => $request->user()->id,
                 'action' => $input['action'], 'note' => $input['note'], 'created_at' => $now,
             ]);
+            $actor = $request->user();
             if ($input['action'] === 'deactivate') {
                 $query->update(['document_status' => 'REVOKED', 'updated_at' => $now]);
+                $this->activity->record($version, $actor, 'deactivated', $input['note']);
+            } else {
+                $recipients = $this->versions->draftersForVersion($document);
+                $this->activity->record($version, $actor, 'revision_requested', $input['note'], recipients: $recipients);
             }
         }, 3);
 
         return redirect()->route('pustaka.detail', $version)->with('review_status', $input['action'] === 'deactivate' ? 'SOP dinonaktifkan.' : 'Permintaan revisi disimpan.');
     }
 
-    public function preview(Request $request, SopQueries $queries, string $version): JsonResponse
+    private function organizations(Request $request): array
     {
-        $record = $queries->submissions($request)->where('v.id', $version)
-            ->first(['v.title', 'v.revision', 'v.content', 's.number', 's.organization_id']);
+        $organizations = config('organizations');
+        $organization = $request->user()->organization_id;
+
+        return filled($organization) && ! EnsureSuperAdmin::allows($request)
+            ? array_intersect_key($organizations, [$organization => true])
+            : $organizations;
+    }
+
+    public function preview(Request $request, string $version): JsonResponse
+    {
+        $record = $this->visible($request)->where('v.id', $version)
+            ->first(['v.*', 's.number', 's.organization_id']);
         abort_unless($record, 404);
+        $this->activity->record($version, $request->user(), 'version_previewed');
 
         $content = json_decode($record->content, true);
-        $data = array_intersect_key(is_array($content) ? $content : [], array_flip(['unit', 'definition', 'purpose', 'policy', 'procedure', 'related']));
+        $fields = array_filter(is_array($content) ? $content : [], is_string(...));
+        $data = array_intersect_key($fields, array_flip(['unit', 'definition', 'purpose', 'policy', 'related']));
 
         return response()->json([
             ...$data, 'title' => $record->title, 'number' => $record->number,
             'unit' => $data['unit'] ?? $record->organization_id, 'revision' => $record->revision,
-        ]);
+            'procedure' => SopProcedure::clean($content['procedure'] ?? ['ops' => $content['ops'] ?? []]),
+            'approval' => $this->approvalPreview->offer($request, $record),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function visible(Request $request): Builder
+    {
+        $query = $this->versions->versions()
+            ->whereIn('v.workflow_status', ['DRAFT', 'IN_REVIEW', 'NEEDS_REVISION', 'WAITING_ESTABLISHMENT'])
+            ->whereNotExists(fn (Builder $child) => $child->selectRaw('1')->from('sop_versions as child')
+                ->whereColumn('child.previous_version_id', 'v.id'));
+
+        return $this->versions->visibleTo($request->user(), $query);
     }
 
     private function eligible(Request $request, ?array $ids = null): array

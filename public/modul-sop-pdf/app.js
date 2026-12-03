@@ -26,10 +26,7 @@ try {
     for (const section of sections) for (const [id, , , , max] of section.fields) {
       if (id !== "procedure" && typeof draft[id] === "string") data[id] = draft[id].slice(0, max || 30000);
     }
-    if (typeof draft.procedure === "string") data.procedure = plainProcedure(draft.procedure);
-    else if (Array.isArray(draft.procedure?.ops) && draft.procedure.ops.every(op => typeof op?.insert === "string")) {
-      data.procedure = draft.procedure;
-    }
+    if (Object.hasOwn(draft, "procedure")) data.procedure = cleanProcedure(draft.procedure);
   }
 } catch {}
 function save(){
@@ -62,10 +59,7 @@ function mountProcedure(wrap, label) {
   editorBox.append(host);
   label.id = "procedure-label";
   wrap.append(label, editorBox);
-  const editor = new Quill(host, {
-    theme:"snow", formats:["bold","italic","underline","list"],
-    modules:{toolbar:[["bold","italic","underline"],[{list:"ordered"},{list:"bullet"}],["clean"]]}
-  });
+  const editor = createProcedureEditor(host);
   editor.root.id = "procedure";
   editor.root.setAttribute("role","textbox");
   editor.root.setAttribute("aria-labelledby",label.id);
@@ -78,7 +72,7 @@ function mountProcedure(wrap, label) {
     button.title = name; button.setAttribute("aria-label",name);
   }
   editor.setContents(data.procedure,"silent");
-  editor.on("text-change", () => changed("procedure",{ops:editor.getContents().ops},editor.root));
+  editor.on("text-change", () => changed("procedure", cleanProcedure(editor.getContents()), editor.root));
   procedureField = wrap;
   return wrap;
 }

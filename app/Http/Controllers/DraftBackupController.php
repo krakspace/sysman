@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\DraftBackup\StoreDraftBackupRequest;
+use App\Http\Requests\SaveDraftBackupRequest;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +27,7 @@ class DraftBackupController extends Controller
         return response()->json(['data' => json_decode($draft->content), 'version' => $draft->version]);
     }
 
-    public function save(StoreDraftBackupRequest $request, string $key): JsonResponse
+    public function save(SaveDraftBackupRequest $request, string $key): JsonResponse
     {
         $validated = $request->validated();
 

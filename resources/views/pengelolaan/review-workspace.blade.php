@@ -1,5 +1,5 @@
 @php
-    $selectedTab = $canEdit ? 'edit' : ($canApproveEstablishment ? 'approval' : 'tracking');
+    $selectedTab = 'tracking';
 @endphp
 
 <div class="px-3 py-2 text-secondary flex-shrink-0" data-workspace-version="{{ $document->id }}">
@@ -29,53 +29,25 @@
         @endif
         @if ($canEdit)
             @include('pengelolaan.review-edit-form', ['inModal' => true])
+        @elseif ($detail['can_revise'])
+            <x-button :href="route('sop.review.show', $document->id)">Lihat catatan revisi</x-button>
         @else
-            <p class="text-secondary mb-0">Draf dapat diedit oleh Reviewer yang sedang mendapat giliran atau penerima revisi.</p>
+            <p class="text-secondary mb-0">Belum ada tindakan edit untuk akun Anda pada tahap ini.</p>
         @endif
     </section>
 
     <section id="workspace-panel-tracking" @class(['tab-pane', 'active' => $selectedTab === 'tracking']) role="tabpanel" aria-labelledby="workspace-tab-tracking" tabindex="0">
         @include('pengelolaan.review-timeline', ['timeline' => $timeline, 'document' => $document])
-        <details class="border rounded p-3">
-            <summary class="fw-medium">Status Reviewer dan Establisher</summary>
-            <div class="mt-2">
-                @include('pengelolaan.review-steps', ['status' => $document->workflow_status])
-            </div>
-        </details>
     </section>
 
     <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval']) role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
         @include('pengelolaan.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
-        @isset($unitAccess)
-            @include('partials.sop.unit-access-status', ['unitAccess' => $unitAccess, 'document' => $document])
-        @endisset
-        @if ($canRevise && $document->workflow_status === 'NEEDS_REVISION')
-            @if (($approvalEditor['can_update'] ?? false) === true && filled($approvalEditor['save_url'] ?? null))
-                @include('pengelolaan.approval-editor', ['approvalEditor' => $approvalEditor, 'document' => $document, 'history' => $history])
-            @else
-                <p class="text-secondary mb-3">Perubahan susunan approver belum tersedia untuk versi ini.</p>
-            @endif
-        @endif
-        @if ($canDecide || $canRevise)
-            <form method="post" action="{{ route('sop.review.update', $document->id) }}">
-                @csrf
-                <input type="hidden" name="event_id" value="{{ $history->first()->id ?? 0 }}">
-                @if ($canDecide)
-                    <x-button variant="primary" type="submit" name="action" value="initial">Setujui</x-button>
-                @else
-                    <x-button variant="primary" type="submit" name="action" value="resubmit">Ajukan ulang</x-button>
-                @endif
-            </form>
-        @elseif ($canApproveEstablishment)
-            <form method="post" action="{{ route('sop.submissions.establish', $document->id) }}" data-establishment-form>
-                @csrf
-                <input type="hidden" name="event_id" value="{{ $history->first()->id ?? 0 }}">
-                <x-button variant="primary" type="submit">Setujui penetapan</x-button>
-            </form>
+        @if ($detail['can_approve'])
+            <x-button variant="primary" aria-haspopup="dialog" :data-submission-preview="$detail['actions']['preview_url']">Pratinjau PDF dan setujui</x-button>
         @else
             <p class="text-secondary mb-0">Belum ada tindakan persetujuan untuk akun Anda pada tahap ini.</p>
         @endif
-        @if ($canDecide || $canApproveEstablishment)
+        @if ($detail['can_return'])
             <details class="mt-3">
                 <summary class="text-danger">Kembalikan untuk revisi</summary>
                 <div class="mt-3">

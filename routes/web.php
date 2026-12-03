@@ -9,6 +9,7 @@ use App\Http\Controllers\SopCatalogController;
 use App\Http\Controllers\SopMasterController;
 use App\Http\Controllers\SopReviewController;
 use App\Http\Controllers\SopSubmissionController;
+use App\Http\Controllers\SopVersionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
@@ -88,6 +89,18 @@ Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::cl
 Route::middleware('auth:web')->group(function () {
     Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->whereUuid('version')
         ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
+
+    Route::prefix('pengelolaan/sop-versi')->name('sop.versions.')->controller(SopVersionController::class)->group(function () {
+        Route::get('/draf', 'drafts')->name('drafts');
+        Route::get('/arsip', 'archives')->name('archives');
+        Route::get('/verifikasi-paraf/{token}', 'verifyApproval')->whereUuid('token')->name('verify-approval');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{version}', 'show')->whereUuid('version')->name('show');
+        Route::get('/{version}/tracking', 'tracking')->whereUuid('version')->name('tracking');
+        Route::patch('/{version}', 'update')->whereUuid('version')->name('update');
+        Route::post('/{version}/revisi', 'revise')->whereUuid('version')->name('revise');
+        Route::post('/{version}/ajukan', 'submit')->whereUuid('version')->name('submit');
+    });
 
     Route::prefix('pengelolaan/review')->name('sop.review.')->controller(SopReviewController::class)->group(function () {
         Route::get('/', 'index')->name('index');

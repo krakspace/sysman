@@ -14,7 +14,11 @@
             <ol class="list-group mb-0">
                 @forelse ($steps->whereStrict('version_id', $document->id)->sortBy('position') as $step)
                     @php
-                        $snapshot = (array) ($step->approval_snapshot ?? []);
+                        $snapshot = (array) ($step->approval_snapshot ?? [
+                            'version_id' => $step->version_id,
+                            'name' => $step->signed_name ?? null,
+                            'job_title' => $step->signed_job_title ?? null,
+                        ]);
                         $snapshotVersion = $snapshot['version_id'] ?? null;
                         $approvedAt = $snapshotVersion === null || $snapshotVersion === $document->id ? $step->{$timeField} : null;
                         $approvedAt = $approvedAt ? \Illuminate\Support\Carbon::parse($approvedAt)->setTimezone('Asia/Jakarta') : null;
@@ -24,22 +28,23 @@
                             && $revision?->actor_id === $step->{$approverField};
                         $isCurrentReviewer = ! $approvedAt && $role === 'Reviewer' && $document->workflow_status === 'IN_REVIEW'
                             && ($current?->version_id ?? null) === $document->id && $current?->position === $step->position;
-                        $canEstablish = ! $approvedAt && $role === 'Establisher' && $document->workflow_status === 'WAITING_ESTABLISHMENT';
+                        $isCurrentEstablisher = ! $approvedAt && $role === 'Establisher'
+                            && ($currentApprover['stage'] ?? null) === 'establisher' && $currentApprover['position'] === $step->position;
                         $status = match (true) {
                             $approvedAt !== null => 'Disetujui',
                             $returned => 'Dikembalikan untuk revisi',
                             default => 'Menunggu persetujuan',
                         };
                     @endphp
-                    <li class="list-group-item" data-approval-step @if ($isCurrentReviewer) aria-current="step" @endif>
+                    <li class="list-group-item" data-approval-step @if ($isCurrentReviewer || $isCurrentEstablisher) aria-current="step" @endif>
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                             <span class="fw-semibold text-break">{{ $role }} {{ $step->position }} · {{ $paraf['name'] ?? $step->name }}</span>
                             <span @class(['badge', 'bg-success-lt' => $approvedAt, 'bg-warning-lt' => $returned, 'bg-secondary-lt' => ! $approvedAt && ! $returned])>
                                 {{ $status }}
                             </span>
                         </div>
-                        @if ($isCurrentReviewer || $canEstablish)
-                            <div class="small text-primary mt-1">{{ $isCurrentReviewer ? 'Giliran saat ini' : 'Tahap penetapan dibuka' }}</div>
+                        @if ($isCurrentReviewer || $isCurrentEstablisher)
+                            <div class="small text-primary mt-1">Giliran saat ini</div>
                         @endif
                         @if ($approvedAt)
                             <div class="small text-secondary mt-2">

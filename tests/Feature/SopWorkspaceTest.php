@@ -68,6 +68,7 @@ class SopWorkspaceTest extends TestCase
                 'id="large"',
                 'id="modalDownloadPdfBtn"',
                 'id="pdfViewer"',
+                'id="sopActionConfirmation"',
             ]);
     }
 

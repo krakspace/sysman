@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Requests\FilterSopCatalogRequest;
+use App\Services\SopActivity;
+use App\Services\SopProcedure;
 use App\Services\SopQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 class SopCatalogController extends Controller
 {
-    public function index(Request $request, SopQueries $queries): View
+    public function index(FilterSopCatalogRequest $request, SopQueries $queries): View
     {
         $filters = array_filter([
             'berlaku' => EnsurePageAccess::allowsLibraryFilter($request, true),
@@ -26,7 +29,7 @@ class SopCatalogController extends Controller
         }
         $filter = $request->query('status') ?? $default;
         abort_unless(is_string($filter) && isset($filters[$filter]), 403);
-        $input = $request->validate(['q' => 'nullable|string|max:180', 'organization' => 'nullable|string|max:255']);
+        $input = $request->validated();
         $search = trim($input['q'] ?? '');
 
         $catalog = match ($filter) {
@@ -58,12 +61,13 @@ class SopCatalogController extends Controller
         return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable]);
     }
 
-    public function show(Request $request, SopQueries $queries, string $version): View|JsonResponse
+    public function show(Request $request, SopQueries $queries, SopActivity $activity, string $version): View|JsonResponse
     {
         $allowed = collect([true, false])->filter(fn (bool $active) => EnsurePageAccess::allowsLibraryFilter($request, $active));
         $document = $allowed->map(fn (bool $active) => $queries->library($request, $active)
             ->where('v.id', $version)->first(['v.*', 's.number', 's.organization_id', 's.created_by']))->filter()->first();
         abort_unless($document, 404);
+        $activity->record($version, $request->user(), 'version_viewed');
 
         $content = json_decode($document->content, true);
         $content = is_array($content) ? $content : [];
@@ -105,7 +109,7 @@ class SopCatalogController extends Controller
         return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'sections', 'approvals'));
     }
 
-    /** @return Collection<int, array{action: string, role: string, name: string, date: string}> */
+    /** @return Collection<int, array{action: string, role: string, name: string, job_title: ?string, date: string}> */
     private function approvals(SopQueries $queries, string $version): Collection
     {
         [$reviewers, $establishers] = $queries->submissionSteps(collect([$version]));
@@ -113,12 +117,14 @@ class SopCatalogController extends Controller
         return $reviewers->get($version, collect())->whereNotNull('initialed_at')->map(fn ($step): array => [
             'action' => 'Paraf',
             'role' => 'Reviewer '.$step->position,
-            'name' => $step->name,
+            'name' => $step->signed_name ?? $step->name,
+            'job_title' => $step->signed_job_title ?? null,
             'date' => Carbon::parse($step->initialed_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
         ])->concat($establishers->get($version, collect())->whereNotNull('approved_at')->map(fn ($step): array => [
             'action' => 'Penetapan',
             'role' => 'Establisher '.$step->position,
-            'name' => $step->name,
+            'name' => $step->signed_name ?? $step->name,
+            'job_title' => $step->signed_job_title ?? null,
             'date' => Carbon::parse($step->approved_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
         ]))->values();
     }
@@ -133,15 +139,8 @@ class SopCatalogController extends Controller
         if (is_string($procedure)) {
             return $procedure;
         }
-        $operations = $procedure['ops'] ?? $content['ops'] ?? [];
 
-        return ['ops' => collect(is_array($operations) ? $operations : [])
-            ->filter(fn (mixed $operation): bool => is_string($operation['insert'] ?? null))
-            ->map(fn (array $operation): array => [
-                'insert' => $operation['insert'],
-                'attributes' => array_intersect_key((array) ($operation['attributes'] ?? []), array_flip(['bold', 'italic', 'underline', 'list'])),
-            ])
-            ->values()->all()];
+        return SopProcedure::clean($procedure ?? ['ops' => $content['ops'] ?? []]);
     }
 
     /**
