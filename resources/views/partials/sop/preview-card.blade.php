@@ -6,15 +6,14 @@
             </span>
             <h2 id="previewTitle" class="card-title">Pratinjau PDF</h2>
         </div>
-        <button
+        <x-button
             id="expand"
-            type="button"
-            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+            class="btn-sm d-inline-flex align-items-center gap-1"
             aria-label="Buka pratinjau PDF"
         >
             <i data-icon="expand"></i>
             <span>Buka PDF</span>
-        </button>
+        </x-button>
     </div>
 
     <div class="card-body sop-tray">
@@ -27,13 +26,13 @@
             <span>Letter · Potret</span>
         </span>
         <div class="d-inline-flex align-items-center gap-1">
-            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-1" data-page="-1" aria-label="Halaman sebelumnya">
+            <x-button class="btn-sm px-2 py-1" data-page="-1" aria-label="Halaman sebelumnya">
                 <i data-icon="left"></i>
-            </button>
+            </x-button>
             <span class="sop-pagecount small fw-semibold text-muted"></span>
-            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-1" data-page="1" aria-label="Halaman berikutnya">
+            <x-button class="btn-sm px-2 py-1" data-page="1" aria-label="Halaman berikutnya">
                 <i data-icon="right"></i>
-            </button>
+            </x-button>
         </div>
     </div>
 </section>

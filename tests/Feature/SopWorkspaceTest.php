@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -42,6 +43,13 @@ class SopWorkspaceTest extends TestCase
             ->assertDontSee('id="draftBackups"', false)
             ->assertSee(asset('modul-sop-pdf/blade-sop.css'), false)
             ->assertSee(asset('modul-sop-pdf/blade-sop.js'), false);
+
+        $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $addReviewer = $document->querySelector('#submissionForm button[data-add-approver="reviewer"]');
+
+        $this->assertNotNull($addReviewer);
+        $this->assertSame('button', $addReviewer->getAttribute('type'));
+        $this->assertSame('btn', $addReviewer->getAttribute('class'));
     }
 
     public function test_dalam_pengajuan_renders_reviewer_statuses_and_pdf_preview_without_a_draft_shortcut(): void

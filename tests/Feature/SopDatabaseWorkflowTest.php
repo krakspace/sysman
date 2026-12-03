@@ -34,18 +34,22 @@ class SopDatabaseWorkflowTest extends TestCase
         $this->actingAs($second)->post($update, ['action' => 'initial', 'event_id' => 0])->assertForbidden();
         $this->actingAs($first)->get($show)->assertOk()->assertSeeText('Review tahap 1');
         $this->post($update, ['action' => 'initial', 'event_id' => 0])->assertRedirect();
-        $this->actingAs($second)->post($update, ['action' => 'return', 'target' => 'previous', 'event_id' => $event()])
+        $this->actingAs($second)->post($update, ['action' => 'return', 'event_id' => $event()])
             ->assertSessionHasErrors('note');
         $this->post($update, ['action' => 'return', 'target' => 'previous', 'note' => 'Perbaiki prosedur.', 'event_id' => $event()])
             ->assertRedirect();
-        $this->actingAs($drafter)->get($show)->assertForbidden();
-        $this->actingAs($first)->get($show)->assertOk()->assertSeeText('Perbaiki prosedur.');
+        $this->assertDatabaseHas('sop_review_events', [
+            'version_id' => $version, 'action' => 'return', 'actor_id' => $second->id,
+            'recipient_id' => $drafter->id, 'position' => 2, 'note' => 'Perbaiki prosedur.',
+        ]);
+        $this->actingAs($first)->get($show)->assertForbidden();
+        $this->actingAs($drafter)->get($show)->assertOk()->assertSeeText('Perbaiki prosedur.');
         $returnedAt = $event();
         $this->post($update, ['action' => 'edit', 'visibility' => 'Public', 'content' => '{"ops":[{"insert":"Revisi"}]}', 'event_id' => $returnedAt])->assertRedirect($show);
         $this->post($update, ['action' => 'resubmit', 'event_id' => $returnedAt])->assertConflict();
         $this->post($update, ['action' => 'resubmit', 'event_id' => $event()])->assertRedirect();
 
-        $this->actingAs($second)->post($update, ['action' => 'return', 'target' => 'drafter', 'note' => 'Tinjau lagi.', 'event_id' => $event()])
+        $this->actingAs($second)->post($update, ['action' => 'return', 'note' => 'Tinjau lagi.', 'event_id' => $event()])
             ->assertRedirect();
         $this->actingAs($drafter)->get($show)->assertOk()->assertSeeText('Tinjau lagi.');
         $this->post($update, ['action' => 'resubmit', 'event_id' => $event()])->assertRedirect();
@@ -54,6 +58,100 @@ class SopDatabaseWorkflowTest extends TestCase
         $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'visibility' => 'Public']);
         $this->assertDatabaseCount('sop_review_events', 7);
         $this->assertSame(2, DB::table('sop_review_steps')->where('version_id', $version)->whereNotNull('initialed_at')->count());
+    }
+
+    public function test_drafter_can_resume_a_legacy_return_addressed_to_a_previous_reviewer(): void
+    {
+        $drafter = $this->member('LAB', 'pengelolaan.draf-sop');
+        $previous = $this->member('LAB', EnsurePageAccess::SOP_REVIEW);
+        $reviewer = $this->member('LAB', EnsurePageAccess::SOP_REVIEW);
+        [, $version] = $this->document($drafter, 'NEEDS_REVISION');
+        DB::table('sop_review_steps')->insert([
+            ['version_id' => $version, 'position' => 1, 'reviewer_id' => $previous->id, 'initialed_at' => now()],
+            ['version_id' => $version, 'position' => 2, 'reviewer_id' => $reviewer->id, 'initialed_at' => null],
+        ]);
+        $event = DB::table('sop_review_events')->insertGetId([
+            'version_id' => $version, 'actor_id' => $reviewer->id, 'recipient_id' => $previous->id,
+            'action' => 'return', 'position' => 2, 'note' => 'Lengkapi definisi.', 'created_at' => now(),
+        ]);
+        $show = route('sop.review.show', $version);
+
+        $this->actingAs($previous)->get($show)->assertForbidden();
+        $this->actingAs($drafter)->get(route('sop.review.index'))->assertOk()->assertSee($show);
+        $this->get($show)->assertOk()->assertSeeText('Lengkapi definisi.');
+        $this->post(route('sop.review.update', $version), ['action' => 'resubmit', 'event_id' => $event])->assertRedirect();
+
+        $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'IN_REVIEW']);
+        $this->assertDatabaseHas('sop_review_events', ['id' => $event, 'recipient_id' => $previous->id]);
+        $this->actingAs($reviewer)->get($show)->assertOk()->assertSeeText('Review tahap 2');
+    }
+
+    public function test_establisher_returns_sop_to_drafter_and_both_establishers_approve_the_revision(): void
+    {
+        $drafter = $this->member('LAB', 'pengelolaan.draf-sop');
+        $reviewer = $this->member('LAB', EnsurePageAccess::SOP_REVIEW);
+        $first = $this->member('LAB', EnsurePageAccess::SOP_ESTABLISH);
+        $second = $this->member('LAB', EnsurePageAccess::SOP_ESTABLISH);
+        $unassigned = $this->member('ICU', EnsurePageAccess::SOP_ESTABLISH);
+        [, $version] = $this->document($drafter, 'WAITING_ESTABLISHMENT');
+        $initialed = now()->subHour()->toDateTimeString();
+        DB::table('sop_review_steps')->insert([
+            'version_id' => $version, 'position' => 1, 'reviewer_id' => $reviewer->id, 'initialed_at' => $initialed,
+        ]);
+        DB::table('sop_establishment_steps')->insert([
+            ['version_id' => $version, 'position' => 1, 'establisher_id' => $first->id],
+            ['version_id' => $version, 'position' => 2, 'establisher_id' => $second->id],
+        ]);
+        $establish = route('sop.submissions.establish', $version);
+        $update = route('sop.review.update', $version);
+        $show = route('sop.review.show', $version);
+        $returnForm = route('sop.review.show', ['version' => $version, 'panel' => 'return']);
+        $list = route('pengelolaan.dalam-pengajuan');
+        $latestEvent = fn () => DB::table('sop_review_events')->where('version_id', $version)->max('id');
+        $return = ['action' => 'return', 'event_id' => 0, 'note' => 'Lengkapi prosedur dan rujukan.'];
+
+        $this->actingAs($first)->post($establish, ['event_id' => 0])->assertRedirect($list);
+        $approvedAt = DB::table('sop_establishment_steps')->where('version_id', $version)->where('position', 1)->value('approved_at');
+        $this->assertNotNull($approvedAt);
+        $this->get($returnForm)->assertForbidden();
+        $this->actingAs($unassigned)->get($returnForm)->assertForbidden();
+        $this->post($update, $return)->assertForbidden();
+
+        $this->actingAs($second)->get($list)->assertOk()->assertSeeText('Kembalikan untuk revisi');
+        $this->get($returnForm)->assertOk()->assertSeeText('Draf dan catatan revisi akan dikembalikan ke Drafter.');
+        $this->postJson($update, array_replace($return, ['note' => '']))->assertUnprocessable()->assertJsonValidationErrors('note');
+        $this->postJson($update, $return)->assertOk()->assertJsonPath('redirect', $list);
+        $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'NEEDS_REVISION', 'published_at' => null]);
+        $this->assertDatabaseHas('sop_review_events', [
+            'version_id' => $version, 'action' => 'return_establishment', 'actor_id' => $second->id,
+            'recipient_id' => $drafter->id, 'position' => 2, 'note' => $return['note'],
+        ]);
+        $this->assertDatabaseHas('sop_review_events', [
+            'version_id' => $version, 'action' => 'establishment_approved', 'actor_id' => $first->id, 'created_at' => $approvedAt,
+        ]);
+        $this->assertDatabaseHas('sop_establishment_steps', ['version_id' => $version, 'establisher_id' => $first->id, 'approved_at' => null]);
+        $this->post($establish, ['event_id' => 0])->assertConflict();
+        $this->post($update, ['action' => 'resubmit', 'event_id' => $latestEvent()])->assertForbidden();
+
+        $this->actingAs($drafter)->get($list)->assertOk()->assertSeeText('Revisi SOP');
+        $this->get($show)->assertOk()->assertSeeText('Catatan revisi dari Establisher 2')->assertSeeText($return['note']);
+        $this->post($update, [
+            'action' => 'edit', 'event_id' => $latestEvent(), 'visibility' => 'Private',
+            'fields' => ['title' => 'Prosedur diperbaiki', 'procedure' => 'Prosedur dan rujukan lengkap'],
+        ])->assertRedirect($show);
+        $this->post($update, ['action' => 'resubmit', 'event_id' => $latestEvent()])->assertRedirect($list);
+
+        $this->assertDatabaseHas('sop_versions', [
+            'id' => $version, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'title' => 'Prosedur diperbaiki', 'published_at' => null,
+        ]);
+        $this->assertDatabaseHas('sop_review_steps', ['version_id' => $version, 'reviewer_id' => $reviewer->id, 'initialed_at' => $initialed]);
+        $this->actingAs($second)->post($establish, ['event_id' => 0])->assertConflict();
+        $this->post($establish)->assertConflict();
+        $revisionEvent = $latestEvent();
+        $this->post($establish, ['event_id' => $revisionEvent])->assertRedirect($list);
+        $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'WAITING_ESTABLISHMENT', 'published_at' => null]);
+        $this->actingAs($first)->post($establish, ['event_id' => $revisionEvent])->assertRedirect($list);
+        $this->assertDatabaseHas('sop_versions', ['id' => $version, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE']);
     }
 
     public function test_master_list_and_dashboard_use_database_status_and_organization_scope(): void

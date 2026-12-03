@@ -11,10 +11,10 @@
 @endsection
 
 @section('page-actions')
-    <a class="btn btn-primary" href="{{ route('admin.users.create') }}">
+    <x-button variant="primary" :href="route('admin.users.create')">
         @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
         Tambah Pengguna
-    </a>
+    </x-button>
 @endsection
 
 @section('content')
@@ -46,18 +46,18 @@
                                 <td><span @class(['badge', 'bg-success-lt' => $account->is_active, 'bg-secondary-lt' => ! $account->is_active])>{{ $account->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
                                 <td>
                                     <div class="d-flex flex-wrap gap-2">
-                                        <a class="btn btn-outline-secondary" href="{{ route('admin.users.edit', $account) }}">Edit</a>
+                                        <x-button :href="route('admin.users.edit', $account)">Edit</x-button>
                                         @unless ($account->is(Auth::guard('web')->user()))
                                             @if ($account->is_active)
                                                 <form method="post" action="{{ route('admin.impersonation.store', $account) }}">
                                                     @csrf
-                                                    <button class="btn btn-outline-secondary" type="submit">Masuk sebagai</button>
+                                                    <x-button type="submit">Masuk sebagai</x-button>
                                                 </form>
                                             @endif
                                             <form method="post" action="{{ route('admin.users.destroy', $account) }}" onsubmit="return confirm('Hapus akun pengguna ini secara permanen?')">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button class="btn btn-outline-danger" type="submit">Hapus</button>
+                                                <x-button variant="danger" type="submit">Hapus</x-button>
                                             </form>
                                         @endunless
                                     </div>

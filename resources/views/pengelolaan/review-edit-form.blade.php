@@ -17,5 +17,5 @@
     <textarea class="form-control mb-2" id="review-{{ $field }}" name="fields[{{ $field }}]" rows="{{ $field === 'procedure' ? 8 : 3 }}" maxlength="30000" @if ($field === 'procedure') required @endif>{{ old('fields.'.$field, $field === 'procedure' ? $procedure : ($fields[$field] ?? '')) }}</textarea>
     @endforeach
     <input type="hidden" name="action" value="edit">
-    <button class="btn btn-primary">Simpan perubahan</button>
+    <x-button variant="primary" type="submit">Simpan perubahan</x-button>
 </form>

@@ -17,12 +17,12 @@
                 <legend class="h3">Reviewer</legend>
                 <p class="text-secondary">SOP diperiksa sesuai urutan berikut.</p>
                 <div id="submissionReviewers"></div>
-                <button class="btn btn-outline-primary" type="button" data-add-approver="reviewer">Tambah Reviewer</button>
+                <x-button data-add-approver="reviewer">Tambah Reviewer</x-button>
             </fieldset>
             <fieldset>
                 <legend class="h3">Establisher</legend>
                 <div id="submissionEstablishers"></div>
-                <button class="btn btn-outline-primary" type="button" data-add-approver="establisher">Tambah Establisher</button>
+                <x-button data-add-approver="establisher">Tambah Establisher</x-button>
             </fieldset>
             @foreach (['reviewer' => $reviewers, 'establisher' => $establishers] as $kind => $people)
                 <template id="submission-{{ $kind }}-row">
@@ -36,7 +36,7 @@
                                 @endforeach
                             </select>
                         </label>
-                        <button class="btn" type="button" data-remove-approver>Hapus</button>
+                        <x-button variant="danger" data-remove-approver="">Hapus</x-button>
                     </div>
                 </template>
                 @if ($people->isEmpty())
@@ -45,8 +45,8 @@
             @endforeach
         </div>
         <div class="card-footer d-flex justify-content-end gap-2">
-            <button class="btn" type="button" id="cancelSubmission">Batal</button>
-            <button class="btn btn-primary" type="submit">Ajukan SOP</button>
+            <x-button id="cancelSubmission">Batal</x-button>
+            <x-button variant="primary" type="submit">Ajukan SOP</x-button>
         </div>
     </form>
 </dialog>

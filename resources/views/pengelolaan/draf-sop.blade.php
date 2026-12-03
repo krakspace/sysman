@@ -35,10 +35,10 @@
                     <h1 class="page-title" id="draftListHeading" tabindex="-1">Draf SOP</h1>
                     <p class="text-secondary mb-0 mt-1">Buat SOP baru atau lanjutkan draf yang tersimpan di browser ini.</p>
                 </div>
-                <button id="newDraftBtn" type="button" class="btn btn-primary d-inline-flex align-items-center gap-2">
+                <x-button id="newDraftBtn" variant="primary" class="d-inline-flex align-items-center gap-2">
                     <i data-icon="plus"></i>
                     Buat draf SOP
-                </button>
+                </x-button>
             </header>
 
             <div id="draftSubmitted" class="alert alert-success" role="status" tabindex="-1" hidden>

@@ -26,16 +26,16 @@
             <nav class="btn-group" aria-label="Status SOP">
                 @foreach (['berlaku' => 'Berlaku', 'tidak-berlaku' => 'Tidak berlaku'] as $value => $text)
                     @continue(!in_array($value, $filters, true))
-                    <a href="{{ route('pustaka.sop-berlaku', ['status' => $value, 'q' => $query ?: null]) }}"
-                        class="btn btn-sm {{ $filter === $value ? 'btn-primary' : 'btn-outline-primary' }}"
-                        @if ($filter === $value) aria-current="page" @endif>{{ $text }}</a>
+                    <x-button :variant="$filter === $value ? 'primary' : 'default'" class="btn-sm"
+                        :href="route('pustaka.sop-berlaku', ['status' => $value, 'q' => $query ?: null])"
+                        :aria-current="$filter === $value ? 'page' : null">{{ $text }}</x-button>
                 @endforeach
             </nav>
             <form class="d-flex gap-2" method="get" action="{{ route('pustaka.sop-berlaku') }}">
                 <input type="hidden" name="status" value="{{ $filter }}">
                 <input class="form-control form-control-sm" type="search" name="q" value="{{ $query }}"
                     placeholder="Judul, nomor, atau unit" aria-label="Cari dokumen">
-                <button class="btn btn-sm btn-outline-secondary">Cari</button>
+                <x-button type="submit" class="btn-sm">Cari</x-button>
             </form>
         </div>
 
@@ -67,9 +67,9 @@
                             @endif
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
-                                    <a class="btn btn-sm btn-outline-primary" href="{{ $document['detailUrl'] }}">Detail versi</a>
+                                    <x-button class="btn-sm" :href="$document['detailUrl']">Detail versi</x-button>
                                     @if (isset($document['parentId']))
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-parent="{{ $id }}">Versi sebelumnya</button>
+                                        <x-button class="btn-sm" :data-catalog-parent="$id">Versi sebelumnya</x-button>
                                     @endif
                                 </div>
                             </td>
@@ -85,7 +85,7 @@
         <dialog id="catalogLineage" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="catalogLineageTitle">
             <div class="modal-header flex-wrap justify-content-between gap-2">
                 <h2 id="catalogLineageTitle" class="modal-title">Versi sebelumnya</h2>
-                <button type="button" class="btn btn-sm btn-outline-secondary sop-dialog-close">Tutup</button>
+                <x-button class="btn-sm sop-dialog-close">Tutup</x-button>
             </div>
             <div class="modal-body">
                 <div id="catalogLineageDocument" class="mb-3"></div>

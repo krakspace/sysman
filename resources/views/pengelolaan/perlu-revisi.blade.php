@@ -13,7 +13,7 @@
 
 @section('content')
     @if (\App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi'))
-        <a class="btn mb-3" href="{{ route('sop.review.index') }}">Buka review berjenjang</a>
+        <x-button class="mb-3" :href="route('sop.review.index')">Buka review berjenjang</x-button>
     @endif
     @include('partials.sop.assets')
 
@@ -47,7 +47,7 @@
         <dialog id="revisionEditor" class="modal-content sop-dialog sop-dialog-editor" aria-labelledby="revisionEditorTitle">
             <div class="modal-header flex-wrap justify-content-between gap-2">
                 <h2 id="revisionEditorTitle" class="modal-title" tabindex="-1">Revisi SOP</h2>
-                <button id="closeRevisionEditor" type="button" class="btn btn-sm btn-outline-secondary">Tutup</button>
+                <x-button id="closeRevisionEditor" class="btn-sm">Tutup</x-button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-warning">

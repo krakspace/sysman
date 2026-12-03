@@ -32,12 +32,12 @@
             <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <span id="stepLabel" class="small text-muted fw-medium"></span>
                 <div class="d-flex align-items-center gap-2">
-                    <button id="prevStep" type="button" class="btn btn-outline-secondary btn-sm px-3" hidden>
+                    <x-button id="prevStep" class="btn-sm px-3" hidden>
                         Kembali
-                    </button>
-                    <button id="next" type="button" class="btn btn-primary btn-sm px-3"></button>
+                    </x-button>
+                    <x-button id="next" variant="primary" class="btn-sm px-3" />
                     @isset($submitLabel)
-                        <button id="submitSopBtn" type="button" class="btn btn-primary btn-sm px-3" hidden>{{ $submitLabel }}</button>
+                        <x-button id="submitSopBtn" variant="primary" class="btn-sm px-3" hidden>{{ $submitLabel }}</x-button>
                     @endisset
                 </div>
             </div>

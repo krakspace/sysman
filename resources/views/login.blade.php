@@ -37,7 +37,7 @@
                                 <input class="form-control @error('password') is-invalid @enderror" type="password" id="password" name="password"
                                     autocomplete="current-password" placeholder="Masukkan kata sandi" required
                                     @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
-                                <button class="btn btn-outline-secondary btn-icon" type="button" id="password-toggle"
+                                <x-button class="btn-icon" id="password-toggle"
                                     aria-controls="password" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi" hidden>
                                     @include('partials.icon', [
                                         'iconId' => 'password-show-icon',
@@ -48,7 +48,7 @@
                                         'iconHidden' => true,
                                         'path' => 'M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M10 5.2a10 10 0 0 1 12 6.8 11 11 0 0 1-2 2.8M6 6a12 12 0 0 0-4 6s3.5 7 10 7c1.5 0 2.8-.3 4-.9',
                                     ])
-                                </button>
+                                </x-button>
                             </div>
                             @error('password')
                                 <div id="password-error" class="invalid-feedback d-block" role="alert">{{ $message }}</div>
@@ -56,7 +56,7 @@
                         </div>
 
                         <div class="form-footer">
-                            <button class="btn btn-primary w-100" type="submit">Masuk</button>
+                            <x-button variant="primary" type="submit" class="w-100">Masuk</x-button>
                         </div>
                     </form>
                 </div>

@@ -16,7 +16,7 @@
 @endsection
 
 @section('page-actions')
-    <a class="btn btn-outline-secondary" href="{{ route($fromMatrix ? 'admin.users.permissions.index' : 'admin.users.index') }}">Kembali</a>
+    <x-button :href="route($fromMatrix ? 'admin.users.permissions.index' : 'admin.users.index')">Kembali</x-button>
 @endsection
 
 @section('content')
@@ -32,7 +32,7 @@
                 <input class="form-control @error('name') is-invalid @enderror" id="name" name="name"
                     maxlength="255" value="{{ old('name') }}" required>
                 @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                <button class="btn btn-primary mt-3" type="submit">Daftarkan Role</button>
+                <x-button variant="primary" type="submit" class="mt-3">Daftarkan Role</x-button>
             </div>
         </form>
 
@@ -57,7 +57,7 @@
                                             onsubmit="return confirm('Hapus peran ini? Pengguna dengan peran ini akan kehilangan izin yang berasal dari peran tersebut.')">
                                             @csrf
                                             @method('DELETE')
-                                            <button class="btn btn-outline-danger" type="submit" aria-label="Hapus peran {{ $role->name }}">Hapus</button>
+                                            <x-button variant="danger" type="submit" :aria-label="'Hapus peran '.$role->name">Hapus</x-button>
                                         </form>
                                     @endif
                                 </td>

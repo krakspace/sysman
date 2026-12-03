@@ -33,7 +33,7 @@
                 </div>
             </div>
         @else
-            <a class="btn btn-primary ms-auto flex-shrink-0" href="{{ route('account.login') }}">Masuk</a>
+            <x-button variant="primary" :href="route('account.login')" class="ms-auto flex-shrink-0">Masuk</x-button>
         @endif
     </div>
 </header>

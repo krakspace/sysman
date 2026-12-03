@@ -89,8 +89,8 @@
         </div>
         <div class="card-footer app-form-actions">
             <div class="btn-list justify-content-end">
-                <a class="btn" href="{{ route('admin.users.index') }}">Batal</a>
-                <button class="btn btn-primary" type="submit">Simpan</button>
+                <x-button :href="route('admin.users.index')">Batal</x-button>
+                <x-button variant="primary" type="submit">Simpan</x-button>
             </div>
         </div>
     </form>

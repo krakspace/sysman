@@ -22,6 +22,7 @@
     @php
         $canReview = \App\Http\Middleware\EnsurePageAccess::allows(request(), \App\Http\Middleware\EnsurePageAccess::SOP_REVIEW);
         $canEstablish = \App\Http\Middleware\EnsurePageAccess::allows(request(), \App\Http\Middleware\EnsurePageAccess::SOP_ESTABLISH);
+        $canReviseDraft = \App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi');
     @endphp
 
     <section class="card" aria-labelledby="reviewTableTitle">
@@ -30,7 +31,7 @@
             <form method="get" class="d-flex gap-2">
                 <input id="reviewSearchInput" name="q" type="search" class="form-control" maxlength="180"
                     value="{{ $search }}" placeholder="Cari judul, nomor, atau organisasi" aria-label="Cari SOP dalam pengajuan">
-                <button class="btn">Cari</button>
+                <x-button type="submit">Cari</x-button>
             </form>
         </div>
 
@@ -56,11 +57,8 @@
                             $current = $reviewSteps->first(fn ($step) => $step->initialed_at === null);
                             $canDecide = $canReview && $version->workflow_status === 'IN_REVIEW'
                                 && $current?->reviewer_id === request()->user()->id;
-                            $canRevise = $version->workflow_status === 'NEEDS_REVISION'
-                                && $returns->get($version->id) === request()->user()->id
-                                && ($version->created_by === request()->user()->id
-                                    ? \App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi')
-                                    : $canReview);
+                            $canRevise = $canReviseDraft && $version->workflow_status === 'NEEDS_REVISION'
+                                && $version->created_by === request()->user()->id;
                         @endphp
                         <tr>
                             <td class="text-wrap">
@@ -91,13 +89,17 @@
                                             @if ($step->approved_at !== null)
                                                 <span class="badge bg-success-lt">Sudah menyetujui</span>
                                             @else
-                                                <span class="badge bg-secondary-lt">{{ $version->workflow_status === 'WAITING_ESTABLISHMENT' ? 'Menunggu penetapan' : 'Menunggu review' }}</span>
+                                                <span class="badge bg-secondary-lt">{{ match ($version->workflow_status) {
+                                                    'WAITING_ESTABLISHMENT' => 'Menunggu penetapan',
+                                                    'NEEDS_REVISION' => 'Menunggu revisi',
+                                                    default => 'Menunggu review',
+                                                } }}</span>
                                             @endif
                                         </li>
                                     @endforeach
                                 </ol>
                                 @if ($version->workflow_status === 'NEEDS_REVISION')
-                                    <span class="badge bg-warning-lt">Perlu revisi</span>
+                                    <span class="badge bg-warning-lt">Perlu revisi oleh Drafter</span>
                                 @elseif ($reviewSteps->isEmpty())
                                     <span class="text-secondary">Belum ada Reviewer yang ditetapkan</span>
                                 @endif
@@ -109,22 +111,25 @@
                                         <form method="post" action="{{ route('sop.review.update', $version->id) }}">
                                             @csrf
                                             <input type="hidden" name="event_id" value="{{ $events->get($version->id, 0) }}">
-                                            <button class="btn btn-sm btn-primary" name="action" value="initial">Setujui</button>
+                                            <x-button variant="primary" type="submit" class="btn-sm" name="action" value="initial">Setujui</x-button>
                                         </form>
-                                        <button type="button" class="btn btn-sm" aria-haspopup="dialog" data-review-modal="editReviewDialog"
-                                            data-review-form="{{ route('sop.review.show', ['version' => $version->id, 'panel' => 'edit']) }}">Edit draf</button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"
-                                            data-review-form="{{ route('sop.review.show', ['version' => $version->id, 'panel' => 'return']) }}">Tolak</button>
+                                        <x-button class="btn-sm" aria-haspopup="dialog" data-review-modal="editReviewDialog"
+                                            :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'edit'])">Edit draf</x-button>
                                     @elseif ($canRevise)
-                                        <a class="btn btn-sm btn-primary" href="{{ route('sop.review.show', $version->id) }}">Revisi SOP</a>
+                                        <x-button variant="primary" class="btn-sm" :href="route('sop.review.show', $version->id)">Revisi SOP</x-button>
                                     @endif
                                     @if ($canApproveEstablishment)
                                         <form method="post" action="{{ route('sop.submissions.establish', $version->id) }}">
                                             @csrf
-                                            <button class="btn btn-sm btn-primary">Setujui penetapan</button>
+                                            <input type="hidden" name="event_id" value="{{ $events->get($version->id, 0) }}">
+                                            <x-button variant="primary" type="submit" class="btn-sm">Setujui penetapan</x-button>
                                         </form>
                                     @endif
-                                    <button type="button" class="btn btn-sm" aria-haspopup="dialog" data-submission-preview="{{ route('sop.submissions.preview', $version->id) }}">Pratinjau PDF</button>
+                                    @if ($canDecide || $canApproveEstablishment)
+                                        <x-button variant="danger" class="btn-sm" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"
+                                            :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'return'])">Kembalikan untuk revisi</x-button>
+                                    @endif
+                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-submission-preview="route('sop.submissions.preview', $version->id)">Pratinjau PDF</x-button>
                                 </div>
                             </td>
                         </tr>
@@ -137,11 +142,11 @@
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </section>
     </div>
-    @foreach (['editReviewDialog' => 'Edit draf SOP', 'rejectReviewDialog' => 'Tolak SOP'] as $modal => $title)
+    @foreach (['editReviewDialog' => 'Edit draf SOP', 'rejectReviewDialog' => 'Kembalikan SOP untuk revisi'] as $modal => $title)
         <dialog id="{{ $modal }}" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="{{ $modal }}Title">
             <div class="modal-header justify-content-between">
                 <h2 class="modal-title" id="{{ $modal }}Title">{{ $title }}</h2>
-                <button type="button" class="btn sop-dialog-close">Tutup</button>
+                <x-button class="sop-dialog-close">Tutup</x-button>
             </div>
             <div class="modal-body overflow-auto">
                 <div class="alert alert-danger" data-review-error role="alert" hidden></div>
