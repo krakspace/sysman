@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\DraftBackup;
 
-use App\Http\Requests\SaveDraftBackupRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\DraftBackup\SaveDraftBackupRequest;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

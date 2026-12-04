@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Sop;
 
-use App\Http\Requests\SaveSopApprovalSettingsRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\SopApprovalSettings\SaveSopApprovalSettingsRequest;
 use App\Models\User;
 use App\Services\SopApprovalWorkflow;
 use Illuminate\Http\RedirectResponse;

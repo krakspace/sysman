@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Sop;
 
+use App\Http\Controllers\Controller;
 use App\Services\SopNotifications;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

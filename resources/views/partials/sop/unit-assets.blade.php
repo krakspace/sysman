@@ -1,3 +1,3 @@
 @pushOnce('scripts')
-    <script defer src="{{ asset('modul-sop-pdf/unit-access.js') }}"></script>
+    <script defer data-app-shared src="{{ asset('modul-sop-pdf/unit-access.js') }}"></script>
 @endPushOnce

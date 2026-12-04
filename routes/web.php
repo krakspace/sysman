@@ -1,17 +1,17 @@
 <?php
 
-use App\Http\Controllers\AccountSessionController;
-use App\Http\Controllers\DraftBackupController;
-use App\Http\Controllers\RoleController;
-use App\Http\Controllers\RolePagePermissionController;
-use App\Http\Controllers\SopApprovalSettingsController;
-use App\Http\Controllers\SopCatalogController;
-use App\Http\Controllers\SopMasterController;
-use App\Http\Controllers\SopReviewController;
-use App\Http\Controllers\SopSubmissionController;
-use App\Http\Controllers\SopVersionController;
-use App\Http\Controllers\UserController;
-use App\Http\Controllers\UserImpersonationController;
+use App\Http\Controllers\DraftBackup\DraftBackupController;
+use App\Http\Controllers\Role\RoleController;
+use App\Http\Controllers\Role\RolePagePermissionController;
+use App\Http\Controllers\Sop\SopApprovalSettingsController;
+use App\Http\Controllers\Sop\SopCatalogController;
+use App\Http\Controllers\Sop\SopMasterController;
+use App\Http\Controllers\Sop\SopReviewController;
+use App\Http\Controllers\Sop\SopSubmissionController;
+use App\Http\Controllers\Sop\SopVersionController;
+use App\Http\Controllers\User\AccountSessionController;
+use App\Http\Controllers\User\UserController;
+use App\Http\Controllers\User\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use Illuminate\Support\Facades\Route;

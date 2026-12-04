@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Sop;
 
+use App\Http\Controllers\Controller;
 use App\Services\SopQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;

@@ -21,6 +21,7 @@
       status.hidden = false;
     }
   };
+  window.appPageSignal?.addEventListener("abort", () => delete window.SopPreviewApproval, { once: true });
 
   preview.addEventListener("close", () => {
     if (preview.open) return;
@@ -67,7 +68,7 @@
       }
       const target = new URL(result.redirect, window.location.href);
       if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
-      window.location.assign(target.href);
+      if (form.isConnected) window.location.assign(target.href);
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;

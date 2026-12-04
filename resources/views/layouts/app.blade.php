@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') | Sistem Management</title>
     @include('partials.tabler')
-    <link rel="stylesheet" href="{{ asset('app-shell.css') }}">
+    <link rel="stylesheet" href="{{ asset('app-shell.css') }}" data-app-shell-style>
     @stack('styles')
     <script src="{{ asset('app-shell.js') }}"></script>
     <script defer src="{{ asset('tabler/tabler.min.js') }}"></script>
+    <script defer src="{{ asset('app-navigation.js') }}"></script>
 </head>
 <body>
     <a class="app-skip-link visually-hidden-focusable" href="#app-main">Lewati ke konten utama</a>
@@ -20,9 +21,10 @@
 
             <button class="sidebar-backdrop" type="button" aria-label="Tutup sidebar" tabindex="-1"></button>
 
-            <main class="flex-fill" id="app-main" tabindex="-1">
+            <main class="flex-fill" id="app-main" tabindex="-1"
+                data-app-session="{{ csrf_token() }}" data-app-user="{{ Auth::guard('web')->id() }}">
                 @auth('web')
-                    @if (session()->has(\App\Http\Controllers\UserImpersonationController::SESSION_KEY))
+                    @if (session()->has(\App\Http\Controllers\User\UserImpersonationController::SESSION_KEY))
                         <div class="container-xl mt-3">
                             <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
                                 <span>Anda sedang masuk sebagai <strong>{{ Auth::guard('web')->user()->name }}</strong>.</span>
@@ -68,6 +70,9 @@
         </div>
     </div>
 
-    @stack('scripts')
+    @stack('shell-scripts')
+    <div id="app-page-scripts">
+        @stack('scripts')
+    </div>
 </body>
 </html>

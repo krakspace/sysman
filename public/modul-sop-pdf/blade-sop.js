@@ -1,6 +1,7 @@
 (() => {
   const root = document.getElementById("sop-module-root");
   if (!root) return;
+  const pageSignal = window.appPageSignal;
 
   window.SOP_PDF_LIB_URL = root.dataset.pdfLibUrl || "/modul-sop-pdf/assets/pdf-lib.min.js";
 
@@ -295,12 +296,12 @@
     if (pageMode === "needs_revision") renderNeedsRevisionTable();
     else if (pageMode === "in_review") renderInReviewTable();
     else if (pageMode === "library") renderCatalog();
-  });
+  }, { signal: pageSignal });
   if (summaryPage) {
     renderDashboard();
     window.addEventListener("pageshow", event => {
       if (event.persisted) refreshDashboard();
-    });
+    }, { signal: pageSignal });
     return;
   }
 
@@ -319,6 +320,11 @@
   let searchQuery = "";
   let hasUnsavedDraftChanges = false;
   let hasDraftConflict = false;
+
+  pageSignal?.addEventListener("abort", () => {
+    clearTimeout(timer);
+    clearTimeout(feedbackTimer);
+  }, { once: true });
 
   function recordsByStatus(status) {
     return records.filter((r) => r.status === status);
@@ -353,6 +359,7 @@
   }
 
   function notify(message, success = false) {
+    if (pageSignal?.aborted) return;
     if (success && !document.dispatchEvent(new CustomEvent("sop:feedback", { detail: message, cancelable: true }))) return;
     const fb = get("feedback");
     if (!fb) return;
@@ -885,6 +892,7 @@
             widget.trigger("change.select2");
           }
         });
+        pageSignal?.addEventListener("abort", () => widget.off("select2:select").select2("destroy"), { once: true });
       }
       submissionForm.addEventListener("invalid", event => {
         const select = event.target;
@@ -975,6 +983,7 @@
         const next = records.filter(item => item.id !== draftId);
         saveRecords(next);
         records = next;
+        if (pageSignal?.aborted) return;
         dialog.close();
         submissionForm.reset();
         get("draftSearchInput").value = searchQuery = "";
@@ -1494,6 +1503,11 @@
   let previewUrl = null;
   let previewRequest = 0;
 
+  pageSignal?.addEventListener("abort", () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    delete window.SopForm;
+  }, { once: true });
+
   async function openPdfModalForData(targetData = null, approval = null) {
     const snapshot = targetData
       ? structuredClone({ ...targetData, organization: ORG_NAME, revision: normalizeRevision(targetData.revision) })
@@ -1514,7 +1528,7 @@
     get("pdfStatus").textContent = "Menyiapkan dokumen PDF…";
     try {
       const blob = await window.SopForm.createPdf(snapshot);
-      if (request !== previewRequest || !dialog.open) return;
+      if (pageSignal?.aborted || request !== previewRequest || !dialog.open) return;
       previewUrl = URL.createObjectURL(blob);
       const pageNum = targetData ? 1 : pageIndex + 1;
       const target = previewUrl + "#page=" + pageNum;
@@ -1525,7 +1539,7 @@
       get("pdfStatus").hidden = true;
       if (approval) window.SopPreviewApproval?.show(approval, snapshot);
     } catch {
-      if (request === previewRequest) {
+      if (!pageSignal?.aborted && request === previewRequest) {
         get("pdfStatus").textContent = "PDF gagal dibuat. Tutup pratinjau dan coba kembali.";
       }
     }
@@ -1548,7 +1562,7 @@
       try {
         const url = new URL(button.dataset.reviewForm, window.location.href);
         if (url.origin !== window.location.origin) throw new Error("Alamat formulir tidak valid.");
-        const response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error" });
+        const response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", signal: pageSignal });
         if (!response.ok) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
         const values = await response.json();
         if (!dialog.open || !body.contains(loading)) return;
@@ -1606,7 +1620,7 @@
             }
             const target = new URL(result.redirect, window.location.href);
             if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
-            window.location.assign(target.href);
+            if (!pageSignal?.aborted) window.location.assign(target.href);
           } catch (failure) {
             error.textContent = failure.message;
             error.hidden = false;
@@ -1633,7 +1647,8 @@
           const published = button.dataset.publishedPreview;
           const response = await fetch(published || button.dataset.submissionPreview, {
             cache: "no-store",
-            headers: { Accept: "application/json" }
+            headers: { Accept: "application/json" },
+            signal: pageSignal
           });
           if (!response.ok) throw new Error();
           const content = await response.json();
@@ -1644,7 +1659,7 @@
             snapshot.approverTitle = content.approverTitle;
             snapshot.approvals = content.approvals;
           }
-          if (!get("large").open) await openPdfModalForData(snapshot, content.approval);
+          if (!pageSignal?.aborted && !get("large").open) await openPdfModalForData(snapshot, content.approval);
         } catch {
           notify("Pratinjau SOP gagal dibuka. Coba kembali.");
         } finally {
@@ -1659,6 +1674,7 @@
   if (detailDialog) {
     const body = detailDialog.querySelector("[data-review-workspace-body]");
     let pending;
+    pageSignal?.addEventListener("abort", () => pending?.abort(), { once: true });
     root.querySelectorAll("[data-review-workspace]").forEach(button => {
       button.onclick = async () => {
         pending?.abort();
@@ -1710,7 +1726,7 @@
   const largeDialog = get("large");
   if (largeDialog) {
     largeDialog.addEventListener("close", () => {
-      if (largeDialog.open) return;
+      if (pageSignal?.aborted || largeDialog.open) return;
       ++previewRequest;
       modalPreviewData = null;
       const viewer = get("pdfViewer");
@@ -1743,6 +1759,7 @@
     busy = true;
     try {
       const blob = await window.SopForm.createPdf(snapshot);
+      if (pageSignal?.aborted) return;
       const link = document.createElement("a");
       const url = URL.createObjectURL(blob);
       const base = [snapshot.number || "SOP", snapshot.title || "Dokumen", "Rev " + snapshot.revision]

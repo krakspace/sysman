@@ -25,7 +25,7 @@
     confirm.classList.toggle("btn-danger", options.confirmVariant === "danger");
     confirm.classList.toggle("btn-primary", options.confirmVariant !== "danger");
     dialog.showModal();
-  }, true);
+  }, { capture: true, signal: window.appPageSignal });
 
   dialog.addEventListener("close", () => {
     if (!dialog.open) pending = null;

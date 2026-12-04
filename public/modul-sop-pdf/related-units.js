@@ -52,5 +52,6 @@
   }
 
   mount(document);
+  window.appPageSignal?.addEventListener("abort", () => destroy(document), { once: true });
   window.sopRelatedUnits = { defaultValue, fromText, enhance, mount, destroy };
 })();

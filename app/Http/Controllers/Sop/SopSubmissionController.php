@@ -1,13 +1,14 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Sop;
 
+use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
-use App\Http\Requests\EstablishSopRequest;
-use App\Http\Requests\ManageSopLifecycleRequest;
-use App\Http\Requests\StoreSopSubmissionRequest;
-use App\Http\Requests\SubmitSopDocumentRequest;
+use App\Http\Requests\SopSubmission\EstablishSopRequest;
+use App\Http\Requests\SopSubmission\ManageSopLifecycleRequest;
+use App\Http\Requests\SopSubmission\StoreSopSubmissionRequest;
+use App\Http\Requests\SopSubmission\SubmitSopDocumentRequest;
 use App\Models\User;
 use App\Services\SopActivity;
 use App\Services\SopApprovalPreview;

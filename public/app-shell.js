@@ -82,6 +82,11 @@
 
         backdrop.addEventListener('click', closeMobileSidebar);
 
+        document.addEventListener('app:page-changed', () => {
+            mobileOpen = false;
+            updateSidebar();
+        });
+
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape' && narrowViewport.matches && mobileOpen) {
                 closeMobileSidebar();

@@ -51,6 +51,6 @@
     </template>
 </div>
 
-@pushOnce('scripts')
+@pushOnce('shell-scripts')
     <script defer src="{{ asset('sop-notifications.js') }}"></script>
 @endPushOnce

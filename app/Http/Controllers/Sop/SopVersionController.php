@@ -1,9 +1,10 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Sop;
 
-use App\Http\Requests\FilterSopCatalogRequest;
-use App\Http\Requests\SaveSopVersionRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
+use App\Http\Requests\SopVersion\SaveSopVersionRequest;
 use App\Services\SopActivity;
 use App\Services\SopVersionWorkflow;
 use Illuminate\Database\Query\Builder;
