@@ -1742,42 +1742,50 @@
     const body = detailDialog.querySelector("[data-review-workspace-body]");
     let pending;
     pageSignal?.addEventListener("abort", () => pending?.abort(), { once: true });
+    async function loadWorkspace(source, version) {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      const loading = document.createElement("p");
+      loading.className = "p-3 mb-0";
+      loading.setAttribute("role", "status");
+      loading.textContent = "Memuat detail SOP…";
+      relatedUnits.destroy(body);
+      body.replaceChildren(loading);
+      if (!detailDialog.open) detailDialog.showModal();
+      try {
+        const url = new URL(source, window.location.href);
+        if (url.origin !== window.location.origin) throw new Error();
+        const response = await fetch(url, { cache: "no-store", redirect: "error", signal: request.signal });
+        if (!response.ok) throw new Error();
+        const html = await response.text();
+        if (request.signal.aborted || !detailDialog.open) return;
+        const fragment = document.createElement("template");
+        fragment.innerHTML = html;
+        const header = fragment.content.querySelector("[data-workspace-version]");
+        if (header?.dataset.workspaceVersion !== version) throw new Error();
+        body.replaceChildren(fragment.content);
+        relatedUnits.mount(body);
+        bindPreviews(body);
+        window.SopUnitAccess?.mount(body);
+        body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
+        body.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+      } catch {
+        if (request.signal.aborted || !detailDialog.open) return;
+        loading.setAttribute("role", "alert");
+        loading.textContent = "Detail SOP gagal dimuat. Tutup modal dan coba lagi.";
+      } finally {
+        if (pending === request) pending = null;
+      }
+    }
     root.querySelectorAll("[data-review-workspace]").forEach(button => {
-      button.onclick = async () => {
-        pending?.abort();
-        const request = new AbortController();
-        pending = request;
-        const loading = document.createElement("p");
-        loading.className = "p-3 mb-0";
-        loading.setAttribute("role", "status");
-        loading.textContent = "Memuat detail SOP…";
-        relatedUnits.destroy(body);
-        body.replaceChildren(loading);
-        if (!detailDialog.open) detailDialog.showModal();
-        try {
-          const url = new URL(button.dataset.reviewWorkspace, window.location.href);
-          if (url.origin !== window.location.origin) throw new Error();
-          const response = await fetch(url, { cache: "no-store", redirect: "error", signal: request.signal });
-          if (!response.ok) throw new Error();
-          const html = await response.text();
-          if (request.signal.aborted || !detailDialog.open) return;
-          const fragment = document.createElement("template");
-          fragment.innerHTML = html;
-          const header = fragment.content.querySelector("[data-workspace-version]");
-          if (header?.dataset.workspaceVersion !== button.dataset.reviewVersion) throw new Error();
-          body.replaceChildren(fragment.content);
-          relatedUnits.mount(body);
-          bindPreviews(body);
-          body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
-          body.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
-        } catch {
-          if (request.signal.aborted || !detailDialog.open) return;
-          loading.setAttribute("role", "alert");
-          loading.textContent = "Detail SOP gagal dimuat. Tutup modal dan coba lagi.";
-        } finally {
-          if (pending === request) pending = null;
-        }
-      };
+      button.onclick = () => loadWorkspace(button.dataset.reviewWorkspace, button.dataset.reviewVersion);
+    });
+    body.addEventListener("click", event => {
+      const page = event.target.closest("[data-review-tracking-page]");
+      if (!page) return;
+      event.preventDefault();
+      loadWorkspace(page.href, body.querySelector("[data-workspace-version]").dataset.workspaceVersion);
     });
     detailDialog.addEventListener("close", () => {
       if (detailDialog.open) return;

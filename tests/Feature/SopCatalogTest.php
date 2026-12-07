@@ -50,8 +50,12 @@ class SopCatalogTest extends TestCase
         $archivedLink = route('pustaka.detail', $archived);
         $archiveUrl = route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku']);
         $this->get(route('pustaka.sop-berlaku'))->assertOk()->assertSee($currentLink)->assertDontSee($archivedLink);
-        $this->get($archiveUrl)->assertOk()->assertSee($archivedLink)->assertDontSee($currentLink);
+        $this->get($archiveUrl)->assertOk()->assertSee($archivedLink)->assertDontSee($currentLink)
+            ->assertSee(route('sop.versions.archives'));
         $this->get(route('pustaka.arsip-sop'))->assertRedirect($archiveUrl);
+        $folder = route('sop.versions.archives', ['organization' => 'Administrasi', 'folder' => '1']);
+        $this->get(route('sop.versions.archives'), ['Accept' => 'text/html'])->assertOk()->assertSee($folder);
+        $this->get($folder, ['Accept' => 'text/html'])->assertOk()->assertSeeText('Revisi 1')->assertSee($archivedLink)->assertDontSee($currentLink);
         $this->get($currentLink)->assertOk()->assertSee($archivedLink)
             ->assertSeeTextInOrder([
                 'Isi SOP', 'Unit penyusun contoh', 'Pengertian contoh', 'Tujuan contoh', 'Kebijakan contoh',

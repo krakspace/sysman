@@ -58,8 +58,8 @@
                             $current = $reviewSteps->first(fn ($step) => $step->initialed_at === null);
                             $canDecide = $canReview && $version->workflow_status === 'IN_REVIEW'
                                 && $current?->reviewer_id === request()->user()->id;
-                            $canRevise = $canReviseDraft && $version->workflow_status === 'NEEDS_REVISION'
-                                && $version->created_by === request()->user()->id;
+                            $ownsVersion = $owned->has($version->id);
+                            $canRevise = $canReviseDraft && $version->workflow_status === 'NEEDS_REVISION' && $ownsVersion;
                         @endphp
                         <tr>
                             <td class="text-wrap">
@@ -115,6 +115,8 @@
                                             :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'edit'])">Edit draf</x-button>
                                     @elseif ($canRevise)
                                         @include('partials.sop.open-revision', ['versionId' => $version->id])
+                                    @elseif ($ownsVersion && $version->workflow_status === 'DRAFT')
+                                        <x-button class="btn-sm" :href="route('sop.review.show', $version->id)">Buka draf revisi</x-button>
                                     @endif
                                     @if ($canDecide || $canReturnEstablishment)
                                         <x-button variant="danger" class="btn-sm" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"

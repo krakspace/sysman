@@ -29,11 +29,11 @@ class SopActivity
         }
     }
 
-    public function history(string $version, int $pageSize = 25, bool $includeViews = true): Paginator
+    public function history(string $version, int $pageSize = 25, bool $includeViews = true, string $pageName = 'page'): Paginator
     {
         return DB::table('sop_activities')->where('version_id', $version)
             ->when(! $includeViews, fn ($query) => $query->whereNotIn('action', ['version_viewed', 'version_previewed', 'tracking_viewed']))
-            ->orderByDesc('created_at')->orderByDesc('id')->simplePaginate($pageSize)
+            ->orderByDesc('created_at')->orderByDesc('id')->simplePaginate($pageSize, ['*'], $pageName)
             ->through(fn (object $event): array => [
                 'event_id' => $event->id,
                 'version_id' => $event->version_id,

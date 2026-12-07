@@ -25,5 +25,5 @@
         <script defer data-app-shared src="{{ asset('modul-sop-pdf/layout.js') }}"></script>
         <script defer data-app-shared src="{{ asset('modul-sop-pdf/export.js') }}"></script>
     @endunless
-    <script defer src="{{ asset('modul-sop-pdf/blade-sop.js') }}"></script>
+    <script defer src="{{ asset('modul-sop-pdf/blade-sop.js') }}?v={{ filemtime(public_path('modul-sop-pdf/blade-sop.js')) }}"></script>
 @endPushOnce

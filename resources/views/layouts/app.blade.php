@@ -9,7 +9,7 @@
     @stack('styles')
     <script src="{{ asset('app-shell.js') }}"></script>
     <script defer src="{{ asset('tabler/tabler.min.js') }}"></script>
-    <script defer src="{{ asset('app-navigation.js') }}"></script>
+    <script defer src="{{ asset('app-navigation.js') }}?v={{ filemtime(public_path('app-navigation.js')) }}"></script>
 </head>
 <body>
     <a class="app-skip-link visually-hidden-focusable" href="#app-main">Lewati ke konten utama</a>

@@ -21,7 +21,7 @@
                 @php
                     [$label, $badge] = match ($invitation['status']) {
                         'PENDING' => ['Menunggu persetujuan', 'bg-warning-lt'],
-                        'APPROVED' => ['Disetujui', 'bg-success-lt'],
+                        'APPROVED' => ['Disetujui · akses aktif', 'bg-success-lt'],
                         'REJECTED' => ['Ditolak', 'bg-danger-lt'],
                         'CANCELLED' => ['Dibatalkan', 'bg-secondary-lt'],
                         default => ['Status belum tersedia', 'bg-secondary-lt'],
@@ -35,7 +35,8 @@
                     @if ($invitation['status'] === 'PENDING' && ($invitation['can_approve'] ?? false) === true && filled($invitation['approve_url'] ?? null))
                         <form method="post" action="{{ $invitation['approve_url'] }}" data-unit-invitation-approval>
                             @csrf
-                            <input type="hidden" name="version_id" value="{{ $document->id }}">
+                            <input type="hidden" name="action" value="approve_invitation">
+                            <input type="hidden" name="invited_unit_id" value="{{ $invitation['organization_id'] }}">
                             <x-button variant="primary" type="submit" class="btn-sm">
                                 Setujui undangan<span class="visually-hidden"> untuk {{ $invitation['organization_name'] }}</span>
                             </x-button>

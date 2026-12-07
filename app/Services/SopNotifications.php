@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Mail\SopRevisionMail;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
 use stdClass;
 
@@ -41,7 +43,22 @@ class SopNotifications
             'created_at' => $createdAt,
         ], $recipients);
 
-        DB::table('sop_notifications')->insertOrIgnore($rows);
+        if (! config('sop.revision_mail_enabled') || ! in_array($action, ['return', 'return_establishment', 'resubmit', 'revision_requested'], true)) {
+            DB::table('sop_notifications')->insertOrIgnore($rows);
+
+            return;
+        }
+
+        $emails = DB::table('users')->whereIn('id', $recipients)->where('is_active', true)->pluck('email', 'id');
+        DB::transaction(function () use ($rows, $emails, $title, $revision, $action): void {
+            foreach ($rows as $row) {
+                $inserted = DB::table('sop_notifications')->insertOrIgnore($row);
+                $email = $emails->get($row['recipient_id']);
+                if ($inserted === 1 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                    Mail::to($email)->queue(new SopRevisionMail($title, $revision, self::ACTION_LABELS[$action]));
+                }
+            }
+        }, 3);
     }
 
     public function forRecipient(string $recipient): Builder

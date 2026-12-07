@@ -15,6 +15,7 @@ use App\Services\SopApprovalPreview;
 use App\Services\SopApprovalWorkflow;
 use App\Services\SopProcedure;
 use App\Services\SopQueries;
+use App\Services\SopUnitAccess;
 use App\Services\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
@@ -29,15 +30,18 @@ class SopSubmissionController extends Controller
 {
     public function __construct(private SopVersionWorkflow $versions, private SopActivity $activity, private SopApprovalPreview $approvalPreview) {}
 
-    public function draft(Request $request, SopApprovalWorkflow $workflow, SopQueries $queries): View
+    public function draft(Request $request, SopApprovalWorkflow $workflow, SopQueries $queries, SopUnitAccess $unitAccess): View
     {
         $people = $this->eligible($request);
+        $relatedUnits = $this->versions->organizations();
+        $owner = SopVersionWorkflow::organization($request->user('web'));
 
         return view('pengelolaan.draf-sop', [
             'revisions' => $queries->pendingRevisions($request)->orderByDesc('v.updated_at')->orderBy('v.id')->simplePaginate(25, pageName: 'revisi'),
             'approvalSettings' => $workflow->draftSettings($request->user('web')),
             'organizations' => $this->organizations($request),
-            'relatedUnitOptions' => $this->versions->organizations(),
+            'relatedUnitOptions' => $relatedUnits,
+            'unitAccess' => $unitAccess->selections(null, $owner, $relatedUnits, true),
             'reviewers' => $people[EnsurePageAccess::SOP_REVIEW]->values(),
             'establishers' => $people[EnsurePageAccess::SOP_ESTABLISH]->values(),
         ]);
@@ -100,6 +104,9 @@ class SopSubmissionController extends Controller
             DB::table('sop_establishment_steps')->insert($this->steps($version, 'establisher_id', $establisherIds));
 
             $this->versions->syncSharedUnits($version, $units);
+            $this->versions->saveUnitAccess($actor, (object) [
+                'id' => $version, 'organization_id' => $organization, 'visibility' => $input['visibility'],
+            ], $input);
             if ($units !== []) {
                 $this->activity->record($version, $actor, 'shared_units_changed', changes: ['before' => [], 'after' => $units]);
             }
@@ -128,8 +135,10 @@ class SopSubmissionController extends Controller
 
         $edits = DB::table('sop_review_events')->whereIn('version_id', $ids)->where('action', 'edit')
             ->get(['version_id', 'actor_id'])->groupBy('version_id');
+        $owned = $versions->getCollection()->filter(fn (object $version): bool => $this->versions->owns($request->user(), $version))
+            ->pluck('id')->flip();
 
-        return view('pengelolaan.dalam-pengajuan', compact('versions', 'reviewers', 'establishers', 'search', 'edits'));
+        return view('pengelolaan.dalam-pengajuan', compact('versions', 'reviewers', 'establishers', 'search', 'edits', 'owned'));
     }
 
     public function establish(EstablishSopRequest $request, string $version): RedirectResponse|JsonResponse

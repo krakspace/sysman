@@ -39,7 +39,8 @@ class UpdateSopReviewRequest extends FormRequest
         $legacy = is_array($content) && array_key_exists('ops', $content);
         $documentKeys = implode(',', array_keys(self::DOCUMENT_FIELDS));
         $rules = [
-            'action' => 'required|in:edit,initial,return,reject,resubmit',
+            'action' => 'required|in:edit,initial,return,reject,resubmit,approve_invitation',
+            'invited_unit_id' => 'required_if:action,approve_invitation|string|max:255',
             'note' => 'required_if:action,return,reject|nullable|string|max:4000',
             'visibility' => 'required_if:action,edit|in:Public,Private,Shared',
             'content' => [Rule::requiredIf($this->input('action') === 'edit' && ! $this->has('fields')), 'array:'.$documentKeys.','.($legacy ? 'ops' : 'procedure')],
@@ -53,7 +54,7 @@ class UpdateSopReviewRequest extends FormRequest
             'fields.related' => 'nullable|string|max:30000',
             'related_units' => 'sometimes|required|list|max:100',
             'related_units.*' => 'required|string|max:30000|distinct',
-            'event_id' => 'required|integer|min:0',
+            'event_id' => 'required_unless:action,approve_invitation|integer|min:0',
             'confirmed' => 'sometimes|accepted',
             'preview_token' => 'sometimes|required|string|max:4096',
             'approval_method' => 'sometimes|required|in:signature,qr',

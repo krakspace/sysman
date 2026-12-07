@@ -9,6 +9,7 @@ use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
 use App\Services\SopActivity;
 use App\Services\SopProcedure;
 use App\Services\SopQueries;
+use App\Services\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,14 +60,21 @@ class SopCatalogController extends Controller
                 ->where('establisher_id', $request->user()->id)->whereNotNull('approved_at')->pluck('version_id')->flip()
             : collect();
 
-        return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable]);
+        $archiveUrl = isset($filters['tidak-berlaku']) ? route('sop.versions.archives') : null;
+
+        return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable, 'archiveUrl' => $archiveUrl]);
     }
 
-    public function show(Request $request, SopQueries $queries, SopActivity $activity, string $version): View|JsonResponse
+    public function show(Request $request, SopQueries $queries, SopActivity $activity, SopVersionWorkflow $workflow, string $version): View|JsonResponse
     {
         $allowed = collect([true, false])->filter(fn (bool $active) => EnsurePageAccess::allowsLibraryFilter($request, $active));
         $document = $allowed->map(fn (bool $active) => $queries->library($request, $active)
             ->where('v.id', $version)->first(['v.*', 's.number', 's.organization_id', 's.created_by']))->filter()->first();
+        if ($document === null && $allowed->containsStrict(false)) {
+            $document = $workflow->visibleTo($request->user(), $workflow->versions())
+                ->where('v.document_status', 'ARCHIVED')->where('v.id', $version)
+                ->first(['v.*', 's.number', 's.organization_id', 's.created_by']);
+        }
         abort_unless($document, 404);
         $activity->record($version, $request->user(), 'version_viewed');
 
@@ -106,8 +114,12 @@ class SopCatalogController extends Controller
             : collect();
 
         $sections = $this->contentSections($content, $procedure);
+        $canRevise = $document->document_status === 'ACTIVE'
+            && $document->workflow_status === 'ESTABLISHED'
+            && $workflow->owns($request->user(), $document)
+            && DB::table('sop_lifecycle_actions')->where('version_id', $version)->where('action', 'request_revision')->exists();
 
-        return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'sections', 'approvals'));
+        return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'canRevise', 'sections', 'approvals'));
     }
 
     /** @return Collection<int, array{action: string, role: string, name: string, job_title: ?string, date: string}> */

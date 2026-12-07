@@ -50,13 +50,19 @@
             @endif
         </div>
     </section>
-    @if ($canManage || $actions->isNotEmpty())
+    @if ($canManage || $canRevise || $actions->isNotEmpty())
         <section id="tindak-lanjut" class="card mb-3">
             <div class="card-body">
                 <h2>Tindak lanjut SOP</h2>
                 @foreach ($actions as $action)
                     <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
                 @endforeach
+                @if ($canRevise)
+                    <form method="post" action="{{ route('sop.versions.revise', $document->id) }}" class="mb-3">
+                        @csrf
+                        <x-button variant="primary" type="submit">Buka draf revisi</x-button>
+                    </form>
+                @endif
                 @if ($canManage)
                     @include('partials.sop.confirmation')
                     <form method="post" action="{{ route('pustaka.lifecycle', $document->id) }}">

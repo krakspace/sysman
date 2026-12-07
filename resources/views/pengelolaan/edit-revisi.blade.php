@@ -20,6 +20,7 @@
             <div><strong>Catatan revisi</strong><p class="sop-note mb-0">{{ $revision['return_note'] ?? 'Catatan tidak tersedia.' }}</p></div>
         </div>
         <p id="revisionError" class="alert alert-danger" role="alert" hidden></p>
+        <x-button :href="route('sop.review.show', $revision['version_id'])" class="mb-3">Atur approver dan akses unit</x-button>
         @include('partials.sop.editor-preview-cards', ['editorTitle' => 'Formulir revisi', 'submitLabel' => 'Ajukan ulang', 'saveRevision' => true])
     </div>
     @include('partials.sop.dialogs')

@@ -40,6 +40,7 @@ class SopQueries
                 $organization = SopVersionWorkflow::organization($request->user());
                 if ($organization !== '') {
                     $query->orWhere('s.organization_id', $organization)
+                        ->orWhereExists(SopUnitAccess::grantedQuery($organization))
                         ->orWhere(fn (Builder $shared) => $shared->whereRaw('upper(v.visibility) = ?', ['SHARED'])->whereNotNull('v.shared_access_approved_at')
                             ->whereExists(fn (Builder $units) => $units->selectRaw('1')->from('sop_version_shared_units')
                                 ->whereColumn('version_id', 'v.id')->where('organization_id', $organization)));

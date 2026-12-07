@@ -219,6 +219,68 @@ class SopVersionWorkflowTest extends TestCase
         $this->actingAs($drafter)->postJson(route('sop.versions.revise', $version))->assertOk()->assertJsonPath('previous_version_id', $version);
     }
 
+    public function test_revision_form_saves_private_access_and_resubmits_after_reviewer_approves_the_invitation(): void
+    {
+        $drafter = $this->member('ICT', 'pengelolaan.draf-sop');
+        $reviewer = $this->member('ICT', EnsurePageAccess::SOP_REVIEW);
+        $invitedReviewer = $this->member('FIN', EnsurePageAccess::SOP_REVIEW);
+        $establisher = $this->member('ICT', EnsurePageAccess::SOP_ESTABLISH);
+        $logistics = $this->member('LOG', 'pengelolaan.dalam-pengajuan');
+        $draft = $this->actingAs($drafter)->postJson(route('sop.versions.store'), [
+            'document' => ['title' => 'SOP kolaborasi', 'procedure' => ['ops' => [['insert' => 'Tinjau prosedur.']]]],
+            'reviewer_ids' => [$reviewer->id], 'establisher_ids' => [$establisher->id],
+        ])->assertCreated()->json();
+        $original = $draft['version_id'];
+        $this->postJson(route('sop.versions.submit', $original), ['lock_version' => $draft['lock_version']])->assertOk();
+        $this->actingAs($reviewer)->postJson(route('sop.review.update', $original), [
+            'action' => 'reject', 'note' => 'Libatkan Keuangan.', 'event_id' => 0,
+        ])->assertOk();
+
+        $this->actingAs($drafter)->get(route('sop.review.show', $original))->assertOk()->assertSeeText('Buka draf revisi');
+        $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertSeeText('Libatkan Keuangan.')
+            ->assertSee(route('sop.versions.revise', $original));
+        $versionUrl = $this->post(route('sop.versions.revise', $original), [], ['Accept' => 'text/html'])->assertRedirect()->headers->get('Location');
+        $version = DB::table('sop_versions')->where('previous_version_id', $original)->value('id');
+        $this->assertSame(route('sop.review.show', $version), $versionUrl);
+        $this->get($versionUrl)->assertOk()->assertSeeText('Libatkan Keuangan.')->assertSeeText('Ajukan ulang');
+        $editorUrl = route('sop.revisions.edit', $version);
+        $this->post(route('sop.versions.revise', $original), ['open_editor' => '1'])->assertRedirect($editorUrl);
+        $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertSee($editorUrl);
+        $this->get($editorUrl)->assertOk()->assertSeeText('Atur approver dan akses unit')->assertSee($versionUrl);
+        $draft = $this->getJson(route('sop.versions.show', $version))->assertOk()->json();
+        $saveUrl = route('sop.versions.update', $version);
+        $html = ['Accept' => 'text/html'];
+        $this->patch($saveUrl, [
+            'lock_version' => $draft['lock_version'], 'private_unit_ids' => ['LOG'], 'invited_unit_ids' => ['FIN'],
+        ], $html)->assertRedirect($versionUrl);
+        $this->get($versionUrl)->assertOk()->assertSeeText('Menunggu persetujuan');
+        $this->actingAs($logistics)->getJson(route('sop.versions.show', $version))->assertOk()->assertJsonPath('can_edit', false);
+        $this->actingAs($invitedReviewer)->getJson(route('sop.versions.show', $version))->assertNotFound();
+        $approvalUrl = route('sop.review.update', $version);
+        $invitation = ['action' => 'approve_invitation', 'invited_unit_id' => 'FIN'];
+        $this->actingAs($drafter)->postJson($approvalUrl, $invitation)->assertForbidden();
+        $this->get(route('sop.submissions.workspace', $version))->assertOk()->assertDontSeeText('Setujui undangan');
+        $this->actingAs($reviewer)->get(route('sop.submissions.workspace', $version))->assertOk()->assertSeeText('Setujui undangan');
+        $this->post($approvalUrl, $invitation)->assertRedirect(route('pengelolaan.dalam-pengajuan'));
+        $this->postJson($approvalUrl, $invitation)->assertOk()->assertJsonPath('unit_access.invitations.0.status', 'APPROVED');
+        $this->assertSame(1, DB::table('sop_activities')->where('version_id', $version)->where('action', 'unit_invitation_approved')->count());
+        $this->actingAs($invitedReviewer)->getJson(route('sop.versions.show', $version))->assertOk()->assertJsonPath('can_edit', false);
+
+        $draft = $this->actingAs($drafter)->getJson(route('sop.versions.show', $version))->assertOk()->json();
+        $this->from($versionUrl)->patch($saveUrl, [
+            'title' => 'Judul tetap tersimpan di form', 'lock_version' => $draft['lock_version'],
+            'reviewer_ids' => [$reviewer->id, $reviewer->id],
+        ], $html)->assertRedirect($versionUrl)->assertSessionHasErrors('reviewer_ids.0');
+        $this->get($versionUrl)->assertOk()->assertSee('value="Judul tetap tersimpan di form"', false);
+        $this->patch($saveUrl, [
+            'title' => 'SOP kolaborasi revisi', 'lock_version' => $draft['lock_version'],
+            'reviewer_ids' => [$reviewer->id, $invitedReviewer->id], 'establisher_ids' => [$establisher->id], 'submit_after_save' => '1',
+        ], $html)->assertRedirect(route('pengelolaan.dalam-pengajuan'));
+        $this->getJson(route('sop.versions.show', $version))->assertOk()->assertJsonPath('workflow_status', 'IN_REVIEW')
+            ->assertJsonPath('reviewers.0.approval', null)->assertJsonPath('reviewers.1.user_id', $invitedReviewer->id);
+        $this->assertDatabaseHas('sop_versions', ['id' => $original, 'document_status' => 'ARCHIVED']);
+    }
+
     private function member(?string $organization, string $page): User
     {
         $user = User::factory()->create(['is_active' => true, 'organization_id' => $organization]);

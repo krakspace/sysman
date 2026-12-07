@@ -16,7 +16,7 @@ class SopVersionWorkflow
 
     public const REVISION_PAGE = 'pengelolaan.perlu-revisi';
 
-    public function __construct(private SopActivity $activity) {}
+    public function __construct(private SopActivity $activity, private SopUnitAccess $unitAccess) {}
 
     public static function organization(User $user): string
     {
@@ -68,6 +68,7 @@ class SopVersionWorkflow
                     : $owner->where('s.created_by', $user->id));
             }
             if ($organization !== '') {
+                $visible->orWhereExists(SopUnitAccess::grantedQuery($organization));
                 $visible->orWhere(fn (Builder $shared) => $shared->whereRaw('upper(v.visibility) = ?', ['SHARED'])->whereNotNull('v.shared_access_approved_at')
                     ->whereExists(fn (Builder $units) => $units->selectRaw('1')->from('sop_version_shared_units')
                         ->whereColumn('version_id', 'v.id')->where('organization_id', $organization)));
@@ -155,6 +156,7 @@ class SopVersionWorkflow
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $this->syncSharedUnits($newVersion, $this->sharedUnits($version));
+            $this->unitAccess->copy($version, $newVersion);
             foreach ($this->approverStages() as [$table, $column]) {
                 $ids = DB::table($table)->where('version_id', $version)->orderBy('position')->pluck($column)->all();
                 $this->syncSteps($newVersion, $table, $column, $ids);
@@ -189,6 +191,14 @@ class SopVersionWorkflow
         $version = $document->id;
         $before = json_decode($document->content, true, flags: JSON_THROW_ON_ERROR) ?? [];
         $content = array_replace($before, $input['document'] ?? []);
+        if (isset($input['procedure_text'])) {
+            $procedure = str_replace(["\r\n", "\r"], "\n", $input['procedure_text']);
+            $previous = implode('', array_column($before['procedure']['ops'] ?? $before['ops'] ?? [], 'insert'));
+            if (trim($previous) !== $procedure) {
+                unset($content['ops']);
+                $content['procedure'] = ['ops' => [['insert' => $procedure."\n"]]];
+            }
+        }
         $title = $input['title'] ?? $input['document']['title'] ?? $document->title;
         $content['title'] = $title;
         $encoded = json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -222,6 +232,7 @@ class SopVersionWorkflow
             $this->activity->record($version, $actor, 'visibility_changed', changes: ['before' => $previousVisibility, 'after' => $visibility]);
         }
 
+        $this->saveUnitAccess($actor, $document, $input);
         $eligible = null;
         foreach ($this->approverStages() as $stage => [$table, $column]) {
             $field = $stage.'_ids';
@@ -290,6 +301,41 @@ class SopVersionWorkflow
     {
         DB::table('sop_versions')->where('id', $document->id)->update(['document_status' => 'ARCHIVED', 'updated_at' => now()]);
         $this->activity->record($document->id, $actor, 'archived', changes: ['before' => $document->document_status, 'after' => 'ARCHIVED']);
+    }
+
+    public function saveUnitAccess(User $actor, stdClass $document, array $input): void
+    {
+        if (! isset($input['private_unit_ids']) && ! isset($input['invited_unit_ids'])
+            && strcasecmp($input['visibility'] ?? $document->visibility, $document->visibility) === 0) {
+            return;
+        }
+        $changes = $this->unitAccess->sync($document, $input, $this->organizations());
+        if ($changes !== []) {
+            $this->activity->record($document->id, $actor, 'unit_access_changed', changes: $changes);
+        }
+    }
+
+    public function canApproveInvitation(User $actor, stdClass $document): bool
+    {
+        return $document->document_status === null
+            && in_array($document->workflow_status, ['DRAFT', 'IN_REVIEW'], true)
+            && self::hasPage($actor, EnsurePageAccess::SOP_REVIEW)
+            && DB::table('sop_review_steps')->where('version_id', $document->id)
+                ->whereNull('initialed_at')->orderBy('position')->value('reviewer_id') === $actor->id;
+    }
+
+    public function approveInvitation(User $actor, string $version, string $organization): stdClass
+    {
+        return DB::transaction(function () use ($actor, $version, $organization): stdClass {
+            $this->allowedVersion($actor, $version);
+            $document = $this->lockVersion($version);
+            abort_unless($this->canApproveInvitation($actor, $document), 403);
+            if ($this->unitAccess->approve($version, $organization)) {
+                $this->activity->record($version, $actor, 'unit_invitation_approved', changes: ['organization_id' => $organization]);
+            }
+
+            return $document;
+        }, 3);
     }
 
     public function returnForRevision(stdClass $document, User $actor, string $action, string $note): void
@@ -380,6 +426,7 @@ class SopVersionWorkflow
         $note = $currentNote ?? ($previous === null ? null : $this->revisionNote($previous));
         $canRevise = $owner && ($document->workflow_status === 'NEEDS_REVISION'
             || ($document->document_status === 'ACTIVE' && $document->workflow_status === 'ESTABLISHED' && $currentNote !== null));
+        $organizations = $this->organizations();
 
         return [
             'sop_id' => $document->sop_id, 'version_id' => $version, 'revision' => $document->revision,
@@ -393,7 +440,9 @@ class SopVersionWorkflow
             'reviewers' => $approval['reviewer'], 'establishers' => $approval['establisher'],
             'current_approver' => $turn === null ? null : ['stage' => $stage, 'position' => $turn['position'], 'user_id' => $turn['user_id']],
             'candidates' => $draft ? $this->candidates($actor, $document, $units) : null,
-            'organizations' => $draft ? $this->organizations() : null,
+            'organizations' => $draft ? $organizations : null,
+            'unit_access' => $this->unitAccess->selections($document, $document->organization_id, $organizations, $draft,
+                $this->canApproveInvitation($actor, $document)),
             'can_edit' => $draft || ($assigned && $stage === 'reviewer'), 'can_manage_approvers' => $draft,
             'can_approve' => $assigned, 'can_return' => $assigned, 'can_submit' => $draft, 'can_revise' => $canRevise,
             'actions' => [
@@ -418,7 +467,8 @@ class SopVersionWorkflow
 
     public function candidates(User $actor, stdClass $document, array $units): array
     {
-        $permitted = array_values(array_unique([$document->organization_id, ...$units]));
+        $activeUnits = isset($document->id) ? $this->unitAccess->activeUnits($document->id) : [];
+        $permitted = array_values(array_unique([$document->organization_id, ...$units, ...$activeUnits]));
         $previousAssignments = [];
         foreach ($this->approverStages() as $stage => [$table, $column]) {
             $previousAssignments[$stage] = isset($document->previous_version_id)

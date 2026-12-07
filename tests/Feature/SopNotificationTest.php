@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Events\SopActivityRecorded;
+use App\Mail\SopRevisionMail;
 use App\Models\User;
 use App\Services\SopActivity;
 use App\Services\SopNotifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -136,6 +138,30 @@ class SopNotificationTest extends TestCase
             'title' => 'Prosedur layanan',
             'revision' => 2,
         ]);
+    }
+
+    public function test_revision_email_is_queued_once_for_each_event_and_recipient(): void
+    {
+        config(['sop.revision_mail_enabled' => true]);
+        Mail::fake();
+        $recipient = User::factory()->create(['is_active' => true]);
+        $version = $this->version($recipient);
+        $notifications = app(SopNotifications::class);
+
+        $notifications->publish('revision:10', 'return', $version, 'Prosedur layanan', 2, [$recipient->id]);
+        $notifications->publish('revision:10', 'return', $version, 'Prosedur layanan', 2, [$recipient->id]);
+        $notifications->publish('revision:11', 'resubmit', $version, 'Prosedur layanan', 2, [$recipient->id]);
+        $notifications->publish('revision:12', 'initial', $version, 'Prosedur layanan', 2, [$recipient->id]);
+
+        Mail::assertQueuedCount(2);
+        Mail::assertQueued(SopRevisionMail::class, fn (SopRevisionMail $mail): bool => $mail->hasTo($recipient->email)
+            && $mail->title === 'Prosedur layanan' && $mail->revision === 2
+            && $mail->actionLabel === 'Dikembalikan untuk revisi oleh Reviewer');
+        (new SopRevisionMail('Prosedur layanan', 2, 'Revisi diajukan ulang oleh Drafter'))
+            ->assertSeeInText('Prosedur layanan')
+            ->assertSeeInText('Revisi 2')
+            ->assertSeeInText('Revisi diajukan ulang oleh Drafter');
+        $this->assertDatabaseCount('sop_notifications', 3);
     }
 
     private function version(User $owner): string

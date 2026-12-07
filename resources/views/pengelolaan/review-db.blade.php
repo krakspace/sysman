@@ -54,7 +54,9 @@
                     <strong>Catatan revisi dari {{ $step->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $step->position }}</strong>
                     <p class="mb-0 text-break">{{ $step->note }}</p>
                 </div>
-                @include('partials.sop.open-revision', ['versionId' => $document->id])
+                @if ($detail['can_revise'])
+                    @include('partials.sop.open-revision', ['versionId' => $document->id, 'label' => 'Buka draf revisi'])
+                @endif
             @endif
             @isset($unitAccess)
                 @include('partials.sop.unit-access-status', ['unitAccess' => $unitAccess, 'document' => $document])

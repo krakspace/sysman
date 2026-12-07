@@ -25,8 +25,12 @@
         'revision_created' => ['Revisi dibuat', 'Membuat versi revisi', 'blue'],
         'revision_started' => ['Revisi dimulai', 'Memulai revisi SOP', 'blue'],
         'revision_requested' => ['Revisi diminta', 'Meminta revisi SOP', 'red'],
+        'draft_created' => ['Draf dibuat', 'Membuat draf SOP', 'blue'],
+        'draft_saved' => ['Draf disimpan', 'Menyimpan perubahan draf SOP', 'yellow'],
         'shared_units_changed' => ['Akses unit diperbarui', 'Mengubah unit yang diberi akses', 'yellow'],
         'shared_access_approved' => ['Akses disetujui', 'Menyetujui akses unit', 'green'],
+        'unit_access_changed' => ['Akses dan undangan diperbarui', 'Memperbarui akses privat atau undangan unit', 'yellow'],
+        'unit_invitation_approved' => ['Undangan disetujui', 'Mengaktifkan akses unit undangan', 'green'],
         'approvals_invalidated' => ['Persetujuan diulang', 'Mengatur ulang persetujuan', 'yellow'],
     ];
     $visibilityLabels = ['private' => 'Privat', 'public' => 'Publik', 'shared' => 'Dibagikan'];
@@ -48,6 +52,8 @@
                 $visibility = $event['visibility_change'] ?? [];
                 $hasVisibilityChange = isset($visibility['before'], $visibility['after']);
                 $approverChanges = $event['approver_changes'] ?? [];
+                $changes = $event['changes'] ?? [];
+                $fieldLabels = ['title' => 'Judul', 'number' => 'Nomor', 'unit' => 'Unit penyusun', 'definition' => 'Pengertian', 'purpose' => 'Tujuan', 'policy' => 'Kebijakan', 'procedure' => 'Prosedur', 'related' => 'Unit terkait'];
                 $note = filled($event['note'] ?? null) ? $event['note'] : ($event['rejection_reason'] ?? null);
             @endphp
             <li class="timeline-event">
@@ -84,6 +90,27 @@
                             </ul>
                         @endif
                     @endforeach
+                    @if (! empty($approverChanges['order']))
+                        <p class="small mb-0 mt-1"><strong>Urutan baru</strong> {{ implode(' → ', $approverChanges['order']) }}</p>
+                    @endif
+                    @if (! empty($changes['document_fields']))
+                        <p class="small mb-0 mt-1"><strong>Bagian diubah</strong>
+                            {{ implode(', ', array_map(fn ($field) => $fieldLabels[$field] ?? $field, $changes['document_fields'])) }}
+                        </p>
+                    @endif
+                    @if ($event['action'] === 'unit_invitation_approved' && isset($changes['organization_id']))
+                        <p class="small mb-0 mt-1"><strong>Unit</strong> {{ $changes['organization_id'] }}</p>
+                    @endif
+                    @if ($event['action'] === 'unit_access_changed')
+                        @foreach (['private_unit_ids' => 'Akses privat', 'invited_unit_ids' => 'Undangan'] as $field => $label)
+                            @if (($changes['before'][$field] ?? []) !== ($changes['after'][$field] ?? []))
+                                <p class="small mb-0 mt-1"><strong>{{ $label }}</strong>
+                                    {{ implode(', ', $changes['before'][$field]) ?: 'Kosong' }}
+                                    &rarr; {{ implode(', ', $changes['after'][$field]) ?: 'Kosong' }}
+                                </p>
+                            @endif
+                        @endforeach
+                    @endif
                     @if (filled($note))
                         <p class="small text-break mb-0 mt-1">{{ $note }}</p>
                     @endif
@@ -94,3 +121,14 @@
 @empty
     <p class="text-secondary mb-3">Belum ada riwayat aksi yang tersedia untuk versi SOP ini.</p>
 @endforelse
+
+@if (isset($tracking) && $tracking->hasPages())
+    <nav class="d-flex gap-2" aria-label="Halaman riwayat">
+        @if ($tracking->previousPageUrl())
+            <x-button :href="$tracking->previousPageUrl()" data-review-tracking-page>Riwayat lebih baru</x-button>
+        @endif
+        @if ($tracking->nextPageUrl())
+            <x-button :href="$tracking->nextPageUrl()" data-review-tracking-page>Riwayat lebih lama</x-button>
+        @endif
+    </nav>
+@endif

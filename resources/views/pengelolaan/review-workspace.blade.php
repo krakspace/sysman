@@ -27,7 +27,9 @@
                 <p class="mb-0 text-break">{{ $revision->note }}</p>
             </div>
         @endif
-        @if ($canEdit)
+        @if ($detail['can_manage_approvers'])
+            <x-button :href="route('sop.review.show', $document->id)">Buka draf revisi</x-button>
+        @elseif ($canEdit)
             @include('pengelolaan.review-edit-form', ['inModal' => true])
         @elseif ($detail['can_revise'])
             @include('partials.sop.open-revision', ['versionId' => $document->id])
@@ -42,6 +44,16 @@
 
     <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval']) role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
         @include('pengelolaan.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
+        @include('partials.sop.unit-access-status', ['unitAccess' => $detail['unit_access']])
+        @if ($detail['can_manage_approvers'])
+            <form method="post" action="{{ $detail['actions']['edit_url'] }}" class="border rounded p-3 mb-3" data-approval-editor>
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="lock_version" value="{{ $detail['lock_version'] }}">
+                @include('pengelolaan.approval-editor')
+                <x-button variant="primary" type="submit">Simpan approver</x-button>
+            </form>
+        @endif
         @if ($detail['can_approve'])
             <x-button variant="primary" aria-haspopup="dialog" :data-submission-preview="$detail['actions']['preview_url']">Pratinjau PDF dan setujui</x-button>
         @else

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Sop;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
 use App\Http\Requests\SopVersion\SaveSopVersionRequest;
 use App\Services\SopActivity;
@@ -13,6 +14,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class SopVersionController extends Controller
 {
@@ -33,20 +36,33 @@ class SopVersionController extends Controller
         return response()->json($versions);
     }
 
-    public function archives(FilterSopCatalogRequest $request): JsonResponse
+    public function archives(FilterSopCatalogRequest $request): JsonResponse|View
     {
         $actor = $request->user();
         $query = $this->workflow->visibleTo($actor, $this->workflow->versions())->where('v.document_status', 'ARCHIVED');
         $folders = (clone $query)->select('s.organization_id')->selectRaw('count(*) as version_count')
             ->groupBy('s.organization_id')->orderBy('s.organization_id')->get();
         $input = $request->validated();
+        $selectedFolder = $input['organization'] ?? ($request->boolean('folder') ? '' : null);
         $search = trim($input['q'] ?? '');
-        $versions = $query->when(isset($input['organization']), fn (Builder $query) => $query->where('s.organization_id', $input['organization']))
+        $versions = $query->when($selectedFolder !== null, fn (Builder $query) => $query->where('s.organization_id', $selectedFolder))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $fields) => $fields->whereLike('v.title', "%{$search}%")
                 ->orWhereLike('s.number', "%{$search}%")))
             ->orderByDesc('v.updated_at')->orderBy('v.id')->simplePaginate(25, $this->listColumns())->through($this->summary(...))->withQueryString();
 
-        return response()->json(['folders' => $folders, 'versions' => $versions]);
+        if (! $this->wantsHtml($request)) {
+            return response()->json(['folders' => $folders, 'versions' => $versions]);
+        }
+
+        abort_unless(EnsurePageAccess::allowsLibraryFilter($request, false), 403);
+        $organizations = $this->workflow->organizations();
+        $folders = $folders->map(fn (object $unit): array => [
+            'id' => $unit->organization_id, 'name' => $organizations[$unit->organization_id] ?? ($unit->organization_id ?: 'Tanpa unit'),
+        ]);
+        $folder = $selectedFolder === null ? null : $folders->firstWhere('id', $selectedFolder);
+        abort_if($selectedFolder !== null && $folder === null, 404);
+
+        return view('pengelolaan.arsip-unit', compact('folders', 'folder', 'versions'));
     }
 
     public function store(SaveSopVersionRequest $request): JsonResponse
@@ -76,12 +92,39 @@ class SopVersionController extends Controller
         return response()->json($history);
     }
 
-    public function update(SaveSopVersionRequest $request, string $version): JsonResponse
+    public function update(SaveSopVersionRequest $request, string $version): JsonResponse|RedirectResponse
     {
         $actor = $request->user();
-        $document = $this->workflow->save($actor, $version, $request->validated());
+        $input = $request->validated();
+        $html = $this->wantsHtml($request);
+        $submit = $html && $request->boolean('submit_after_save');
+        try {
+            $document = $submit
+                ? DB::transaction(function () use ($actor, $version, $input): \stdClass {
+                    $saved = $this->workflow->save($actor, $version, $input);
 
-        return response()->json($this->workflow->detail($actor, $document));
+                    return $this->workflow->submit($actor, $version, $saved->lock_version);
+                }, 3)
+                : $this->workflow->save($actor, $version, $input);
+        } catch (ValidationException $exception) {
+            if ($html) {
+                $exception->redirectTo(route('sop.review.show', $version));
+            }
+            throw $exception;
+        } catch (HttpExceptionInterface $exception) {
+            if (! $html || $exception->getStatusCode() !== 409) {
+                throw $exception;
+            }
+            throw ValidationException::withMessages(['lock_version' => $exception->getMessage() ?: 'Draf telah berubah. Periksa isian dan simpan kembali.'])
+                ->redirectTo(route('sop.review.show', $version));
+        }
+        if (! $html) {
+            return response()->json($this->workflow->detail($actor, $document));
+        }
+
+        return $submit
+            ? redirect()->route('pengelolaan.dalam-pengajuan')
+            : redirect()->route('sop.review.show', $version)->with('review_status', 'Perubahan draf disimpan.');
     }
 
     public function revise(Request $request, string $version): JsonResponse|RedirectResponse
@@ -93,7 +136,13 @@ class SopVersionController extends Controller
             return redirect()->route('sop.revisions.edit', $document->id);
         }
 
-        return response()->json($this->workflow->detail($actor, $document));
+        if (! $this->wantsHtml($request)) {
+            return response()->json($this->workflow->detail($actor, $document));
+        }
+
+        return $document->workflow_status === 'DRAFT'
+            ? redirect()->route('sop.review.show', $document->id)
+            : redirect()->route('pengelolaan.dalam-pengajuan');
     }
 
     public function editRevision(Request $request, string $version): View|RedirectResponse
@@ -109,12 +158,14 @@ class SopVersionController extends Controller
         return view('pengelolaan.edit-revisi', ['revision' => $this->workflow->detail($actor, $document)]);
     }
 
-    public function submit(SaveSopVersionRequest $request, string $version): JsonResponse
+    public function submit(SaveSopVersionRequest $request, string $version): JsonResponse|RedirectResponse
     {
         $actor = $request->user();
         $document = $this->workflow->submit($actor, $version, (int) $request->validated('lock_version'));
 
-        return response()->json($this->workflow->detail($actor, $document));
+        return $this->wantsHtml($request)
+            ? redirect()->route('pengelolaan.dalam-pengajuan')
+            : response()->json($this->workflow->detail($actor, $document));
     }
 
     public function verifyApproval(Request $request, string $token): JsonResponse
@@ -133,6 +184,11 @@ class SopVersionController extends Controller
         }
 
         abort(404);
+    }
+
+    private function wantsHtml(Request $request): bool
+    {
+        return $request->prefers(['application/json', 'text/html']) === 'text/html';
     }
 
     private function summary(object $version): object
