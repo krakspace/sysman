@@ -54,12 +54,7 @@
                     <strong>Catatan revisi dari {{ $step->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $step->position }}</strong>
                     <p class="mb-0 text-break">{{ $step->note }}</p>
                 </div>
-                @include('pengelolaan.review-edit-form', ['inModal' => false])
-                <form method="post" action="{{ route('sop.review.update', $document->id) }}" class="my-3">
-                    @csrf
-                    <input type="hidden" name="event_id" value="{{ $history->first()->id ?? 0 }}">
-                    <x-button variant="primary" type="submit" name="action" value="resubmit">Ajukan ulang</x-button>
-                </form>
+                @include('partials.sop.open-revision', ['versionId' => $document->id])
             @endif
             @isset($unitAccess)
                 @include('partials.sop.unit-access-status', ['unitAccess' => $unitAccess, 'document' => $document])

@@ -30,7 +30,7 @@
         @if ($canEdit)
             @include('pengelolaan.review-edit-form', ['inModal' => true])
         @elseif ($detail['can_revise'])
-            <x-button :href="route('sop.review.show', $document->id)">Lihat catatan revisi</x-button>
+            @include('partials.sop.open-revision', ['versionId' => $document->id])
         @else
             <p class="text-secondary mb-0">Belum ada tindakan edit untuk akun Anda pada tahap ini.</p>
         @endif

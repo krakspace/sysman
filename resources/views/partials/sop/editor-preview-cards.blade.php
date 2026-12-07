@@ -31,7 +31,10 @@
 
             <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <span id="stepLabel" class="small text-muted fw-medium"></span>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    @if ($saveRevision ?? false)
+                        <x-button id="saveRevisionBtn" class="btn-sm">Simpan revisi</x-button>
+                    @endif
                     <x-button id="prevStep" class="btn-sm px-3" hidden>
                         Kembali
                     </x-button>

@@ -14,6 +14,7 @@ use App\Services\SopActivity;
 use App\Services\SopApprovalPreview;
 use App\Services\SopApprovalWorkflow;
 use App\Services\SopProcedure;
+use App\Services\SopQueries;
 use App\Services\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
@@ -28,11 +29,12 @@ class SopSubmissionController extends Controller
 {
     public function __construct(private SopVersionWorkflow $versions, private SopActivity $activity, private SopApprovalPreview $approvalPreview) {}
 
-    public function draft(Request $request, SopApprovalWorkflow $workflow): View
+    public function draft(Request $request, SopApprovalWorkflow $workflow, SopQueries $queries): View
     {
         $people = $this->eligible($request);
 
         return view('pengelolaan.draf-sop', [
+            'revisions' => $queries->pendingRevisions($request)->orderByDesc('v.updated_at')->orderBy('v.id')->simplePaginate(25, pageName: 'revisi'),
             'approvalSettings' => $workflow->draftSettings($request->user('web')),
             'organizations' => $this->organizations($request),
             'relatedUnitOptions' => $this->versions->organizations(),

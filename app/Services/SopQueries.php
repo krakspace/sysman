@@ -65,6 +65,30 @@ class SopQueries
         return $this->ownOrganization($request, $query, 'm.organization_id');
     }
 
+    public function pendingRevisions(Request $request): Builder
+    {
+        $user = $request->user();
+        $organization = SopVersionWorkflow::organization($user);
+        $query = $this->versions->versions()
+            ->leftJoin('sop_versions as draft', 'draft.previous_version_id', '=', 'v.id')
+            ->leftJoin('sop_lifecycle_actions as requested', fn ($join) => $join
+                ->on('requested.version_id', '=', 'v.id')->where('requested.action', 'request_revision'))
+            ->where(fn (Builder $source) => $source->where('v.workflow_status', 'NEEDS_REVISION')
+                ->orWhere(fn (Builder $published) => $published->where('v.document_status', 'ACTIVE')->whereNotNull('requested.id')))
+            ->where(fn (Builder $open) => $open->whereNull('draft.id')
+                ->orWhere(fn (Builder $editable) => $editable->where('draft.workflow_status', 'DRAFT')->whereNull('draft.document_status')))
+            ->select(['v.id', 's.number', 'v.revision', 'draft.id as draft_id', 'requested.note as request_note'])
+            ->selectRaw('coalesce(draft.title, v.title) as title')
+            ->selectSub(DB::table('sop_review_events')->select('note')->whereColumn('version_id', 'v.id')
+                ->whereIn('action', ['return', 'return_establishment'])->latest('id')->limit(1), 'return_note');
+
+        if (! $user->isAdministrator()) {
+            $organization !== '' ? $query->where('s.organization_id', $organization) : $query->where('s.created_by', $user->id);
+        }
+
+        return $query;
+    }
+
     public function ownOrganization(Request $request, Builder $query, string $column): Builder
     {
         if (EnsureSuperAdmin::allows($request)) {

@@ -34,7 +34,7 @@
             <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>
                     <h1 class="page-title" id="draftListHeading" tabindex="-1">Draf SOP</h1>
-                    <p class="text-secondary mb-0 mt-1">Buat SOP baru atau lanjutkan draf yang tersimpan di browser ini.</p>
+                    <p class="text-secondary mb-0 mt-1">Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.</p>
                 </div>
                 <x-button id="newDraftBtn" variant="primary" class="d-inline-flex align-items-center gap-2">
                     <i data-icon="plus"></i>
@@ -49,9 +49,36 @@
                 @endif
             </div>
 
+            @if ($revisions->isNotEmpty() || $revisions->hasPages())
+                <section class="card mb-3" aria-labelledby="revisionsTitle">
+                    <div class="card-header"><h2 class="card-title" id="revisionsTitle">SOP perlu revisi</h2></div>
+                    <ul class="list-group list-group-flush">
+                        @foreach ($revisions as $revision)
+                            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                <div class="text-break">
+                                    <strong>{{ $revision->title }}</strong>
+                                    <span class="badge bg-warning-lt">Perlu revisi</span>
+                                    <div class="text-secondary">{{ $revision->number }} · Revisi {{ $revision->revision + 1 }}</div>
+                                    <div class="mt-2"><strong>Catatan revisi</strong></div>
+                                    <p class="sop-note mb-0">{{ $revision->return_note ?? $revision->request_note ?? 'Catatan tidak tersedia.' }}</p>
+                                </div>
+                                @if ($revision->draft_id)
+                                    <x-button :href="route('sop.revisions.edit', $revision->draft_id)">Lanjutkan revisi</x-button>
+                                @else
+                                    @include('partials.sop.open-revision', ['versionId' => $revision->id])
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                    @if ($revisions->hasPages())
+                        <div class="card-footer">{{ $revisions->links() }}</div>
+                    @endif
+                </section>
+            @endif
+
             <section class="card mb-3" aria-labelledby="draftTableTitle">
                 <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <h2 id="draftTableTitle" class="card-title">Draf tersimpan</h2>
+                    <h2 id="draftTableTitle" class="card-title">Draf tersimpan di browser ini</h2>
                     <div id="draftSearch" class="sop-draft-search" hidden>
                         <label for="draftSearchInput" class="visually-hidden">Cari draf SOP</label>
                         <input id="draftSearchInput" type="search" class="form-control form-control-sm" placeholder="Cari judul, nomor, atau unit">

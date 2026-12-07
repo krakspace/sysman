@@ -87,6 +87,8 @@ Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::cl
     ->name('pengelolaan.draf-sop.submit');
 
 Route::middleware('auth:web')->group(function () {
+    Route::get('/pengelolaan/draf-sop/revisi/{version}', [SopVersionController::class, 'editRevision'])
+        ->whereUuid('version')->name('sop.revisions.edit');
     Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->whereUuid('version')
         ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
 

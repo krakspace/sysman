@@ -114,7 +114,7 @@
                                         <x-button class="btn-sm" aria-haspopup="dialog" data-review-modal="editReviewDialog"
                                             :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'edit'])">Edit draf</x-button>
                                     @elseif ($canRevise)
-                                        <x-button variant="primary" class="btn-sm" :href="route('sop.review.show', $version->id)">Revisi SOP</x-button>
+                                        @include('partials.sop.open-revision', ['versionId' => $version->id])
                                     @endif
                                     @if ($canDecide || $canReturnEstablishment)
                                         <x-button variant="danger" class="btn-sm" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"

@@ -7,8 +7,10 @@ use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
 use App\Http\Requests\SopVersion\SaveSopVersionRequest;
 use App\Services\SopActivity;
 use App\Services\SopVersionWorkflow;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -82,12 +84,29 @@ class SopVersionController extends Controller
         return response()->json($this->workflow->detail($actor, $document));
     }
 
-    public function revise(Request $request, string $version): JsonResponse
+    public function revise(Request $request, string $version): JsonResponse|RedirectResponse
     {
         $actor = $request->user();
         $document = $this->workflow->revise($actor, $version);
 
+        if ($request->boolean('open_editor') && ! $request->expectsJson()) {
+            return redirect()->route('sop.revisions.edit', $document->id);
+        }
+
         return response()->json($this->workflow->detail($actor, $document));
+    }
+
+    public function editRevision(Request $request, string $version): View|RedirectResponse
+    {
+        $actor = $request->user();
+        $document = $this->workflow->allowedVersion($actor, $version);
+        abort_unless($this->workflow->owns($actor, $document), 403);
+        abort_unless($document->previous_version_id !== null, 404);
+        if ($document->workflow_status !== 'DRAFT' || $document->document_status !== null) {
+            return redirect()->route('pengelolaan.dalam-pengajuan');
+        }
+
+        return view('pengelolaan.edit-revisi', ['revision' => $this->workflow->detail($actor, $document)]);
     }
 
     public function submit(SaveSopVersionRequest $request, string $version): JsonResponse

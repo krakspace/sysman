@@ -9,6 +9,7 @@
   const summaryPage = pageMode === "dashboard";
   const submissionsPage = pageMode === "submissions";
   const publishedPdfPage = pageMode === "published-pdf";
+  const revisionDraft = pageMode === "revision-draft";
   const reviewStages = ["Kepala Unit", "Atasan", "Direktur"];
   const sopStatus = window.sopStatusCodes;
   const recordStatusNames = new Map(Object.entries(sopStatus).map(([name, code]) => [code, name]));
@@ -258,9 +259,9 @@
   }
 
   const localSubmissions = get("localSubmissions");
-  let records = publishedPdfPage || (submissionsPage && !localSubmissions) ? [] : loadRecords();
+  let records = revisionDraft || publishedPdfPage || (submissionsPage && !localSubmissions) ? [] : loadRecords();
   window.addEventListener("storage", event => {
-    if (publishedPdfPage) return;
+    if (revisionDraft || publishedPdfPage) return;
     if (event.key !== STORAGE_KEY && event.key !== null && (organizationScope || event.key !== LEGACY_STORAGE_KEY)) return;
     if (summaryPage) {
       refreshDashboard();
@@ -418,6 +419,11 @@
   }
 
   function persistActiveEdit() {
+    if (revisionDraft) {
+      hasUnsavedDraftChanges = true;
+      get("save").textContent = "Perubahan belum disimpan";
+      return false;
+    }
     if (pageMode === "needs_revision") {
       if (editingRevision) editingRevision.dirty = true;
       get("save").textContent = "Perubahan disimpan saat revisi diajukan";
@@ -629,7 +635,7 @@
       el.id = id;
       el.name = id;
       el.required = required;
-      el.readOnly = id === "number" && pageMode === "needs_revision";
+      el.readOnly = id === "number" && (revisionDraft || pageMode === "needs_revision");
       el.maxLength = max || 30000;
       el.value = data[id] || "";
       el.addEventListener("input", () => changed(id, el.value, el));
@@ -666,7 +672,7 @@
     const nextBtn = get("next");
     if (nextBtn) {
       nextBtn.textContent = i === 0 ? "Lanjut ke Isi SOP" : "Simpan Draf";
-      if (pageMode === "draft" || pageMode === "needs_revision") {
+      if (pageMode === "draft" || pageMode === "needs_revision" || revisionDraft) {
         nextBtn.hidden = i !== 0;
         get("submitSopBtn").hidden = i === 0;
       }
@@ -680,7 +686,7 @@
   function valid() {
     for (const [i, s] of sections.entries()) {
       for (const [id, name, , required] of s.fields) {
-        if (id === "number" && pageMode === "draft") continue;
+        if (id === "number" && (pageMode === "draft" || revisionDraft)) continue;
         const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
         const val = organizationField ? data.organizationId || "" : id === "procedure" ? procedureText(data.procedure) : data[id] || "";
         if (required && !val.trim()) {
@@ -1436,6 +1442,67 @@
   const submitSopBtn = get("submitSopBtn");
   if (submitSopBtn) submitSopBtn.onclick = submitCurrentSop;
 
+  if (revisionDraft) {
+    const stored = JSON.parse(root.dataset.revisionDocument) || {};
+    data = sanitizeData({ ...stored, procedure: stored.procedure ?? { ops: stored.ops },
+      title: root.dataset.title, number: root.dataset.number, revision: root.dataset.revision });
+    switchStep(0);
+    updateActiveDocBadge();
+    refreshPreview();
+    let lockVersion = Number(root.dataset.lockVersion);
+    const editor = get("editorCard");
+    const status = get("save");
+    const error = get("revisionError");
+    status.textContent = "Revisi tersimpan";
+
+    async function sendRevision(url, method, changes = {}) {
+      const response = await fetch(url, {
+        method, headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": root.dataset.csrf },
+        body: JSON.stringify({ lock_version: lockVersion, ...changes }), signal: pageSignal
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !Number.isInteger(result?.lock_version)) {
+        const validation = Object.values(result?.errors || {}).flat().join(" ");
+        throw new Error(validation || (response.status === 409 ? "Revisi sudah berubah. Salin perubahan Anda lalu muat ulang." :
+          "Revisi gagal diproses. Periksa koneksi dan coba kembali."));
+      }
+      lockVersion = result.lock_version;
+    }
+
+    async function saveRevision(submit) {
+      if (editor.inert || (submit && !valid())) return;
+      editor.inert = true;
+      error.hidden = true;
+      try {
+        if (hasUnsavedDraftChanges) {
+          const { title, unit, definition, purpose, policy, procedure, related } = data;
+          await sendRevision(root.dataset.saveUrl, "PATCH", {
+            document: JSON.stringify({ title, unit, definition, purpose, policy, procedure, related })
+          });
+          hasUnsavedDraftChanges = false;
+          status.textContent = "Revisi tersimpan";
+        }
+        if (submit) {
+          await sendRevision(root.dataset.submitUrl, "POST");
+          const url = new URL(root.dataset.submissionsUrl);
+          url.searchParams.set("q", data.number || data.title);
+          window.location.assign(url);
+        }
+      } catch (failure) {
+        if (!pageSignal?.aborted) {
+          error.textContent = failure.message;
+          error.hidden = false;
+          error.scrollIntoView({ block: "nearest" });
+        }
+      } finally {
+        editor.inert = false;
+      }
+    }
+
+    get("saveRevisionBtn").onclick = () => saveRevision(false);
+    submitSopBtn.onclick = () => saveRevision(true);
+  }
+
   const searchInput = get("draftSearchInput");
   if (searchInput) {
     searchInput.addEventListener("input", () => {
@@ -1568,7 +1635,7 @@
         if (!dialog.open || !body.contains(loading)) return;
         const form = dialog.querySelector("template").content.firstElementChild.cloneNode(true);
         url.searchParams.delete("panel");
-        form.action = url.href;
+        form.setAttribute("action", url.href);
         form.elements.namedItem("_token").value = values.csrf_token;
         form.elements.namedItem("event_id").value = values.event_id;
 
@@ -1600,7 +1667,7 @@
           close.disabled = submit.disabled = true;
           error.hidden = true;
           try {
-            const response = await fetch(form.action, {
+            const response = await fetch(url, {
               method: "POST",
               headers: { Accept: "application/json" },
               body: payload

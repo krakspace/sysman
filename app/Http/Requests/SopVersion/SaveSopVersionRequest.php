@@ -10,6 +10,10 @@ class SaveSopVersionRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        $document = $this->input('document');
+        if (is_string($document)) {
+            $this->merge(['document' => strlen($document) <= 2000000 ? json_decode($document, true, 64) : null]);
+        }
         if (is_string($this->input('visibility'))) {
             $this->merge(['visibility' => strtolower($this->input('visibility'))]);
         }
