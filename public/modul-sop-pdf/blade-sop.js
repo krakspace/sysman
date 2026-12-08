@@ -1,0 +1,1903 @@
+(() => {
+  const root = document.getElementById("sop-module-root");
+  if (!root) return;
+  const pageSignal = window.appPageSignal;
+
+  window.SOP_PDF_LIB_URL = root.dataset.pdfLibUrl || "/modul-sop-pdf/assets/pdf-lib.min.js";
+
+  const pageMode = root.dataset.pageMode || "draft";
+  const canSaveLocalDraft = pageMode === "draft" && root.hasAttribute("data-local-draft-save");
+  const summaryPage = pageMode === "dashboard";
+  const submissionsPage = pageMode === "submissions";
+  const publishedPdfPage = pageMode === "published-pdf";
+  const revisionDraft = pageMode === "revision-draft";
+  const reviewStages = ["Kepala Unit", "Atasan", "Direktur"];
+  const sopStatus = window.sopStatusCodes;
+  const recordStatusNames = new Map(Object.entries(sopStatus).map(([name, code]) => [code, name]));
+  const reviewStatus = window.sopReviewStatus;
+  const reviewLabels = {
+    [reviewStatus.Pending]: "Menunggu",
+    [reviewStatus.Approved]: "Disetujui",
+    [reviewStatus.Revision]: "Perlu revisi",
+    [reviewStatus.Rejected]: "Ditolak"
+  };
+  const legacyReviewStatuses = new Map([
+    ["pending", reviewStatus.Pending],
+    ["approved", reviewStatus.Approved],
+    ["revision", reviewStatus.Revision],
+    ["rejected", reviewStatus.Rejected]
+  ]);
+  const legacySignatureRole = "Tanda tangan Direktur (simulasi)";
+  const legacyExamples = new Map([
+    ["sop-seed-draft-1", ["Pro_KM.75.003", "Permohonan Pengembangan Sistem Aplikasi"]],
+    ["sop-seed-review-1", ["Pro_KM.75.008", "Pengelolaan Hak Akses Pengguna Sistem Informasi Rumah Sakit"]],
+    ["sop-seed-revision-1", ["Pro_KM.75.012", "Pencadangan (Backup) dan Pemulihan Basis Data"]]
+  ]);
+  const libraryStatuses = {
+    [sopStatus.signed]: "Berlaku",
+    [sopStatus.superseded]: "Tergantikan",
+    [sopStatus.expired]: "Kedaluwarsa",
+    [sopStatus.revoked]: "Dicabut",
+    [sopStatus.archived]: "Diarsipkan"
+  };
+  const organizationOptions = JSON.parse(root.dataset.organizationOptions || "{}");
+  const relatedUnitOptions = JSON.parse(root.dataset.relatedUnitOptions || "{}");
+  const relatedUnits = window.sopRelatedUnits;
+  const organizationScope = root.dataset.organizationScope;
+  const STORAGE_KEY = "sysman.sop.records.v3" + (organizationScope ? ":" + organizationScope : "");
+  const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
+  const ORG_NAME = typeof FIXED_ORGANIZATION === "string" ? FIXED_ORGANIZATION : "PT Krakatau Medika";
+
+  const glyphs = {
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2q-1.2.7-1.2 2.1m0 3h.01"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+    file: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 3h5"/>',
+    edit: '<path d="M12 4H5v16h14v-8M10 14l1-4 7-7 3 3-7 7z"/>',
+    id: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M5.5 15q3-4 6 0M14 10h4m-4 4h3"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="2.7"/>',
+    expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/>',
+    left: '<path d="m14 6-6 6 6 6"/>',
+    right: '<path d="m10 6 6 6-6 6"/>',
+    x: '<path d="m6 6 12 12M18 6 6 18"/>',
+    check: '<path d="m8.5 12 2.4 2.5 4.8-5"/><circle cx="12" cy="12" r="9"/>',
+    save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3m-7 3v7m4-7v7m4-7v7M6 7l1 13h10l1-13"/>',
+    send: '<path d="m21 3-6.5 18-3.5-7-7-3.5z"/><path d="M21 3 11 10.5"/>',
+    alert: '<path d="M12 3 2.5 20h19z"/><path d="M12 9v5m0 3.2h.01"/>',
+    folder: '<path d="M3 6.5h6l2 2.5h10v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>'
+  };
+
+  const get = (id) => document.getElementById(id);
+  function icon(name) {
+    return '<svg class="sop-ico" viewBox="0 0 24 24" aria-hidden="true">' + (glyphs[name] || "") + "</svg>";
+  }
+
+  function hydrateIcons(scope = document) {
+    scope.querySelectorAll("[data-icon]").forEach((el) => {
+      el.outerHTML = icon(el.dataset.icon);
+    });
+  }
+  hydrateIcons(root);
+  document.querySelectorAll(".sop-dialog").forEach((d) => hydrateIcons(d));
+
+  function normalizeRevision(rev) {
+    const num = parseInt(String(rev ?? "1"), 10);
+    return Number.isFinite(num) && num >= 1 ? String(num) : "1";
+  }
+
+  function nextRevisionNumber(rev) {
+    return String((parseInt(normalizeRevision(rev), 10) || 1) + 1);
+  }
+
+  function blankData(revision = "1") {
+    return {
+      title: "",
+      number: "",
+      revision: normalizeRevision(revision),
+      unit: "",
+      organization: ORG_NAME,
+      definition: "",
+      purpose: "",
+      policy: "",
+      procedure: plainProcedure(""),
+      related: relatedUnits?.defaultValue || ""
+    };
+  }
+
+  function sanitizeData(raw) {
+    if (!raw || typeof raw !== "object") return blankData();
+    const clean = blankData(raw.revision);
+    clean.organization = ORG_NAME;
+    if (Object.hasOwn(organizationOptions, raw.organizationId)) {
+      clean.organizationId = raw.organizationId;
+    }
+    if (raw.unitSettings && ["Private", "Public"].includes(raw.unitSettings.visibility)) {
+      clean.unitSettings = { visibility: raw.unitSettings.visibility };
+      for (const field of ["private_unit_ids", "invited_unit_ids"]) {
+        const selections = raw.unitSettings[field];
+        if (Array.isArray(selections)) {
+          clean.unitSettings[field] = [...new Set(selections.filter(id => typeof id === "string"))];
+        }
+      }
+    }
+    for (const section of sections) {
+      for (const [id, , , , max] of section.fields) {
+        if (id !== "procedure" && typeof raw[id] === "string") {
+          clean[id] = raw[id].slice(0, max || 30000);
+        }
+      }
+    }
+    if (relatedUnits && !clean.related.trim()) clean.related = relatedUnits.defaultValue;
+    clean.procedure = cleanProcedure(raw.procedure);
+    return clean;
+  }
+
+  function makeId() {
+    return "sop-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+  }
+
+  function cleanLegacyRecords(records) {
+    const byId = new Map(records.filter(record => record?.id).map(record => [record.id, record]));
+    let changed = false;
+    const remaining = records.filter(record => {
+      const visited = new Set();
+      let current = record;
+      while (current?.id && !visited.has(current.id)) {
+        visited.add(current.id);
+        const example = legacyExamples.get(current.id);
+        if (example) {
+          const [number, title] = example;
+          const matches = item => item.data?.number === number && item.data?.title === title;
+          if (matches(current) && matches(record)) {
+            changed = true;
+            return false;
+          }
+        }
+        current = byId.get(current.parentId);
+      }
+      return true;
+    }).map(record => {
+      if (!Array.isArray(record?.decisions) || !record.decisions.some(decision => decision?.role === legacySignatureRole)) {
+        return record;
+      }
+      changed = true;
+      const signed = record.status === sopStatus.signed;
+      return {
+        ...record,
+        status: signed ? sopStatus.approved : record.status,
+        effectiveAt: signed ? null : record.effectiveAt,
+        decisions: record.decisions.filter(decision => decision?.role !== legacySignatureRole)
+      };
+    });
+
+    return { records: remaining, changed };
+  }
+
+  let lastStoredSnapshot = null;
+
+  function loadRecords() {
+    try {
+      lastStoredSnapshot = localStorage.getItem(STORAGE_KEY);
+      const raw = lastStoredSnapshot ?? (organizationScope ? null : localStorage.getItem(LEGACY_STORAGE_KEY));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          let migratedStatuses = lastStoredSnapshot === null;
+          const normalized = parsed.map(record => {
+            if (typeof record?.status !== "string" || !Object.hasOwn(sopStatus, record.status)) return record;
+            migratedStatuses = true;
+            return { ...record, status: sopStatus[record.status] };
+          });
+          const { records: cleaned, changed } = cleanLegacyRecords(normalized);
+          const validRecords = cleaned.filter(record => record &&
+            typeof record.id === "string" && recordStatusNames.has(record.status));
+          if (summaryPage) return validRecords;
+
+          let migratedDecisions = false;
+          const loaded = validRecords
+            .map((r) => ({
+              id: r.id,
+              status: r.status,
+              backup: r.backup ?? null,
+              parentId: r.parentId || null,
+              parentRevision: r.parentRevision || null,
+              childDraftId: r.childDraftId || null,
+              updatedAt: r.updatedAt || new Date().toISOString(),
+              submittedAt: r.submittedAt || null,
+              effectiveAt: r.effectiveAt || null,
+              statusNote: r.statusNote || null,
+              reviewers: Array.isArray(r.reviewers) ? r.reviewers.filter(reviewer => reviewer && typeof reviewer.id === "string" && typeof reviewer.name === "string") : [],
+              decisions: Array.isArray(r.decisions) ? r.decisions.map(decision => {
+                if (!decision || Number.isInteger(decision.status)) return decision;
+                migratedDecisions = true;
+                const status = decision.status == null ? reviewStatus.Approved
+                  : legacyReviewStatuses.get(decision.status) ?? reviewStatus.Pending;
+                return { ...decision, status };
+              }) : [],
+              revisionNote: r.revisionNote || null,
+              data: sanitizeData(r.data)
+            }));
+          if (!submissionsPage) {
+            if (migratedDecisions) saveRecords(loaded);
+            else if (migratedStatuses || changed) saveRecords(cleaned);
+          }
+          return loaded;
+        }
+      }
+    } catch {}
+    return [];
+  }
+
+  function saveRecords(list) {
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== lastStoredSnapshot) return false;
+      const snapshot = JSON.stringify(list);
+      localStorage.setItem(STORAGE_KEY, snapshot);
+      lastStoredSnapshot = snapshot;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function formatTimestamp(iso) {
+    if (!iso) return "—";
+    try {
+      return new Intl.DateTimeFormat("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(new Date(iso));
+    } catch {
+      return "—";
+    }
+  }
+
+  const localSubmissions = get("localSubmissions");
+  let records = revisionDraft || publishedPdfPage || (submissionsPage && !localSubmissions) ? [] : loadRecords();
+  window.addEventListener("storage", event => {
+    if (revisionDraft || publishedPdfPage) return;
+    if (event.key !== STORAGE_KEY && event.key !== null && (organizationScope || event.key !== LEGACY_STORAGE_KEY)) return;
+    if (summaryPage) {
+      refreshDashboard();
+      return;
+    }
+    if (submissionsPage) {
+      if (localSubmissions) {
+        records = loadRecords();
+        renderLocalSubmissions();
+      }
+      return;
+    }
+    const previous = findRecord(activeRecordId);
+    records = loadRecords();
+    if (pageMode === "draft") {
+      const current = findRecord(activeRecordId);
+      if (previous && (current?.status !== sopStatus.draft || previous.updatedAt !== current.updatedAt)) {
+        if (hasUnsavedDraftChanges) {
+          notify("Draf berubah di tab lain. Salin perubahan yang belum tersimpan sebelum membuka ulang draf.");
+          hasDraftConflict = true;
+        } else if (current?.status === sopStatus.draft) {
+          loadRecordIntoWorkspace(current);
+          notify("Draf diperbarui dari tab lain.");
+        } else {
+          showDraftList();
+          notify("Draf ini sudah tidak ada dalam daftar draf.");
+        }
+      }
+      renderDraftList();
+      return;
+    }
+    document.querySelectorAll("dialog[open]:not(#revisionEditor)").forEach(dialog => dialog.close());
+    if (pageMode === "needs_revision") renderNeedsRevisionTable();
+    else if (pageMode === "in_review") renderInReviewTable();
+    else if (pageMode === "library") renderCatalog();
+  }, { signal: pageSignal });
+  if (summaryPage) {
+    renderDashboard();
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) refreshDashboard();
+    }, { signal: pageSignal });
+    return;
+  }
+
+  let activeRecordId = null;
+  let data = blankData();
+  let modalPreviewData = null;
+  let step = 0;
+  let pageIndex = 0;
+  let pages = [];
+  let timer;
+  let feedbackTimer;
+  let procedureField = null;
+  let quillInstance = null;
+  let editingRevision = null;
+  let pendingReviewId = null;
+  let searchQuery = "";
+  let hasUnsavedDraftChanges = false;
+  let hasDraftConflict = false;
+
+  pageSignal?.addEventListener("abort", () => {
+    clearTimeout(timer);
+    clearTimeout(feedbackTimer);
+  }, { once: true });
+
+  function recordsByStatus(status) {
+    return records.filter((r) => r.status === status);
+  }
+
+  function refreshDashboard() {
+    records = loadRecords();
+    renderDashboard();
+  }
+
+  function renderDashboard() {
+    const draft = root.querySelector('[data-sop-count="draft"]') ? listedDrafts().length : 0;
+    const inProgress = draft + localPendingSubmissions().length;
+    const totals = { draft, "in-progress": inProgress, total: inProgress };
+    const format = new Intl.NumberFormat("id-ID");
+    root.querySelectorAll("[data-sop-count][data-base-count]").forEach(counter => {
+      counter.textContent = format.format(totals[counter.dataset.sopCount] + Number(counter.dataset.baseCount));
+    });
+  }
+
+  function localPendingSubmissions() {
+    const canViewReviews = root.dataset.canViewReviews === "1";
+    const canViewRevisions = root.dataset.canViewRevisions === "1";
+    return records.filter(record =>
+      (canViewReviews && [sopStatus.in_review, sopStatus.approved].includes(record.status)) ||
+      (canViewRevisions && isRevisionSource(record))
+    );
+  }
+
+  function findRecord(id) {
+    return records.find((r) => r.id === id) || null;
+  }
+
+  function notify(message, success = false) {
+    if (pageSignal?.aborted) return;
+    if (success && !document.dispatchEvent(new CustomEvent("sop:feedback", { detail: message, cancelable: true }))) return;
+    const fb = get("feedback");
+    if (!fb) return;
+    fb.textContent = message;
+    fb.classList.toggle("sop-toast-success", success);
+    fb.hidden = false;
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => {
+      fb.hidden = true;
+    }, 4300);
+  }
+
+  function updateActiveDocBadge() {
+    const badge = get("activeDocBadge");
+    if (!badge) return;
+    const rev = normalizeRevision(data.revision);
+    if (!activeRecordId && pageMode === "draft") {
+      badge.textContent = "Draf Baru · Revisi " + rev;
+      badge.className = "badge bg-success-lt text-success";
+    } else {
+      const prefix = data.number?.trim() ? data.number.trim() + " · " : "";
+      badge.textContent = prefix + "Revisi " + rev;
+      badge.className = "badge bg-primary-lt text-primary";
+    }
+  }
+
+  function displayPage() {
+    const paper = get("paper");
+    if (!paper || !pages.length) return;
+    pageIndex = Math.min(Math.max(0, pageIndex), pages.length - 1);
+    paper.replaceChildren(renderSheet(pages[pageIndex]));
+    root.querySelectorAll(".sop-pagecount").forEach((el) => {
+      el.textContent = pageIndex + 1 + " / " + pages.length;
+    });
+    root.querySelectorAll("[data-page]").forEach((el) => {
+      el.disabled = el.dataset.page === "-1" ? pageIndex === 0 : pageIndex === pages.length - 1;
+    });
+  }
+
+  function refreshPreview() {
+    data.organization = ORG_NAME;
+    data.revision = normalizeRevision(data.revision);
+    pages = createLayout(data);
+    displayPage();
+  }
+
+  function clearFieldError(element) {
+    element.removeAttribute("aria-invalid");
+    element.removeAttribute("aria-describedby");
+    element.classList.remove("is-invalid");
+    const container = element.closest(".sop-field");
+    if (container) {
+      container.querySelector(".richtext")?.classList.remove("is-invalid");
+      container.querySelector(".invalid-feedback")?.remove();
+    }
+  }
+
+  function persistActiveEdit() {
+    if (revisionDraft) {
+      hasUnsavedDraftChanges = true;
+      get("save").textContent = "Perubahan belum disimpan";
+      return false;
+    }
+    if (pageMode === "needs_revision") {
+      if (editingRevision) editingRevision.dirty = true;
+      get("save").textContent = "Perubahan disimpan saat revisi diajukan";
+      return false;
+    }
+    const now = new Date().toISOString();
+    data.organization = ORG_NAME;
+    data.revision = normalizeRevision(data.revision);
+
+    const existing = findRecord(activeRecordId);
+    const record = {
+      ...existing,
+      id: activeRecordId || makeId(),
+      status: sopStatus.draft,
+      updatedAt: now,
+      data: structuredClone(data)
+    };
+    const next = existing ? records.map(item => item.id === record.id ? record : item) : [record, ...records];
+    const ok = !hasDraftConflict && saveRecords(next);
+    hasUnsavedDraftChanges = !ok;
+    if (ok) {
+      records = next;
+      if (!activeRecordId) setDraftUrl(record.id);
+      activeRecordId = record.id;
+    }
+    const saveEl = get("save");
+    if (saveEl) {
+      saveEl.innerHTML = ok ? icon("check") + "<span>Tersimpan di browser</span>" : "Perubahan belum tersimpan di browser";
+      saveEl.classList.toggle("text-danger", !ok);
+    }
+    updateActiveDocBadge();
+    return ok;
+  }
+
+  function changed(id, value, element) {
+    data[id] = value;
+    clearFieldError(element);
+    persistActiveEdit();
+    clearTimeout(timer);
+    timer = setTimeout(refreshPreview, 120);
+  }
+
+  function mountProcedure(wrap, label) {
+    if (procedureField && quillInstance) {
+      quillInstance.setContents(data.procedure, "silent");
+      return procedureField;
+    }
+    const editorBox = document.createElement("div");
+    editorBox.className = "richtext";
+    const host = document.createElement("div");
+    editorBox.append(host);
+    label.id = "procedure-label";
+    wrap.append(label, editorBox);
+
+    quillInstance = createProcedureEditor(host);
+    quillInstance.root.id = "procedure";
+    quillInstance.root.setAttribute("role", "textbox");
+    quillInstance.root.setAttribute("aria-labelledby", label.id);
+    quillInstance.root.setAttribute("aria-multiline", "true");
+    quillInstance.root.setAttribute("aria-required", "true");
+    label.onclick = () => quillInstance.focus();
+
+    const labels = {
+      bold: "Tebal",
+      italic: "Miring",
+      underline: "Garis bawah",
+      ordered: "Daftar bernomor",
+      bullet: "Daftar berpoin",
+      clean: "Hapus format"
+    };
+    for (const button of editorBox.querySelectorAll(".ql-toolbar button")) {
+      const name = labels[button.value || button.classList[0].slice(3)];
+      if (name) {
+        button.title = name;
+        button.setAttribute("aria-label", name);
+      }
+    }
+    quillInstance.setContents(data.procedure, "silent");
+    quillInstance.on("text-change", () =>
+      changed("procedure", cleanProcedure(quillInstance.getContents()), quillInstance.root)
+    );
+    procedureField = wrap;
+    return wrap;
+  }
+
+  function renderSystemIdentityStrip() {
+    const box = document.createElement("div");
+    box.className = "col-12";
+    const inner = document.createElement("div");
+    inner.className = "row g-2 p-2 rounded-3 bg-light border mx-0";
+
+    const colOrg = document.createElement("div");
+    colOrg.className = "col-12 col-sm-7";
+    colOrg.innerHTML =
+      '<div class="text-muted" style="font-size:0.75rem;">Instansi (Tetap)</div>' +
+      '<div class="fw-semibold small text-dark" id="fixedOrgDisplay"></div>';
+    colOrg.querySelector("#fixedOrgDisplay").textContent = ORG_NAME;
+
+    const colRev = document.createElement("div");
+    colRev.className = "col-12 col-sm-5";
+    colRev.innerHTML =
+      '<div class="text-muted" style="font-size:0.75rem;">Nomor Revisi (Otomatis Sistem)</div>' +
+      '<div class="fw-semibold small text-primary" id="systemRevisionDisplay"></div>';
+    colRev.querySelector("#systemRevisionDisplay").textContent = "Revisi ke-" + normalizeRevision(data.revision);
+
+    inner.append(colOrg, colRev);
+    box.append(inner);
+    return box;
+  }
+
+  function switchStep(i, focus = false) {
+    const form = get("fields");
+    if (!form) return;
+    step = i;
+    const section = sections[i];
+    relatedUnits?.destroy(form);
+    form.replaceChildren();
+
+    const heading = document.createElement("h3");
+    heading.className = "h6 fw-bold mb-3 text-dark";
+    heading.textContent = section.title;
+
+    const grid = document.createElement("div");
+    grid.className = "row g-3";
+    form.append(heading, grid);
+
+    if (i === 0) {
+      grid.append(renderSystemIdentityStrip());
+    }
+
+    for (const [id, name, type, required, max] of section.fields) {
+      const isHalf = ["number", "unit"].includes(id);
+      const wrap = document.createElement("div");
+      wrap.className = (isHalf ? "col-12 col-md-6" : "col-12") + " sop-field";
+
+      const label = document.createElement("label");
+      label.className = "form-label fw-semibold mb-1";
+      label.htmlFor = id;
+      const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
+      label.textContent = organizationField ? "Organisasi" : name;
+      if (required && !(id === "number" && pageMode === "draft")) {
+        const star = document.createElement("em");
+        star.textContent = " *";
+        star.setAttribute("aria-hidden", "true");
+        label.append(star);
+      }
+
+      if (type === "quill") {
+        grid.append(mountProcedure(wrap, label));
+        continue;
+      }
+
+      if (id === "related") {
+        const select = document.createElement("select");
+        select.id = select.name = id;
+        select.className = "form-select";
+        select.dataset.relatedUnits = "";
+        select.multiple = true;
+        select.required = required;
+        const selected = relatedUnits.fromText(data.related);
+        const units = new Set([relatedUnits.defaultValue, ...Object.values(relatedUnitOptions), ...selected]);
+        for (const unit of units) {
+          select.add(new Option(unit, unit, false, selected.includes(unit)));
+        }
+        wrap.append(label, select);
+        grid.append(wrap);
+        relatedUnits.enhance(select, value => changed(id, value, select));
+        continue;
+      }
+
+      if (organizationField) {
+        const select = document.createElement("select");
+        select.className = "form-select";
+        select.id = id;
+        select.required = true;
+        select.add(new Option("Pilih organisasi", ""));
+        for (const [code, organization] of Object.entries(organizationOptions)) {
+          select.add(new Option(organization, code));
+        }
+        select.value = data.organizationId || "";
+        select.addEventListener("change", () => {
+          data.organizationId = select.value;
+          if (form.querySelector("[data-unit-fields]")) {
+            window.SopUnitAccess.sync(form, select.value);
+            data.unitSettings = window.SopUnitAccess.read(form);
+          }
+          changed("unit", organizationOptions[select.value] || "", select);
+        });
+        wrap.append(label, select);
+        grid.append(wrap);
+        continue;
+      }
+
+      if (id === "number" && pageMode === "draft") {
+        const number = document.createElement("input");
+        number.id = id;
+        number.className = "form-control";
+        number.readOnly = true;
+        number.value = "Dibuat otomatis saat pengajuan";
+        wrap.append(label, number);
+        grid.append(wrap);
+        continue;
+      }
+
+      const el = document.createElement(type === "textarea" ? "textarea" : "input");
+      el.className = "form-control";
+      if (el.tagName === "INPUT") el.type = type;
+      else el.rows = step === 1 ? 3 : 2;
+      el.id = id;
+      el.name = id;
+      el.required = required;
+      el.readOnly = id === "number" && (revisionDraft || pageMode === "needs_revision");
+      el.maxLength = max || 30000;
+      el.value = data[id] || "";
+      el.addEventListener("input", () => changed(id, el.value, el));
+
+      wrap.append(label, el);
+      grid.append(wrap);
+    }
+
+    const unitTemplate = i === 0 && pageMode === "draft" && get("draftUnitSettings");
+    if (unitTemplate) {
+      const settings = unitTemplate.content.firstElementChild.cloneNode(true);
+      grid.append(settings);
+      window.SopUnitAccess.restore(form, data.unitSettings, data.organizationId);
+      settings.addEventListener("change", () => {
+        window.SopUnitAccess.sync(form, data.organizationId);
+        data.unitSettings = window.SopUnitAccess.read(form);
+        persistActiveEdit();
+      });
+    }
+
+    root.querySelectorAll("[data-step]").forEach((b) => {
+      const active = Number(b.dataset.step) === i;
+      b.classList.toggle("active", active);
+      if (active) b.setAttribute("aria-current", "step");
+      else b.removeAttribute("aria-current");
+    });
+
+    const stepLabel = get("stepLabel");
+    if (stepLabel) stepLabel.textContent = "Bagian " + (i + 1) + " dari " + sections.length;
+
+    const prevBtn = get("prevStep");
+    if (prevBtn) prevBtn.hidden = i === 0;
+
+    const nextBtn = get("next");
+    if (nextBtn) {
+      nextBtn.textContent = i === 0 ? "Lanjut ke Isi SOP" : "Simpan Draf";
+      if (pageMode === "draft" || pageMode === "needs_revision" || revisionDraft) {
+        nextBtn.hidden = i !== 0 && !canSaveLocalDraft;
+        const submitBtn = get("submitSopBtn");
+        if (submitBtn) submitBtn.hidden = i === 0;
+      }
+    }
+
+    if (focus) {
+      form.querySelector("input, textarea")?.focus();
+    }
+  }
+
+  function valid() {
+    for (const [i, s] of sections.entries()) {
+      for (const [id, name, , required] of s.fields) {
+        if (id === "number" && (pageMode === "draft" || revisionDraft)) continue;
+        const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
+        const val = organizationField ? data.organizationId || "" : id === "procedure" ? procedureText(data.procedure) : data[id] || "";
+        if (required && !val.trim()) {
+          switchStep(i);
+          const el = get(id);
+          if (!el) return false;
+          el.setAttribute("aria-invalid", "true");
+          if (id === "procedure") {
+            el.closest(".richtext")?.classList.add("is-invalid");
+          } else {
+            el.classList.add("is-invalid");
+          }
+          const msg = document.createElement("div");
+          msg.className = "invalid-feedback d-block";
+          msg.id = id + "-error";
+          msg.textContent = (organizationField ? "Organisasi" : name) + " wajib diisi.";
+          el.closest(".sop-field")?.append(msg);
+          el.setAttribute("aria-describedby", msg.id);
+          el.focus();
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function loadRecordIntoWorkspace(record, focus = false) {
+    if (pageMode === "draft") showDraftEditor("Edit draf SOP", record.id);
+    activeRecordId = record.id;
+    data = structuredClone(record.data);
+    data.organization = ORG_NAME;
+    data.revision = normalizeRevision(data.revision);
+    pageIndex = 0;
+    if (quillInstance) {
+      quillInstance.setContents(data.procedure, "silent");
+    }
+    if (get("fields")) {
+      switchStep(0, focus);
+    }
+    updateActiveDocBadge();
+    refreshPreview();
+  }
+
+  function isRevisionSource(record) {
+    return record?.status === sopStatus.needs_revision
+      || (record?.status === sopStatus.superseded && record.revisionNote && findRecord(record.childDraftId)?.status === sopStatus.draft);
+  }
+
+  function listedDrafts() {
+    return recordsByStatus(sopStatus.draft).filter(item => !isRevisionSource(findRecord(item.parentId)));
+  }
+
+  function renderDraftList() {
+    const list = get("draftList");
+    if (!list) return;
+
+    const drafts = listedDrafts().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const filtered = drafts.filter(({ data: item }) =>
+      [item.title, item.number, item.unit, "revisi " + item.revision, "rev " + item.revision]
+        .join(" ").toLowerCase().includes(searchQuery)
+    );
+    get("draftSearch").hidden = drafts.length < 2 && !searchQuery;
+    const empty = get("draftEmpty");
+    empty.hidden = filtered.length > 0;
+    empty.textContent = searchQuery
+      ? "Tidak ada draf yang cocok dengan pencarian."
+      : "Belum ada draf tersimpan. Pilih Buat draf SOP untuk mulai.";
+
+    list.replaceChildren(...filtered.map(draftListItem));
+  }
+
+  function draftListItem(item) {
+    const row = document.createElement("li");
+    row.className = "list-group-item d-flex flex-wrap align-items-center gap-3";
+    const name = document.createElement("div");
+    name.className = "sop-document-name";
+    name.append(documentTitle(item.data, item.data.unit));
+
+    const updated = document.createElement("time");
+    updated.className = "small text-muted";
+    updated.dateTime = item.updatedAt;
+    updated.textContent = formatTimestamp(item.updatedAt);
+    updated.setAttribute("aria-label", "Diperbarui " + updated.textContent);
+
+    const action = makeButton("Buka draf", () => loadRecordIntoWorkspace(item, true));
+    action.setAttribute("aria-label", "Buka draf " + (item.data.title.trim() || "tanpa judul") + ", revisi " + normalizeRevision(item.data.revision));
+    row.append(name, updated, action);
+    return row;
+  }
+
+  function makeButton(label, handler, variant = "default") {
+    const template = get("sop-button-" + variant);
+    const button = template.content.firstElementChild.cloneNode(true);
+    button.textContent = label;
+    button.addEventListener("click", handler);
+    return button;
+  }
+
+  function documentTitle(documentData, extra = "") {
+    const name = document.createElement("div");
+    const title = document.createElement("strong");
+    title.className = "text-dark";
+    title.textContent = documentData.title.trim() || "Draf tanpa judul";
+    const meta = document.createElement("div");
+    meta.className = "small text-muted";
+    meta.textContent = [documentData.number.trim(), "Revisi " + normalizeRevision(documentData.revision), extra.trim()]
+      .filter(Boolean).join(" · ");
+    name.append(title, meta);
+    return name;
+  }
+
+  function tableCell(content, className = "") {
+    const cell = document.createElement("td");
+    if (className) cell.className = className;
+    if (typeof content === "string") cell.textContent = content;
+    else cell.append(content);
+    return cell;
+  }
+
+  function setDraftUrl(id) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("edit", id);
+    else url.searchParams.delete("edit");
+    if (url.href !== window.location.href) history.replaceState(history.state, "", url);
+  }
+
+  function showDraftEditor(heading, id) {
+    hasUnsavedDraftChanges = false;
+    hasDraftConflict = false;
+    get("draftListView").hidden = true;
+    get("draftSubmitted").hidden = true;
+    get("draftEditorView").hidden = false;
+    get("draftEditorHeading").textContent = heading;
+    get("save").textContent = id ? "Tersimpan di browser" : "Perubahan disimpan otomatis di browser";
+    get("save").classList.remove("text-danger");
+    setDraftUrl(id);
+  }
+
+  function showDraftList(focusTarget = "draftListHeading") {
+    clearTimeout(timer);
+    activeRecordId = null;
+    hasUnsavedDraftChanges = false;
+    hasDraftConflict = false;
+    get("draftEditorView").hidden = true;
+    get("draftListView").hidden = false;
+    setDraftUrl(null);
+    renderDraftList();
+    get(focusTarget).focus();
+  }
+
+  function startFreshDraft() {
+    showDraftEditor("Buat draf SOP");
+    activeRecordId = null;
+    data = blankData("1");
+    pageIndex = 0;
+    switchStep(0, true);
+    if (persistActiveEdit()) {
+      notify("Draf SOP berhasil dibuat.", true);
+    } else {
+      notify("Draf belum tersimpan di browser. Coba lagi.");
+    }
+    refreshPreview();
+  }
+
+  function submitCurrentSop() {
+    if (!valid()) return;
+    if (pageMode === "needs_revision") return submitRevision();
+    if (hasDraftConflict) {
+      notify("Draf berubah di tab lain. Buka versi terbaru sebelum mengajukan.");
+      return;
+    }
+
+    if (!persistActiveEdit()) {
+      notify("Draf gagal disimpan. Periksa penyimpanan browser dan coba lagi.");
+      return;
+    }
+    prepareSubmission();
+    get("submissionDialog").showModal();
+  }
+
+  let prepareSubmission = () => {};
+  const submissionForm = get("submissionForm");
+  if (submissionForm) {
+    const dialog = get("submissionDialog");
+    const error = get("submissionError");
+    const submit = submissionForm.querySelector('[type="submit"]');
+    const cancel = get("cancelSubmission");
+    const approverFields = [...submissionForm.querySelectorAll("[data-submission-approver]")];
+    const jquery = window.jQuery;
+    const hasSelect2 = typeof jquery?.fn.select2 === "function";
+    let approverDraftId;
+
+    if (hasSelect2) {
+      for (const select of approverFields) {
+        const widget = jquery(select).select2({
+          width: "100%",
+          dropdownParent: select.parentElement,
+          maximumSelectionLength: Number(select.dataset.limit),
+          language: "id"
+        });
+        widget.next(".select2").find(".select2-search__field")
+          .attr("aria-label", select.dataset.submissionApprover)
+          .attr("aria-describedby", select.getAttribute("aria-describedby"));
+        widget.on("select2:select", event => {
+          const option = event.params.data.element;
+          if (option) {
+            // FormData takes selected options in document order.
+            select.append(option);
+            widget.trigger("change.select2");
+          }
+        });
+        pageSignal?.addEventListener("abort", () => widget.off("select2:select").select2("destroy"), { once: true });
+      }
+      submissionForm.addEventListener("invalid", event => {
+        const select = event.target;
+        if (!approverFields.includes(select)) return;
+        event.preventDefault();
+        if (submissionForm.querySelector(":invalid") !== select) return;
+        error.textContent = "Pilih minimal satu " + select.dataset.submissionApprover + ".";
+        error.hidden = false;
+        jquery(select).select2("open");
+      }, true);
+    }
+
+    prepareSubmission = () => {
+      window.SopUnitAccess.restore(submissionForm, data.unitSettings, data.organizationId);
+      if (approverDraftId === activeRecordId) return;
+      approverDraftId = activeRecordId;
+      error.hidden = true;
+      for (const select of approverFields) {
+        const key = select.name === "reviewers" ? "defaultReviewers" : "defaultEstablishers";
+        const defaults = JSON.parse(root.dataset[key] || "[]");
+        const options = new Map([...select.options].map(option => [option.value, option]));
+        for (const option of options.values()) option.selected = false;
+        for (const id of defaults.filter(id => options.has(id)).slice(0, Number(select.dataset.limit))) {
+          const option = options.get(id);
+          option.selected = true;
+          select.append(option);
+        }
+        if (hasSelect2) jquery(select).trigger("change.select2");
+      }
+    };
+
+    submissionForm.addEventListener("change", event => {
+      if (!event.target.matches("[data-private-visibility]") && !event.target.closest("[data-unit-fields]")) return;
+      window.SopUnitAccess.sync(submissionForm, data.organizationId);
+      data.unitSettings = window.SopUnitAccess.read(submissionForm);
+      persistActiveEdit();
+    });
+
+    cancel.onclick = () => dialog.close();
+    dialog.addEventListener("cancel", event => {
+      if (submit.disabled) event.preventDefault();
+    });
+
+    submissionForm.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled || !activeRecordId || hasDraftConflict) return;
+      const form = new FormData(submissionForm);
+      const invalidApprover = approverFields.find(select => {
+        const ids = form.getAll(select.name);
+        return (select.required && ids.length === 0) || ids.length > Number(select.dataset.limit) || new Set(ids).size !== ids.length;
+      });
+      if (invalidApprover) {
+        error.textContent = invalidApprover.required
+          ? "Pilih 1–" + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + "."
+          : "Pilih maksimal " + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + ".";
+        error.hidden = false;
+        return;
+      }
+      const draftId = activeRecordId;
+      const document = Object.fromEntries(
+        ["title", "unit", "definition", "purpose", "policy", "procedure", "related"]
+          .map(field => [field, data[field]])
+      );
+      const payload = {
+        draft_key: draftId,
+        document: JSON.stringify(document),
+        visibility: form.get("visibility"),
+        organization_id: data.organizationId || null,
+        reviewers: form.getAll("reviewers"),
+        establishers: form.getAll("establishers")
+      };
+      if (form.has("private_unit_ids_present")) payload.private_unit_ids = form.getAll("private_unit_ids[]");
+      if (form.has("invited_unit_ids_present")) payload.invited_unit_ids = form.getAll("invited_unit_ids[]");
+      const unitFields = submissionForm.querySelector("[data-unit-fields]");
+      const privateVisibility = submissionForm.querySelector("[data-private-visibility]");
+      error.hidden = true;
+      submit.disabled = cancel.disabled = true;
+      unitFields.inert = privateVisibility.disabled = true;
+      approverFields.forEach(select => { select.disabled = true; });
+      try {
+        const response = await fetch(submissionForm.action, {
+          method: "POST",
+          headers: { "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": form.get("_token") },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || !result?.number) {
+          throw new Error(Object.values(result?.errors || {}).flat().join(" ") || "Pengajuan gagal disimpan.");
+        }
+        const next = records.filter(item => item.id !== draftId);
+        saveRecords(next);
+        records = next;
+        if (pageSignal?.aborted) return;
+        dialog.close();
+        submissionForm.reset();
+        get("draftSearchInput").value = searchQuery = "";
+        get("draftSubmittedMessage").textContent = result.awaiting_reviewer
+          ? "SOP " + result.number + " masuk ke Dalam Pengajuan dan menunggu penugasan Reviewer."
+          : "SOP " + result.number + " berhasil diajukan untuk diperiksa.";
+        get("draftSubmitted").hidden = false;
+        showDraftList("draftSubmitted");
+        notify("SOP " + result.number + " berhasil diajukan.", true);
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      } finally {
+        unitFields.inert = privateVisibility.disabled = false;
+        approverFields.forEach(select => { select.disabled = false; });
+        submit.disabled = cancel.disabled = false;
+      }
+    };
+  }
+
+  function assignedReviewers(record) {
+    if (record.reviewers?.length) return record.reviewers;
+    const stages = [...reviewStages];
+    const legacyReviewer = returnedReviewNote(record)?.reviewer;
+    if (legacyReviewer && !stages.includes(legacyReviewer)) {
+      const decided = (record.decisions || []).filter(decision => decision && stages.includes(decision.role)).length;
+      stages[Math.min(decided, stages.length - 1)] = legacyReviewer;
+    }
+    return stages.map(role => ({ id: role, name: role, role }));
+  }
+
+  function returnedReviewNote(record) {
+    return [sopStatus.needs_revision, sopStatus.rejected, sopStatus.superseded].includes(record.status) ? record.revisionNote : null;
+  }
+
+  function reviewDecision(record, reviewer) {
+    const decision = (record.decisions || []).find(item => item &&
+      (item.reviewerId ? item.reviewerId === reviewer.id : item.role && [reviewer.role, reviewer.name].includes(item.role))
+    );
+    if (decision) {
+      return { status: decision.status, note: decision.note };
+    }
+    const note = returnedReviewNote(record);
+    if (note && [reviewer.name, reviewer.role].includes(note.reviewer)) {
+      return { status: record.status === sopStatus.rejected ? reviewStatus.Rejected : reviewStatus.Revision, note: note.note };
+    }
+    return { status: reviewStatus.Pending };
+  }
+
+  function decisionReviewer(record) {
+    const reviewers = assignedReviewers(record);
+    const reviewer = record.status === sopStatus.in_review
+      ? reviewers.find(item => reviewDecision(record, item).status === reviewStatus.Pending) : null;
+    return reviewer && (!reviewer.userId || reviewer.userId === root.dataset.reviewUser) ? reviewer : null;
+  }
+
+  function reviewerDisplayName(reviewer) {
+    if (!reviewer.userId && reviewer.id === reviewer.role && reviewer.name === reviewer.role) {
+      return "Nama belum tersedia";
+    }
+    return reviewer.name;
+  }
+
+  function reviewChecklist(record) {
+    const list = document.createElement("ul");
+    list.className = "sop-review-checklist list-unstyled mb-0 small";
+    const icons = get("reviewStatusIcons").content;
+    for (const reviewer of assignedReviewers(record)) {
+      const { status, note } = reviewDecision(record, reviewer);
+      const item = document.createElement("li");
+      const line = document.createElement("div");
+      line.className = "d-flex align-items-start gap-2";
+      const box = document.createElement("span");
+      box.className = "sop-review-status";
+      box.dataset.decision = status;
+      box.setAttribute("role", "img");
+      const stateLabel = status === reviewStatus.Pending && record.status !== sopStatus.in_review
+        ? "Belum diperiksa" : reviewLabels[status] ?? "Status " + status;
+      box.setAttribute("aria-label", stateLabel);
+      const glyph = icons.querySelector('[data-status="' + status + '"]');
+      if (glyph) box.append(glyph.cloneNode(true));
+      const label = document.createElement("span");
+      const name = reviewerDisplayName(reviewer);
+      label.textContent = reviewer.role && reviewer.role !== name ? name + " · " + reviewer.role : name;
+      line.append(box, label);
+      item.append(line);
+      if (note && (status === reviewStatus.Revision || status === reviewStatus.Rejected)) {
+        const reason = document.createElement("p");
+        reason.className = "sop-note text-muted mb-0 ps-4";
+        reason.textContent = note;
+        item.append(reason);
+      }
+      list.append(item);
+    }
+    return list;
+  }
+
+  function submittedRecords() {
+    return records.filter(item => [sopStatus.in_review, sopStatus.approved, sopStatus.signed, sopStatus.needs_revision, sopStatus.rejected].includes(item.status)
+      || (item.status === sopStatus.superseded && (item.submittedAt || item.revisionNote)));
+  }
+
+  function renderLocalSubmissions() {
+    const rows = localPendingSubmissions().map(record => {
+      const row = document.createElement("li");
+      row.className = "list-group-item d-flex flex-wrap align-items-center gap-3";
+      const preview = makeButton("Pratinjau PDF", () => openPdfModalForData(record.data));
+      preview.classList.add("ms-auto");
+      preview.setAttribute("aria-haspopup", "dialog");
+      row.append(documentTitle(record.data, record.data.unit), preview);
+      return row;
+    });
+    get("localSubmissionList").replaceChildren(...rows);
+    localSubmissions.hidden = rows.length === 0;
+  }
+
+  function renderInReviewTable() {
+    const tbody = get("reviewListBody");
+    const list = submittedRecords();
+    const filtered = list.filter(item =>
+      [item.data.title, item.data.number, item.data.unit, ...assignedReviewers(item).flatMap(reviewer => [reviewerDisplayName(reviewer), reviewer.role])]
+        .join(" ").toLowerCase().includes(searchQuery)
+    );
+
+    tbody.replaceChildren();
+    if (!filtered.length) {
+      appendEmptyRow(tbody, list.length ? "Tidak ada SOP yang cocok dengan pencarian." : "Belum ada SOP yang diajukan.");
+      return;
+    }
+
+    for (const item of filtered) {
+      const tr = document.createElement("tr");
+      const actions = document.createElement("div");
+      actions.className = "d-flex gap-2 flex-wrap justify-content-end";
+      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data)));
+      if (get("decisionDialog") && decisionReviewer(item)) {
+        actions.append(makeButton("Beri keputusan",
+          () => openReviewDecision(item), "primary"));
+      }
+      tr.append(
+        tableCell(documentTitle(item.data), "ps-3 py-3"),
+        tableCell(item.data.unit || "—", "small"),
+        tableCell(reviewChecklist(item), "py-3"),
+        tableCell(formatTimestamp(item.submittedAt || item.updatedAt), "small text-muted text-nowrap"),
+        tableCell(actions, "pe-3")
+      );
+      tbody.append(tr);
+    }
+  }
+
+  function appendEmptyRow(tbody, message) {
+    const row = document.createElement("tr");
+    const cell = tableCell(message, "text-center text-muted py-4 small");
+    cell.colSpan = 5;
+    row.append(cell);
+    tbody.append(row);
+  }
+
+  function renderNeedsRevisionTable() {
+    const tbody = get("revisionListBody");
+    const list = records.filter(isRevisionSource);
+    const filtered = list.filter(item =>
+      [item.data.title, item.data.number, item.data.unit, item.revisionNote?.note, item.revisionNote?.reviewer]
+        .join(" ").toLowerCase().includes(searchQuery)
+    );
+
+    tbody.replaceChildren();
+    if (!filtered.length) {
+      appendEmptyRow(tbody, list.length ? "Tidak ada SOP yang cocok dengan pencarian." : "Tidak ada SOP yang perlu direvisi saat ini.");
+      return;
+    }
+
+    for (const item of filtered) {
+      const tr = document.createElement("tr");
+      const notes = document.createElement("div");
+      notes.className = "sop-note";
+      notes.textContent = item.revisionNote?.note || "—";
+      const reviewer = document.createElement("div");
+      reviewer.className = "small text-muted mt-1";
+      reviewer.textContent = item.revisionNote?.reviewer || "Pemeriksa";
+      notes.append(reviewer);
+      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary");
+      tr.append(
+        tableCell(documentTitle(item.data), "ps-3 py-3"),
+        tableCell(item.data.unit || "—", "small"),
+        tableCell(notes, "py-3"),
+        tableCell(formatTimestamp(item.revisionNote?.returnedAt || item.updatedAt), "small text-muted text-nowrap"),
+        tableCell(revise, "pe-3 text-end")
+      );
+      tbody.append(tr);
+    }
+  }
+
+  function openRevisionEditor(parent) {
+    const child = findRecord(parent.childDraftId);
+    const existing = child?.status === sopStatus.draft ? child : null;
+    const revision = nextRevisionNumber(parent.data.revision);
+    editingRevision = { parentId: parent.id, parentUpdatedAt: parent.updatedAt, draft: existing, dirty: false };
+    get("revisionEditorTitle").textContent = "Revisi " + revision + " · " + parent.data.title;
+    get("revisionEditorNote").textContent = parent.revisionNote?.note || "Tidak ada catatan pemeriksa.";
+    get("revisionEditorReviewer").textContent = parent.revisionNote?.reviewer || "";
+    get("save").textContent = "Perubahan disimpan saat revisi diajukan";
+    get("save").classList.remove("text-danger");
+    loadRecordIntoWorkspace({ id: existing?.id || null, data: { ...(existing?.data || parent.data), number: parent.data.number, revision } });
+    get("revisionEditor").showModal();
+    get("revisionEditorTitle").focus();
+  }
+
+  function submitRevision() {
+    if (!editingRevision) return;
+    const parent = findRecord(editingRevision.parentId);
+    const draft = editingRevision.draft;
+    const save = get("save");
+    if (!isRevisionSource(parent) || parent.updatedAt !== editingRevision.parentUpdatedAt ||
+        (draft && findRecord(draft.id)?.updatedAt !== draft.updatedAt)) {
+      save.textContent = "Versi ini sudah berubah. Tutup formulir dan buka kembali.";
+      save.classList.add("text-danger");
+      save.setAttribute("tabindex", "-1");
+      save.focus();
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const revision = nextRevisionNumber(parent.data.revision);
+    const child = {
+      id: draft?.id || makeId(),
+      status: sopStatus.in_review,
+      parentId: parent.id,
+      parentRevision: parent.data.revision,
+      updatedAt: now,
+      submittedAt: now,
+      reviewers: assignedReviewers(parent),
+      decisions: [],
+      data: structuredClone({ ...data, number: parent.data.number, revision })
+    };
+    const previous = {
+      ...parent,
+      status: sopStatus.superseded,
+      childDraftId: child.id,
+      updatedAt: now,
+      statusNote: "Digantikan dalam pengajuan oleh Revisi " + revision + "."
+    };
+    const next = [child, ...records.filter(item => item.id !== child.id).map(item => item.id === previous.id ? previous : item)];
+    if (!saveRecords(next)) {
+      save.textContent = "Revisi gagal disimpan. Periksa penyimpanan browser dan coba lagi.";
+      save.classList.add("text-danger");
+      save.setAttribute("tabindex", "-1");
+      save.focus();
+      return;
+    }
+    records = next;
+    get("revisionEditor").close();
+    renderNeedsRevisionTable();
+    get("revisionSearchInput").focus();
+    notify("Revisi " + revision + " berhasil diajukan.");
+  }
+
+  function openReviewDecision(record) {
+    const reviewer = decisionReviewer(record);
+    if (!reviewer) return;
+    pendingReviewId = record.id;
+    const context = [record.data.title, "Revisi " + record.data.revision, reviewer.name];
+    get("decisionSummary").textContent = context.join(" · ");
+    get("reviewNote").value = "";
+    get("reviewNote").removeAttribute("aria-invalid");
+    get("reviewNote").setAttribute("aria-describedby", "reviewNoteHint");
+    get("reviewNoteError").hidden = true;
+    get("reviewFeedback").hidden = true;
+    get("decisionDialog").showModal();
+  }
+
+  function saveReviewDecision(result) {
+    const record = findRecord(pendingReviewId);
+    const reviewer = record && decisionReviewer(record);
+    if (!reviewer) return;
+    const noteInput = get("reviewNote");
+    const note = noteInput.value.trim();
+    if (result !== reviewStatus.Approved && !note) {
+      noteInput.setAttribute("aria-invalid", "true");
+      noteInput.setAttribute("aria-describedby", "reviewNoteHint reviewNoteError");
+      get("reviewNoteError").hidden = false;
+      noteInput.focus();
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const reviewers = assignedReviewers(record);
+    const decisions = record.decisions || [];
+    const needsNote = result === reviewStatus.Revision || result === reviewStatus.Rejected;
+    const status = result === reviewStatus.Revision ? sopStatus.needs_revision : result === reviewStatus.Rejected ? sopStatus.rejected
+      : reviewers.every(item => item.id === reviewer.id || reviewDecision(record, item).status === reviewStatus.Approved) ? sopStatus.approved : sopStatus.in_review;
+    const updated = {
+      ...record,
+      status,
+      updatedAt: now,
+      reviewers,
+      decisions: [...decisions, { reviewerId: reviewer.id, role: reviewer.role, status: result, at: now, note }],
+      revisionNote: needsNote ? { reviewer: reviewer.name, returnedAt: now, note } : null
+    };
+    const next = records.map(item => item.id === updated.id ? updated : item);
+    if (!saveRecords(next)) {
+      const feedback = get("reviewFeedback");
+      feedback.hidden = false;
+      feedback.textContent = "Keputusan gagal disimpan. Periksa penyimpanan browser dan coba lagi.";
+      return;
+    }
+    records = next;
+    get("decisionDialog").close();
+    renderInReviewTable();
+    get("reviewSearchInput").focus();
+    notify("Keputusan pemeriksaan disimpan.");
+  }
+
+  function catalogAncestors(documentRecord) {
+    const ancestors = [];
+    const seen = new Set([documentRecord.id]);
+    const examples = window.sopCatalog || [];
+    let parentId = documentRecord.parentId;
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      const parent = findRecord(parentId) || examples.find(item => item.id === parentId);
+      if (!parent) break;
+      ancestors.push(parent);
+      parentId = parent.parentId;
+    }
+    return ancestors;
+  }
+
+  function displayLineage(documentRecord) {
+    const current = documentRecord.data || documentRecord;
+    get("catalogLineageDocument").replaceChildren(documentTitle(current));
+    const list = get("catalogAncestors");
+    list.replaceChildren();
+    for (const parent of catalogAncestors(documentRecord)) {
+      const entry = document.createElement("li");
+      entry.className = "mb-3";
+      const status = libraryStatuses[parent.status] ?? recordStatusNames.get(parent.status) ?? parent.status;
+      entry.append(documentTitle(parent.data || parent, status));
+      const note = parent.revisionNote?.note || parent.statusNote;
+      if (note) {
+        const text = document.createElement("p");
+        text.className = "sop-note small text-muted mb-1";
+        text.textContent = note;
+        entry.append(text);
+      }
+      if (parent.data) {
+        entry.append(makeButton("Pratinjau PDF", () => openPdfModalForData(parent.data)));
+      } else if (parent.detailUrl) {
+        const detail = document.createElement("a");
+        detail.href = parent.detailUrl;
+        detail.textContent = "Detail versi";
+        entry.append(detail);
+      }
+      list.append(entry);
+    }
+    if (!list.children.length) {
+      const entry = document.createElement("li");
+      entry.textContent = documentRecord.parentRevision
+        ? "Data Revisi " + documentRecord.parentRevision + " tidak tersedia."
+        : "Data versi sebelumnya tidak tersedia.";
+      list.append(entry);
+    }
+    get("catalogLineage").showModal();
+  }
+
+  function localLibraryRecords(active) {
+    return records.filter(item => Object.hasOwn(libraryStatuses, item.status) && (item.status === sopStatus.signed) === active);
+  }
+
+  function renderCatalog() {
+    const tbody = get("catalogRows");
+    const empty = get("catalogEmpty");
+    const active = root.dataset.libraryFilter !== "tidak-berlaku";
+    const query = root.dataset.libraryQuery.toLowerCase();
+    tbody.querySelectorAll("[data-local-version]").forEach(row => row.remove());
+
+    for (const item of localLibraryRecords(active)) {
+      const status = libraryStatuses[item.status];
+      const itemData = item.data;
+      if (![itemData.title, itemData.number, itemData.unit].join(" ").toLowerCase().includes(query)) continue;
+      const row = document.createElement("tr");
+      row.dataset.localVersion = item.id;
+      const badge = document.createElement("span");
+      badge.className = "badge " + (active ? "bg-success-lt" : "bg-secondary-lt");
+      badge.textContent = status;
+      row.append(
+        tableCell(documentTitle(itemData), "ps-3 py-3"),
+        tableCell(itemData.unit || "—"),
+        tableCell(formatTimestamp(item.effectiveAt)),
+        tableCell(badge)
+      );
+      if (!active) {
+        const note = [item.statusNote, item.revisionNote?.note].filter(Boolean).join("\n");
+        row.append(tableCell(note || "—", "sop-note"));
+      }
+      const actions = document.createElement("div");
+      actions.className = "d-flex flex-wrap gap-2";
+      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(itemData)));
+      if (item.parentId) {
+        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item)));
+      }
+      row.append(tableCell(actions));
+      tbody.insertBefore(row, empty);
+    }
+    empty.hidden = tbody.rows.length > 1;
+  }
+
+  // --- EVENT BINDINGS ---
+  root.querySelectorAll("[data-step]").forEach((b) => {
+    b.onclick = () => switchStep(+b.dataset.step);
+  });
+
+  const prevStepBtn = get("prevStep");
+  if (prevStepBtn) {
+    prevStepBtn.onclick = () => {
+      if (step > 0) switchStep(step - 1, true);
+    };
+  }
+
+  const nextBtn = get("next");
+  if (nextBtn) {
+    nextBtn.onclick = () => {
+      if (step === 0) {
+        switchStep(1, true);
+      } else if (canSaveLocalDraft && persistActiveEdit()) {
+        showDraftList();
+        notify("Draf SOP tersimpan di browser.", true);
+      }
+    };
+  }
+
+  const formEl = get("fields");
+  if (formEl) formEl.onsubmit = (e) => e.preventDefault();
+
+  root.querySelectorAll("[data-page]").forEach((b) => {
+    b.onclick = () => {
+      pageIndex += +b.dataset.page;
+      displayPage();
+      const tray = root.querySelector(".sop-tray");
+      if (tray) tray.scrollTop = 0;
+    };
+  });
+
+  const newDraftBtn = get("newDraftBtn");
+  if (newDraftBtn) {
+    newDraftBtn.onclick = () => {
+      get("draftSearchInput").value = searchQuery = "";
+      startFreshDraft();
+    };
+    get("backToDrafts").onclick = () => {
+      if (hasUnsavedDraftChanges && !persistActiveEdit() &&
+          !window.confirm("Perubahan belum tersimpan. Kembali ke daftar dan buang perubahan ini?")) return;
+      showDraftList();
+    };
+  }
+
+  const submitSopBtn = get("submitSopBtn");
+  if (submitSopBtn) submitSopBtn.onclick = submitCurrentSop;
+
+  if (revisionDraft) {
+    const stored = JSON.parse(root.dataset.revisionDocument) || {};
+    data = sanitizeData({ ...stored, procedure: stored.procedure ?? { ops: stored.ops },
+      title: root.dataset.title, number: root.dataset.number, revision: root.dataset.revision });
+    switchStep(0);
+    updateActiveDocBadge();
+    refreshPreview();
+    let lockVersion = Number(root.dataset.lockVersion);
+    const editor = get("editorCard");
+    const status = get("save");
+    const error = get("revisionError");
+    status.textContent = "Revisi tersimpan";
+
+    async function sendRevision(url, method, changes = {}) {
+      const response = await fetch(url, {
+        method, headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": root.dataset.csrf },
+        body: JSON.stringify({ lock_version: lockVersion, ...changes }), signal: pageSignal
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !Number.isInteger(result?.lock_version)) {
+        const validation = Object.values(result?.errors || {}).flat().join(" ");
+        throw new Error(validation || (response.status === 409 ? "Revisi sudah berubah. Salin perubahan Anda lalu muat ulang." :
+          "Revisi gagal diproses. Periksa koneksi dan coba kembali."));
+      }
+      lockVersion = result.lock_version;
+    }
+
+    async function saveRevision(submit) {
+      if (editor.inert || (submit && !valid())) return;
+      editor.inert = true;
+      error.hidden = true;
+      try {
+        if (hasUnsavedDraftChanges) {
+          const { title, unit, definition, purpose, policy, procedure, related } = data;
+          await sendRevision(root.dataset.saveUrl, "PATCH", {
+            document: JSON.stringify({ title, unit, definition, purpose, policy, procedure, related })
+          });
+          hasUnsavedDraftChanges = false;
+          status.textContent = "Revisi tersimpan";
+        }
+        if (submit) {
+          await sendRevision(root.dataset.submitUrl, "POST");
+          const url = new URL(root.dataset.submissionsUrl);
+          url.searchParams.set("q", data.number || data.title);
+          window.location.assign(url);
+        }
+      } catch (failure) {
+        if (!pageSignal?.aborted) {
+          error.textContent = failure.message;
+          error.hidden = false;
+          error.scrollIntoView({ block: "nearest" });
+        }
+      } finally {
+        editor.inert = false;
+      }
+    }
+
+    get("saveRevisionBtn").onclick = () => saveRevision(false);
+    submitSopBtn.onclick = () => saveRevision(true);
+  }
+
+  const searchInput = get("draftSearchInput");
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      searchQuery = searchInput.value.trim().toLowerCase();
+      renderDraftList();
+    });
+  }
+
+  const reviewSearchInput = get("reviewSearchInput");
+  if (reviewSearchInput && pageMode === "in_review") {
+    reviewSearchInput.addEventListener("input", () => {
+      searchQuery = reviewSearchInput.value.trim().toLowerCase();
+      renderInReviewTable();
+    });
+  }
+
+  const revisionSearchInput = get("revisionSearchInput");
+  if (revisionSearchInput) {
+    revisionSearchInput.addEventListener("input", () => {
+      searchQuery = revisionSearchInput.value.trim().toLowerCase();
+      renderNeedsRevisionTable();
+    });
+  }
+
+  const revisionEditor = get("revisionEditor");
+  if (revisionEditor) {
+    const canClose = () => !editingRevision?.dirty || window.confirm("Keluar tanpa menyimpan perubahan revisi?");
+    get("closeRevisionEditor").onclick = () => { if (canClose()) revisionEditor.close(); };
+    revisionEditor.addEventListener("cancel", event => { if (!canClose()) event.preventDefault(); });
+    revisionEditor.addEventListener("close", () => {
+      if (!revisionEditor.open) {
+        editingRevision = null;
+        clearTimeout(timer);
+      }
+    });
+  }
+
+  get("decisionDialog")?.querySelectorAll("[data-review-decision]").forEach(button => {
+    button.onclick = () => saveReviewDecision(Number(button.dataset.reviewDecision));
+  });
+
+  get("decisionDialog")?.querySelector("#reviewNote").addEventListener("input", (event) => {
+    event.currentTarget.removeAttribute("aria-invalid");
+    event.currentTarget.setAttribute("aria-describedby", "reviewNoteHint");
+    get("reviewNoteError").hidden = true;
+  });
+
+  root.querySelectorAll("[data-catalog-parent]").forEach(button => {
+    button.onclick = () => {
+      const item = window.sopCatalog?.find(document => document.id === button.dataset.catalogParent);
+      if (item) displayLineage(item);
+    };
+  });
+
+  window.SopForm = Object.freeze({
+    getDraft: () => structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) }),
+    async createPdf(customData = null) {
+      const snapshot = customData
+        ? structuredClone({ ...customData, organization: ORG_NAME, revision: normalizeRevision(customData.revision) })
+        : this.getDraft();
+      return generatePDF(createLayout(snapshot), snapshot);
+    }
+  });
+
+  let previewUrl = null;
+  let previewRequest = 0;
+
+  pageSignal?.addEventListener("abort", () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    delete window.SopForm;
+  }, { once: true });
+
+  async function openPdfModalForData(targetData = null, approval = null) {
+    const snapshot = targetData
+      ? structuredClone({ ...targetData, organization: ORG_NAME, revision: normalizeRevision(targetData.revision) })
+      : structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) });
+    modalPreviewData = snapshot;
+
+    const request = ++previewRequest;
+    const dialog = get("large");
+    if (!dialog) return;
+    const modalTitle = get("pdfModalTitle");
+    if (modalTitle) {
+      modalTitle.textContent = snapshot.title?.trim()
+        ? "Pratinjau PDF · " + snapshot.title.trim() + " (Rev " + snapshot.revision + ")"
+        : "Pratinjau Dokumen PDF";
+    }
+    dialog.showModal();
+    get("pdfStatus").hidden = false;
+    get("pdfStatus").textContent = "Menyiapkan dokumen PDF…";
+    try {
+      const blob = await window.SopForm.createPdf(snapshot);
+      if (pageSignal?.aborted || request !== previewRequest || !dialog.open) return;
+      previewUrl = URL.createObjectURL(blob);
+      const pageNum = targetData ? 1 : pageIndex + 1;
+      const target = previewUrl + "#page=" + pageNum;
+      const viewer = get("pdfViewer");
+      viewer.src = target;
+      get("pdfTab").href = target;
+      get("pdfTab").hidden = viewer.hidden = false;
+      get("pdfStatus").hidden = true;
+      if (approval) window.SopPreviewApproval?.show(approval, snapshot);
+    } catch {
+      if (!pageSignal?.aborted && request === previewRequest) {
+        get("pdfStatus").textContent = "PDF gagal dibuat. Tutup pratinjau dan coba kembali.";
+      }
+    }
+  }
+
+  root.querySelectorAll("[data-review-form]").forEach(button => {
+    button.onclick = async () => {
+      const dialog = get(button.dataset.reviewModal);
+      const body = dialog.querySelector("[data-review-body]");
+      const error = dialog.querySelector("[data-review-error]");
+      const close = dialog.querySelector(".sop-dialog-close");
+      const loading = document.createElement("p");
+      loading.setAttribute("role", "status");
+      loading.textContent = "Memuat formulir...";
+      error.hidden = true;
+      relatedUnits.destroy(body);
+      body.replaceChildren(loading);
+      dialog.showModal();
+
+      try {
+        const url = new URL(button.dataset.reviewForm, window.location.href);
+        if (url.origin !== window.location.origin) throw new Error("Alamat formulir tidak valid.");
+        const response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", signal: pageSignal });
+        if (!response.ok) throw new Error("Formulir tidak bisa dibuka. Muat ulang daftar untuk memeriksa giliran.");
+        const values = await response.json();
+        if (!dialog.open || !body.contains(loading)) return;
+        const form = dialog.querySelector("template").content.firstElementChild.cloneNode(true);
+        url.searchParams.delete("panel");
+        form.setAttribute("action", url.href);
+        form.elements.namedItem("_token").value = values.csrf_token;
+        form.elements.namedItem("event_id").value = values.event_id;
+
+        const visibility = form.elements.namedItem("visibility");
+        if (visibility) {
+          const current = values.visibility?.toLowerCase();
+          const shared = visibility.querySelector('option[value="Shared"]');
+          shared.disabled = current !== "shared";
+          visibility.value = Array.from(visibility.options).find(option => option.value.toLowerCase() === current)?.value || "Private";
+          for (const field of form.querySelectorAll('[name^="fields["]')) {
+            const value = values.fields?.[field.name.slice(7, -1)];
+            field.value = typeof value === "string" ? value : "";
+          }
+
+          const related = form.querySelector("[data-related-units]");
+          const saved = values.fields?.related;
+          const selected = relatedUnits.fromText(typeof saved === "string" ? saved : "");
+          const choices = new Set([relatedUnits.defaultValue, ...values.related_unit_options, ...selected]);
+          related.replaceChildren(...Array.from(choices, unit => new Option(unit, unit, false, selected.includes(unit))));
+        }
+        body.replaceChildren(form);
+        relatedUnits.mount(body);
+        form.querySelector('input:not([type="hidden"]), textarea')?.focus();
+        const submit = form.querySelector('button[type="submit"]');
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (submit.disabled || !dialog.open) return;
+          const payload = new FormData(form);
+          close.disabled = submit.disabled = true;
+          error.hidden = true;
+          try {
+            const response = await fetch(url, {
+              method: "POST",
+              headers: { Accept: "application/json" },
+              body: payload
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.redirect) {
+              const validation = Object.values(result?.errors || {}).flat().join(" ");
+              const messages = {
+                401: "Sesi masuk sudah berakhir. Masuk kembali untuk melanjutkan.",
+                403: "Akun ini tidak memiliki giliran untuk menindaklanjuti SOP. Muat ulang daftar pengajuan.",
+                404: "SOP sudah tidak tersedia di tahap ini. Muat ulang daftar pengajuan.",
+                409: result?.message || "Status SOP sudah berubah. Buka kembali formulir sebelum menyimpan.",
+                419: "Sesi formulir sudah berakhir. Muat ulang halaman dan coba kembali."
+              };
+              throw new Error(validation || messages[response.status] ||
+                "Perubahan belum tersimpan (HTTP " + response.status + "). Coba kembali.");
+            }
+            const target = new URL(result.redirect, window.location.href);
+            if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
+            if (!pageSignal?.aborted) window.location.assign(target.href);
+          } catch (failure) {
+            error.textContent = failure.message;
+            error.hidden = false;
+          } finally {
+            close.disabled = submit.disabled = false;
+          }
+        };
+        dialog.oncancel = event => {
+          if (close.disabled) event.preventDefault();
+        };
+      } catch (failure) {
+        if (dialog.open && body.contains(loading)) body.replaceChildren();
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
+    };
+  });
+
+  function bindPreviews(scope) {
+    scope.querySelectorAll("[data-submission-preview], [data-published-preview]").forEach(button => {
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const published = button.dataset.publishedPreview;
+          const response = await fetch(published || button.dataset.submissionPreview, {
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+            signal: pageSignal
+          });
+          if (!response.ok) throw new Error();
+          const content = await response.json();
+          const snapshot = sanitizeData(content);
+          snapshot.approvals = content.approvals;
+          if (published) {
+            snapshot.approvalDate = content.approvalDate;
+            snapshot.approverName = content.approverName;
+            snapshot.approverTitle = content.approverTitle;
+          }
+          if (!pageSignal?.aborted && !get("large").open) await openPdfModalForData(snapshot, content.approval);
+        } catch {
+          notify("Pratinjau SOP gagal dibuka. Coba kembali.");
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
+  }
+  bindPreviews(root);
+
+
+  const detailDialog = get("reviewWorkspaceDialog");
+  if (detailDialog) {
+    const body = detailDialog.querySelector("[data-review-workspace-body]");
+    let pending;
+    pageSignal?.addEventListener("abort", () => pending?.abort(), { once: true });
+
+    async function loadWorkspace(source, version) {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      const loading = document.createElement("p");
+      loading.className = "p-3 mb-0";
+      loading.setAttribute("role", "status");
+      loading.textContent = "Memuat detail SOP…";
+      relatedUnits.destroy(body);
+      body.replaceChildren(loading);
+      if (!detailDialog.open) detailDialog.showModal();
+      try {
+        const url = new URL(source, window.location.href);
+        if (url.origin !== window.location.origin) throw new Error();
+        const response = await fetch(url, { cache: "no-store", redirect: "error", signal: request.signal });
+        if (!response.ok) throw new Error();
+        const html = await response.text();
+        if (request.signal.aborted || !detailDialog.open) return;
+        const fragment = document.createElement("template");
+        fragment.innerHTML = html;
+        const header = fragment.content.querySelector("[data-workspace-version]");
+        if (header?.dataset.workspaceVersion !== version) throw new Error();
+        body.replaceChildren(fragment.content);
+        relatedUnits.mount(body);
+        bindPreviews(body);
+        window.SopUnitAccess?.mount(body);
+        body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
+        body.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+      } catch {
+        if (request.signal.aborted || !detailDialog.open) return;
+        loading.setAttribute("role", "alert");
+        loading.textContent = "Detail SOP gagal dimuat. Tutup modal dan coba lagi.";
+      } finally {
+        if (pending === request) pending = null;
+      }
+    }
+    root.querySelectorAll("[data-review-workspace]").forEach(button => {
+      button.onclick = () => loadWorkspace(button.dataset.reviewWorkspace, button.dataset.reviewVersion);
+    });
+    const requestedWorkspace = new URLSearchParams(window.location.search).get("workspace");
+    if (requestedWorkspace) {
+      const button = [...root.querySelectorAll("[data-review-workspace]")]
+        .find(item => item.dataset.reviewVersion === requestedWorkspace);
+      button?.click();
+    }
+    body.addEventListener("click", event => {
+      const page = event.target.closest("[data-review-tracking-page]");
+      if (!page) return;
+      event.preventDefault();
+      loadWorkspace(page.href, body.querySelector("[data-workspace-version]").dataset.workspaceVersion);
+    });
+    detailDialog.addEventListener("close", () => {
+      if (detailDialog.open) return;
+      pending?.abort();
+      relatedUnits.destroy(body);
+      body.replaceChildren();
+    });
+  }
+
+  const expandBtn = get("expand");
+  if (expandBtn) expandBtn.onclick = () => openPdfModalForData(null);
+
+  const largeDialog = get("large");
+  if (largeDialog) {
+    largeDialog.addEventListener("close", () => {
+      if (pageSignal?.aborted || largeDialog.open) return;
+      ++previewRequest;
+      modalPreviewData = null;
+      const viewer = get("pdfViewer");
+      viewer.hidden = get("pdfTab").hidden = true;
+      viewer.removeAttribute("src");
+      get("pdfTab").removeAttribute("href");
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    });
+  }
+
+  document.querySelectorAll(".sop-dialog-close").forEach((b) => {
+    b.onclick = () => b.closest("dialog").close();
+  });
+
+  document.querySelectorAll(".sop-dialog").forEach((dialog) => {
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog && dialog !== revisionEditor && !dialog.hasAttribute("data-confirmation-dialog") && !dialog.querySelector(".sop-dialog-close:disabled")) {
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+          dialog.close();
+        }
+      }
+    });
+  });
+
+  let busy = false;
+  async function downloadPDF(snapshot) {
+    if (busy) return;
+    busy = true;
+    try {
+      const blob = await window.SopForm.createPdf(snapshot);
+      if (pageSignal?.aborted) return;
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      const base = [snapshot.number || "SOP", snapshot.title || "Dokumen", "Rev " + snapshot.revision]
+        .join(" - ")
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, "-")
+        .slice(0, 170);
+      link.download = base + ".pdf";
+      link.href = url;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      notify("Dokumen PDF siap diunduh.");
+    } catch (err) {
+      console.error(err);
+      notify("Unduhan gagal. Silakan coba kembali.");
+    } finally {
+      busy = false;
+    }
+  }
+
+  const modalDownloadPdfBtn = get("modalDownloadPdfBtn");
+  if (modalDownloadPdfBtn) {
+    modalDownloadPdfBtn.onclick = () => downloadPDF(modalPreviewData || data);
+  }
+
+  if (pageMode === "draft") {
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get("edit");
+    const targetFromUrl = editId ? findRecord(editId) : null;
+    if (targetFromUrl?.status === sopStatus.draft && !isRevisionSource(findRecord(targetFromUrl.parentId))) {
+      loadRecordIntoWorkspace(targetFromUrl, true);
+    } else {
+      if (editId) notify("Draf tidak ditemukan dalam daftar.");
+      setDraftUrl(null);
+      renderDraftList();
+    }
+  } else if (localSubmissions) {
+    renderLocalSubmissions();
+  } else if (pageMode === "in_review") {
+    renderInReviewTable();
+  } else if (pageMode === "needs_revision") {
+    renderNeedsRevisionTable();
+  } else if (pageMode === "library") {
+    renderCatalog();
+  }
+})();

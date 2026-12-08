@@ -1,0 +1,73 @@
+:root {
+    --surface: #fff;
+    --canvas: #f3f6fb;
+    --ink: #14233a;
+    --muted: #52627a;
+    --line: #dce4ee;
+    --blue: #1d55a2;
+    --blue-dark: #133c78;
+    --blue-soft: #eef5fc;
+    --blue-ring: #4c88bc;
+    --green: #216a45;
+    --green-dark: #175235;
+    --green-soft: #edf7ef;
+
+    --tblr-primary: var(--blue);
+    --tblr-primary-rgb: 29, 85, 162;
+    --tblr-success: var(--green);
+    --tblr-body-bg: var(--canvas);
+    --tblr-body-color: var(--ink);
+    --tblr-secondary-color: var(--muted);
+    --tblr-border-color: var(--line);
+    --tblr-link-color: var(--blue);
+    --tblr-link-hover-color: var(--blue-dark);
+}
+
+.card {
+    --tblr-card-border-radius: .75rem;
+}
+
+.card-header {
+    min-block-size: 3.5rem;
+}
+
+.table thead th {
+    color: var(--muted);
+    background: #f6f8fc;
+}
+
+.btn-danger {
+    /* Keep light labels legible over Tabler's button gradient. */
+    --tblr-btn-variant: color-mix(in oklab, var(--tblr-danger), var(--tblr-black) 7%);
+}
+
+:is(.btn, .nav-link, .card-link, .form-control, .form-select, .form-check-input, .app-skip-link, summary):focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+
+:is(.form-control, .form-select):not(.is-invalid, .is-valid, :disabled) {
+    --tblr-control-border-color: #b7c5d5;
+}
+
+.form-label {
+    color: var(--ink);
+}
+
+.app-form-actions .btn {
+    min-block-size: 2.75rem;
+}
+
+.sop-section-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.auth-page {
+    background: radial-gradient(ellipse at top, #e2edfc, var(--canvas) 34rem);
+}
+
+.auth-card {
+    border-block-start: 4px solid var(--blue);
+    box-shadow: 0 12px 32px #17324e12;
+}

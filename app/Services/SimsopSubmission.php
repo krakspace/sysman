@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Services;
+
+use App\Http\Middleware\EnsurePageAccess;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class SimsopSubmission
+{
+    public function __construct(private SopVersionWorkflow $versions, private SimsopDrafters $drafters) {}
+
+    /** @return array{number: string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
+    public function submit(User $actor, array $input): array
+    {
+        return DB::transaction(function () use ($actor, $input): array {
+            User::query()->whereKey($actor->id)->lockForUpdate()->firstOrFail();
+            $existing = DB::table('sop_activities as event')->join('sops as s', 's.id', '=', 'event.sop_id')
+                ->where('event.actor_id', $actor->id)->where('event.action', 'submitted')
+                ->where('event.changes->draft_key', $input['draft_key'])->first(['s.id', 's.code', 's.deleted_at']);
+            if ($existing !== null) {
+                abort_if($existing->deleted_at !== null, 409, 'SOP dari draf ini sudah dihapus.');
+
+                return $this->receipt($existing->id, $existing->code);
+            }
+
+            $document = $input['document'];
+            if (strlen(json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > 2000000
+                || trim(implode('', array_column($document['procedure']['ops'], 'insert'))) === '') {
+                throw ValidationException::withMessages(['document.procedure' => 'Isi prosedur wajib diisi dan ukuran dokumen maksimal 2 MB.']);
+            }
+
+            $organization = $input['organization_id'] ?? SopVersionWorkflow::organization($actor);
+            $visibility = $input['visibility'];
+            $units = $this->units($input, $organization);
+            $reviewers = array_map(strtolower(...), $input['reviewers'] ?? []);
+            $establishers = array_map(strtolower(...), $input['establishers'] ?? []);
+            $people = User::query()->whereIn('id', [...$reviewers, ...$establishers])->where('id', '!=', $actor->id)
+                ->with('roles.permissions')->get()->keyBy('id');
+            foreach (['reviewers' => [$reviewers, EnsurePageAccess::SOP_REVIEW], 'establishers' => [$establishers, EnsurePageAccess::SOP_ESTABLISH]] as $field => [$assigned, $permission]) {
+                foreach ($assigned as $userId) {
+                    $person = $people->get($userId);
+                    if ($person === null || ! SimsopWorkflow::allowsAssignment($person, $permission)
+                        || ($units['shared'] !== [] && ! in_array(SopVersionWorkflow::organization($person), [$organization, ...$units['shared']], true))) {
+                        throw ValidationException::withMessages([$field => 'Pilih akun aktif dengan izin yang sesuai.']);
+                    }
+                }
+            }
+
+            // SIMSOP uses externally assigned numeric IDs without an auto-increment default.
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                DB::statement('lock table sops, sop_drafters, sop_reviewers in share row exclusive mode');
+            }
+
+            $id = (int) DB::table('sops')->max('id') + 1;
+            abort_if($id > 2147483647, 409, 'Rentang ID SOP untuk penugasan sudah habis.');
+            $number = $this->nextNumber($organization);
+            $now = now();
+            $organizationId = self::numericOrganization($organization);
+            if ($organizationId === null && $organization === $actor->organization_code) {
+                $organizationId = self::numericOrganization($actor->organization_id ?? '');
+            }
+            $organizationCode = $organization === SopVersionWorkflow::organization($actor)
+                ? ($actor->organization_code ?: $organization) : $organization;
+            $drafter = $this->drafters->forSubmission($actor, [$organizationId, $organizationCode], [...$reviewers, ...$establishers]);
+
+            DB::table('sops')->insert([
+                'id' => $id, 'code' => $number, 'title' => $document['title'], 'revision_number' => 1, 'revision_code' => '01',
+                'organization_id' => $organizationId, 'organization_code' => mb_substr($organizationCode, 0, 50) ?: null,
+                'organization_name' => config('organizations')[$organization] ?? $document['unit'], 'summary' => mb_substr($document['definition'], 0, 255),
+                'goal' => mb_substr($document['purpose'], 0, 255), 'policy' => $document['policy'],
+                'procedure' => json_encode($document['procedure'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'created_by' => $actor->id, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            DB::table('sop_workflow_states')->insert(['sop_id' => $id, 'workflow_status' => 'IN_REVIEW', 'visibility' => $visibility]);
+            if ($drafter) {
+                DB::table('sop_drafters')->insert($this->assignment($id, (int) DB::table('sop_drafters')->max('id') + 1, $drafter, 1));
+            }
+            if ($reviewers !== []) {
+                $lastReviewer = (int) DB::table('sop_reviewers')->max('id');
+                DB::table('sop_reviewers')->insert(array_map(fn (string $userId, int $index): array => $this->assignment($id, $lastReviewer + $index + 1, $people->get($userId), $index + 1), $reviewers, array_keys($reviewers)));
+            }
+
+            foreach ($units as $kind => $organizations) {
+                foreach ($organizations as $unit) {
+                    $unitId = self::numericOrganization($unit);
+                    if ($unitId !== null) {
+                        DB::table('sop_unit_access')->insertOrIgnore([
+                            'sop_id' => $id, 'organization_id' => $unitId, 'kind' => $kind,
+                            'approved_at' => $kind === 'private' ? $now : null,
+                        ]);
+                    }
+                }
+            }
+
+            $firstReviewer = $reviewers[0] ?? null;
+            $eventId = DB::table('sop_activities')->insertGetId([
+                'sop_id' => $id, 'actor_id' => $actor->id, 'actor_name' => $actor->name, 'action' => 'submitted', 'created_at' => $now,
+                'changes' => json_encode([
+                    'draft_key' => $input['draft_key'], 'drafter_id' => $drafter?->id, 'reviewer_ids' => $reviewers, 'establisher_ids' => $establishers,
+                    'private_unit_ids' => $units['private'], 'invited_unit_ids' => $units['invitation'], 'shared_unit_ids' => $units['shared'],
+                    'definition' => $document['definition'], 'purpose' => $document['purpose'], 'related' => $document['related'],
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'recipient_user_ids' => json_encode($firstReviewer === null ? [] : [$firstReviewer], JSON_THROW_ON_ERROR),
+            ]);
+            if ($firstReviewer !== null) {
+                DB::table('sop_notifications')->insert([
+                    'event_id' => (string) $eventId, 'recipient_id' => $firstReviewer, 'sop_id' => $id,
+                    'title' => $document['title'], 'revision_number' => 1, 'action' => 'submitted', 'created_at' => $now,
+                ]);
+            }
+
+            return $this->receipt($id, $number);
+        }, 3);
+    }
+
+    /** @return array{private: list<string>, invitation: list<string>, shared: list<string>} */
+    private function units(array $input, string $organization): array
+    {
+        $private = $input['private_unit_ids'] ?? [];
+        $invited = $input['invited_unit_ids'] ?? [];
+        $known = array_map('strval', array_keys($this->versions->organizations()));
+        foreach (['private_unit_ids' => $private, 'invited_unit_ids' => $invited] as $field => $units) {
+            if (in_array($organization, $units, true) || array_diff($units, $known) !== []) {
+                throw ValidationException::withMessages([$field => 'Pilih unit tambahan yang valid dan berbeda dari unit pemilik.']);
+            }
+        }
+        if (($private !== [] && $input['visibility'] !== 'Private') || array_intersect($private, $invited) !== []) {
+            throw ValidationException::withMessages(['private_unit_ids' => 'Akses privat berlaku untuk SOP privat dan harus berbeda dari unit undangan.']);
+        }
+
+        return ['private' => $private, 'invitation' => $invited,
+            'shared' => $this->versions->validateSharedUnits(strtolower($input['visibility']), $input['shared_unit_ids'] ?? [], $organization)];
+    }
+
+    private function nextNumber(string $organization): string
+    {
+        $prefix = SopVersionWorkflow::numberPrefix($organization);
+        $last = 0;
+        foreach (DB::table('sops')->whereRaw('substr(code, 1, ?) = ?', [strlen($prefix), $prefix])->select('code')->cursor() as $existing) {
+            $suffix = substr($existing->code, strlen($prefix));
+            if (ctype_digit($suffix)) {
+                $last = max($last, (int) $suffix);
+            }
+        }
+        abort_if($last === PHP_INT_MAX, 409, 'Rentang nomor SOP sudah habis.');
+
+        return $prefix.str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);
+    }
+
+    private function assignment(int $sop, int $id, User $person, int $position): array
+    {
+        return [
+            'id' => $id, 'sop_id' => $sop, 'sort' => $position,
+            'employee_code' => $person->employee_code === null ? null : mb_substr($person->employee_code, 0, 50),
+            'employee_name' => $person->name, 'organization_id' => self::numericOrganization($person->organization_id ?? ''),
+            'organization_code' => mb_substr(SopVersionWorkflow::organization($person), 0, 50) ?: null,
+            'created_at' => now(), 'updated_at' => now(),
+        ];
+    }
+
+    /** @return array{number: string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
+    private function receipt(int $id, string $number): array
+    {
+        return ['number' => $number, 'sop_id' => $id, 'version_id' => $id,
+            'awaiting_reviewer' => ! DB::table('sop_reviewers')->where('sop_id', $id)->whereNull('deleted_at')->exists()];
+    }
+
+    private static function numericOrganization(string $value): ?int
+    {
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+
+        return $id === false ? null : $id;
+    }
+}

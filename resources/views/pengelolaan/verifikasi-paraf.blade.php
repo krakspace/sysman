@@ -1,0 +1,23 @@
+@extends('layouts.app')
+
+@section('title', 'Verifikasi persetujuan SOP')
+
+@section('content')
+    <section class="card" aria-labelledby="verification-title">
+        <div class="card-body">
+            <h2 id="verification-title" class="card-title">{{ $verification['title'] ?? 'SOP tanpa judul' }}</h2>
+            <p class="text-secondary">{{ $verification['number'] }} &middot; Revisi {{ $verification['revision'] }}</p>
+            <span class="badge bg-success-lt mb-3">Persetujuan tercatat</span>
+            <dl class="mb-0">
+                <dt>{{ $verification['stage'] === 'reviewer' ? 'Reviewer' : 'Establisher' }}</dt>
+                <dd>{{ $verification['name'] }}</dd>
+                @if (filled($verification['job_title']))
+                    <dt>Jabatan</dt><dd>{{ $verification['job_title'] }}</dd>
+                @endif
+                <dt>Waktu persetujuan</dt>
+                <dd>{{ \Illuminate\Support\Carbon::parse($verification['approved_at'])->setTimezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB</dd>
+                <dt>Metode</dt><dd>QR</dd>
+            </dl>
+        </div>
+    </section>
+@endsection

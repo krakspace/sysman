@@ -1,0 +1,24 @@
+<?php
+
+return [
+    'Pengelolaan SOP' => [
+        'Draf SOP' => 'pengelolaan.draf-sop',
+        'Dalam Pengajuan' => 'pengelolaan.dalam-pengajuan',
+    ],
+    'Pustaka SOP' => [
+        'Daftar SOP' => 'pustaka.sop-berlaku',
+        'Master List SOP' => 'pustaka.master-list',
+    ],
+    'Verifikasi Dokumen' => [
+        'Cek Status SOP' => 'verifikasi.cek-status-sop',
+        'Periksa PDF' => 'verifikasi.periksa-pdf',
+    ],
+    'Administrasi' => [
+        'Pengguna' => 'admin.users.index',
+        'Matriks Izin' => 'admin.users.permissions.index',
+        // 'Template SOP' => 'administrasi.template-sop',
+        // 'Peran, Unit & Hak Akses' => 'administrasi.peran-unit-hak-akses',
+        // 'Rute Persetujuan' => 'administrasi.rute-persetujuan',
+        'Aturan Penomoran' => 'administrasi.aturan-penomoran',
+    ],
+];

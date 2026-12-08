@@ -1,0 +1,136 @@
+@php
+    $activities = [
+        'submit' => ['Diajukan', 'SOP diajukan untuk pemeriksaan', 'blue'],
+        'edit' => ['Diperbarui', 'Mengedit SOP', 'yellow'],
+        'initial' => ['Disetujui', 'Memberi paraf', 'green'],
+        'return' => ['Perlu revisi', 'Mengembalikan SOP dari review', 'red'],
+        'return_establishment' => ['Perlu revisi', 'Mengembalikan SOP dari penetapan', 'red'],
+        'establishment_approved' => ['Disetujui', 'Menyetujui penetapan', 'green'],
+        'resubmit' => ['Diajukan ulang', 'Mengajukan ulang', 'blue'],
+        'establish' => ['Ditetapkan', 'Menetapkan SOP', 'green'],
+        'archive' => ['Diarsipkan', 'Mengarsipkan versi SOP', 'secondary'],
+        'approver_changed' => ['Approver diperbarui', 'Mengubah Reviewer atau Establisher', 'yellow'],
+        'visibility_changed' => ['Visibilitas diperbarui', 'Mengubah visibilitas SOP', 'blue'],
+    ];
+    $activities += [
+        'submitted' => $activities['submit'],
+        'draft_edited' => $activities['edit'],
+        'review_edited' => $activities['edit'],
+        'review_approved' => $activities['initial'],
+        'returned' => ['Perlu revisi', 'Mengembalikan SOP untuk revisi', 'red'],
+        'rejected' => ['Ditolak', 'Mengembalikan SOP untuk revisi', 'red'],
+        'resubmitted' => $activities['resubmit'],
+        'established' => $activities['establish'],
+        'archived' => $activities['archive'],
+        'approvers_changed' => $activities['approver_changed'],
+        'revision_created' => ['Revisi dibuat', 'Membuat versi revisi', 'blue'],
+        'revision_started' => ['Revisi dimulai', 'Memulai revisi SOP', 'blue'],
+        'revision_requested' => ['Revisi diminta', 'Meminta revisi SOP', 'red'],
+        'draft_created' => ['Draf dibuat', 'Membuat draf SOP', 'blue'],
+        'draft_saved' => ['Draf disimpan', 'Menyimpan perubahan draf SOP', 'yellow'],
+        'drafter_assigned' => ['Drafter ditugaskan', 'Menugaskan Drafter untuk mengerjakan revisi', 'blue'],
+        'shared_units_changed' => ['Akses unit diperbarui', 'Mengubah unit yang diberi akses', 'yellow'],
+        'shared_access_approved' => ['Akses disetujui', 'Menyetujui akses unit', 'green'],
+        'unit_access_changed' => ['Akses dan undangan diperbarui', 'Memperbarui akses privat atau undangan unit', 'yellow'],
+        'unit_invitation_approved' => ['Undangan disetujui', 'Mengaktifkan akses unit undangan', 'green'],
+        'approvals_invalidated' => ['Persetujuan diulang', 'Mengatur ulang persetujuan', 'yellow'],
+    ];
+    $visibilityLabels = ['private' => 'Privat', 'public' => 'Publik', 'shared' => 'Dibagikan'];
+    $loggedTimeline = ($timeline ?? collect())
+        ->map(fn ($events) => $events->reject(fn (array $event): bool => $event['action'] === 'submit' && blank($event['name'] ?? null)))
+        ->filter(fn ($events): bool => $events->isNotEmpty());
+@endphp
+
+<h3>Tahapan SOP</h3>
+
+@forelse ($loggedTimeline as $date => $events)
+    <h4 class="bg-orange-lt rounded px-3 py-2 mb-3">
+        <time class="text-body" datetime="{{ $date }}">{{ $events->first()['time']->locale('id')->translatedFormat('l, j F Y') }}</time>
+    </h4>
+    <ol class="timeline sop-tracking-timeline mb-4 ms-2" role="list">
+        @foreach ($events as $event)
+            @php
+                [$label, $title, $color] = $activities[$event['action']] ?? ['Aktivitas', $event['action'], 'secondary'];
+                $visibility = $event['visibility_change'] ?? [];
+                $hasVisibilityChange = isset($visibility['before'], $visibility['after']);
+                $approverChanges = $event['approver_changes'] ?? [];
+                $changes = $event['changes'] ?? [];
+                $fieldLabels = ['title' => 'Judul', 'number' => 'Nomor', 'unit' => 'Unit penyusun', 'definition' => 'Pengertian', 'purpose' => 'Tujuan', 'policy' => 'Kebijakan', 'procedure' => 'Prosedur', 'related' => 'Unit terkait'];
+                $note = filled($event['note'] ?? null) ? $event['note'] : ($event['rejection_reason'] ?? null);
+            @endphp
+            <li class="timeline-event">
+                <span class="timeline-event-icon bg-{{ $color }}-lt rounded-circle" aria-hidden="true"></span>
+                <div class="timeline-event-card">
+                    <span class="badge bg-{{ $color }}-lt"><span class="text-body">{{ $label }}</span></span>
+                    <div class="fw-semibold mt-1">{{ $title }}</div>
+                    <div class="text-secondary small">
+                        <time datetime="{{ $event['time']->toAtomString() }}">{{ $event['time']->format('H:i') }} WIB</time>
+                        &middot; {{ $event['name'] ?? 'Pelaku tidak tercatat' }}
+                        @if (filled($event['actor_role'] ?? null))
+                            ({{ $event['actor_role'] }})
+                        @endif
+                        &middot; Revisi {{ $event['revision'] ?? $document->revision }}
+                        @if (filled($event['position'] ?? null))
+                            &middot; Tahap {{ $event['position'] }}
+                        @endif
+                    </div>
+                    @if ($hasVisibilityChange)
+                        <p class="small text-break mb-0 mt-1">
+                            <strong>Visibilitas</strong>
+                            {{ $visibilityLabels[strtolower($visibility['before'])] ?? $visibility['before'] }}
+                            &rarr;
+                            {{ $visibilityLabels[strtolower($visibility['after'])] ?? $visibility['after'] }}
+                        </p>
+                    @endif
+                    @foreach (['added' => 'Ditambahkan', 'removed' => 'Dihapus'] as $change => $changeLabel)
+                        @if (!empty($approverChanges[$change]))
+                            <p class="small fw-semibold mb-0 mt-1">{{ $changeLabel }}</p>
+                            <ul class="small mb-0">
+                                @foreach ($approverChanges[$change] as $approver)
+                                    <li>{{ $approver['name'] }} @if (filled($approver['role'] ?? null)) ({{ $approver['role'] }}) @endif</li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    @endforeach
+                    @if (! empty($approverChanges['order']))
+                        <p class="small mb-0 mt-1"><strong>Urutan baru</strong> {{ implode(' → ', $approverChanges['order']) }}</p>
+                    @endif
+                    @if (! empty($changes['document_fields']))
+                        <p class="small mb-0 mt-1"><strong>Bagian diubah</strong>
+                            {{ implode(', ', array_map(fn ($field) => $fieldLabels[$field] ?? $field, $changes['document_fields'])) }}
+                        </p>
+                    @endif
+                    @if ($event['action'] === 'unit_invitation_approved' && isset($changes['organization_id']))
+                        <p class="small mb-0 mt-1"><strong>Unit</strong> {{ $changes['organization_id'] }}</p>
+                    @endif
+                    @if ($event['action'] === 'unit_access_changed')
+                        @foreach (['private_unit_ids' => 'Akses privat', 'invited_unit_ids' => 'Undangan'] as $field => $label)
+                            @if (($changes['before'][$field] ?? []) !== ($changes['after'][$field] ?? []))
+                                <p class="small mb-0 mt-1"><strong>{{ $label }}</strong>
+                                    {{ implode(', ', $changes['before'][$field]) ?: 'Kosong' }}
+                                    &rarr; {{ implode(', ', $changes['after'][$field]) ?: 'Kosong' }}
+                                </p>
+                            @endif
+                        @endforeach
+                    @endif
+                    @if (filled($note))
+                        <p class="small text-break mb-0 mt-1">{{ $note }}</p>
+                    @endif
+                </div>
+            </li>
+        @endforeach
+    </ol>
+@empty
+    <p class="text-secondary mb-3">Belum ada riwayat aksi yang tersedia untuk versi SOP ini.</p>
+@endforelse
+
+@if (isset($tracking) && $tracking->hasPages())
+    <nav class="d-flex gap-2" aria-label="Halaman riwayat">
+        @if ($tracking->previousPageUrl())
+            <x-button :href="$tracking->previousPageUrl()" data-review-tracking-page>Riwayat lebih baru</x-button>
+        @endif
+        @if ($tracking->nextPageUrl())
+            <x-button :href="$tracking->nextPageUrl()" data-review-tracking-page>Riwayat lebih lama</x-button>
+        @endif
+    </nav>
+@endif

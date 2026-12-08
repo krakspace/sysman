@@ -1,0 +1,96 @@
+@extends('layouts.app')
+@section('title', $document->title)
+@section('content')
+    @include('partials.sop.assets')
+    @include('pengelolaan.sop-errors')
+    @if (session('review_status'))
+        <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
+    @endif
+    <div id="sop-module-root" class="card sop-module mb-3" data-page-mode="published-pdf"
+        data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"><div class="card-body">
+        <div class="d-flex justify-content-end mb-3">
+            <x-button aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $document->id)">Pratinjau PDF</x-button>
+        </div>
+        <dl>
+            <dt>ID SOP</dt><dd>{{ $document->sop_id }}</dd>
+            <dt>Nomor SOP</dt><dd>{{ $document->number }}</dd>
+            <dt>Revisi</dt><dd>{{ $document->revision }}</dd>
+            <dt>Organisasi</dt><dd>{{ ($document->organization_name ?? null) ?: (config('organizations')[$document->organization_code ?? $document->organization_id] ?? $document->organization_code ?? $document->organization_id) }}</dd>
+            <dt>Status</dt><dd>{{ $document->document_status }}</dd>
+            <dt>Tanggal efektif</dt><dd>{{ $document->effective_date }}</dd>
+        </dl>
+        <h2>Isi SOP</h2>
+        @forelse ($sections as $heading => $text)
+            <section class="mb-3">
+                <h3 class="mb-1">{{ $heading }}</h3>
+                <p class="sop-section-text mb-0">{{ $text }}</p>
+            </section>
+        @empty
+            <p class="text-secondary mb-0">Isi SOP belum tersedia.</p>
+        @endforelse
+    </div></div>
+    <section class="card mb-3" aria-labelledby="sop-approval-records">
+        <div class="card-body">
+            <h2 id="sop-approval-records">Paraf dan penetapan</h2>
+            @if ($approvals->isNotEmpty())
+                <ul class="list-group list-group-flush">
+                    @foreach ($approvals as $approval)
+                        <li class="list-group-item px-0">
+                            <span class="badge bg-green-lt">{{ $approval['action'] }}</span>
+                            <strong>{{ $approval['name'] }}</strong>
+                            @if (filled($approval['job_title']))
+                                &middot; {{ $approval['job_title'] }}
+                            @endif
+                            <div class="small text-secondary">{{ $approval['role'] }} &middot; {{ $approval['date'] }}</div>
+                        </li>
+                    @endforeach
+                </ul>
+            @else
+                <p class="text-secondary mb-0">Belum ada catatan paraf atau penetapan untuk versi ini.</p>
+            @endif
+        </div>
+    </section>
+    @if ($canManage || $canRevise || $actions->isNotEmpty())
+        <section id="tindak-lanjut" class="card mb-3">
+            <div class="card-body">
+                <h2>Tindak lanjut SOP</h2>
+                @foreach ($actions as $action)
+                    <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
+                @endforeach
+                @if ($canRevise)
+                    <form method="post" action="{{ route('sop.versions.revise', $document->id) }}" class="mb-3">
+                        @csrf
+                        <x-button variant="primary" type="submit">Buka draf revisi</x-button>
+                    </form>
+                @endif
+                @if ($canManage)
+                    @include('partials.sop.confirmation')
+                    <form method="post" action="{{ route('pustaka.lifecycle', $document->id) }}">
+                        @csrf
+                        <label class="form-label" for="lifecycleNote">Alasan</label>
+                        <textarea class="form-control mb-3" name="note" id="lifecycleNote" required maxlength="4000" rows="3">{{ old('note') }}</textarea>
+                        @unless ($actions->contains('action', 'request_revision'))
+                            <x-button type="submit" name="action" value="request_revision" aria-haspopup="dialog"
+                                data-confirm-title="Yakin ingin meminta revisi SOP ini?"
+                                data-confirm-detail="Permintaan dan catatan revisi akan dicatat untuk Drafter."
+                                data-confirm-label="Ya, minta revisi">Minta revisi</x-button>
+                        @endunless
+                        <x-button variant="danger" type="submit" name="action" value="deactivate" aria-haspopup="dialog"
+                            data-confirm-title="Yakin ingin menonaktifkan SOP ini?"
+                            data-confirm-detail="SOP akan dipindahkan ke daftar SOP tidak berlaku."
+                            data-confirm-label="Ya, nonaktifkan" data-confirm-variant="danger">Nonaktifkan</x-button>
+                    </form>
+                @endif
+            </div>
+        </section>
+    @endif
+    <div class="card"><div class="card-body">
+        <h2>Riwayat versi</h2>
+        <ul>
+            @foreach ($history as $version)
+                <li><a href="{{ route('pustaka.detail', $version->id) }}">Revisi {{ $version->revision }} · {{ $version->title }}</a> ({{ $version->document_status }})</li>
+            @endforeach
+        </ul>
+    </div></div>
+    @include('partials.sop.dialogs')
+@endsection
