@@ -56,23 +56,45 @@ function createLayout(data) {
     y=top+h1+h2;
   }
   newPage();
-  const approvalDate = lines(data.approvalDate || "", no-14);
-  const approver = [
-    ...lines(data.approverName || "", content-no-14, 12, true)
-      .map(item => ({...item, underline:true})),
-    ...lines(data.approverTitle || "", content-no-14)
+  const establishers = (data.approvals ?? []).filter(approval => approval.action === "Penetapan");
+  const approvalX = x + label + no;
+  const approvalWidth = content - no;
+  const signatureWidth = approvalWidth - 12;
+  const sopLabelRows = ["STANDAR", "PROSEDUR", "OPERASIONAL"].map(text => line(text, 12, true));
+  const approvalDateRows = [
+    line("Tanggal ditetapkan", 11, true),
+    ...lines(data.approvalDate || "", no - 14, 11),
   ];
-  const approvalHeight = Math.max(124, 72 + approver.length*leading, 55 + approvalDate.length*leading);
-  cell(x,y,label,approvalHeight,["STANDAR", "PROSEDUR", "OPERASIONAL"].map(text => line(text,12,true)),{yText:y+28});
-  const dateCell = cell(x+label,y,no,approvalHeight,[line("Tanggal ditetapkan :")],{yText:y+44});
-  const approverCell = cell(x+label+no,y,content-no,approvalHeight,[line("Ditetapkan,")],{yText:y+28});
-  dateCell.items.push(...approvalDate.map((item,i) => ({
-    ...item, x:x+label+no/2, y:y+65+i*leading, align:"center"
-  })));
-  approverCell.items.push(...approver.map((item,i) => ({
-    ...item, x:x+label+no+(content-no)/2, y:y+approvalHeight-15-(approver.length-1-i)*leading, align:"center"
-  })));
-  y+=approvalHeight;
+  const approverNameLines = name => lines(name, signatureWidth, 12, true)
+    .map(item => ({ ...item, underline: true }));
+  const signatureRows = [
+    line("Ditetapkan,", 12, true),
+    ...(establishers.length ? establishers.flatMap((person, index) => [
+      ...(index > 0 ? [line("")] : []),
+      ...approverNameLines(person.name || ""),
+      ...(person.date ? lines(person.date, signatureWidth, 10) : []),
+    ]) : [
+      ...(data.approverName ? approverNameLines(data.approverName) : []),
+      ...(data.approverTitle ? lines(data.approverTitle, signatureWidth) : []),
+    ]),
+  ];
+
+  const approvalFirstBaseline = 20;
+  const approvalBottomPadding = 14;
+  let signatureOffset = 0;
+  do {
+    const capacity = Math.max(1, 1 + Math.floor((bottom - y - approvalFirstBaseline - approvalBottomPadding) / leading));
+    const rows = signatureRows.slice(signatureOffset, signatureOffset + capacity);
+    const rowCount = Math.max(sopLabelRows.length, approvalDateRows.length, rows.length);
+    const approvalHeight = approvalFirstBaseline + (rowCount - 1) * leading + approvalBottomPadding;
+    const approvalText = { leading, yText: y + approvalFirstBaseline };
+    cell(x, y, label, approvalHeight, sopLabelRows, approvalText);
+    cell(x + label, y, no, approvalHeight, approvalDateRows, approvalText);
+    cell(approvalX, y, approvalWidth, approvalHeight, rows, approvalText);
+    y += approvalHeight;
+    signatureOffset += rows.length;
+    if (signatureOffset < signatureRows.length) newPage();
+  } while (signatureOffset < signatureRows.length);
   function writeSection(caption, all) {
     const captionLines = lines(caption.toUpperCase(), label-14, bodySize, true);
     let offset=0;
@@ -92,9 +114,6 @@ function createLayout(data) {
       ? procedureLines(data.procedure, content-14, bodySize)
       : (data[key].trim() || "—").split(/\r?\n/).flatMap(p => p.trim() ? lines(p,content-14,bodySize) : [line("")]);
     writeSection(caption, all);
-  }
-  for (const approval of data.approvals ?? []) {
-    writeSection(approval.action + " " + approval.role, lines(approval.name + "\n" + approval.date, content-14, bodySize));
   }
   pages.forEach((p,i)=>{p.pageLine.str=(i+1)+"/"+pages.length;});
   return pages;

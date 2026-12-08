@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
+use App\Services\SimsopDocument;
 use App\Services\SopActivity;
 use App\Services\SopProcedure;
 use App\Services\SopQueries;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class SopCatalogController extends Controller
 {
@@ -33,6 +35,20 @@ class SopCatalogController extends Controller
         abort_unless(is_string($filter) && isset($filters[$filter]), 403);
         $input = $request->validated();
         $search = trim($input['q'] ?? '');
+
+        if (SopQueries::usesSimsop()) {
+            $catalog = $queries->simsopLibrary($request, $filter === 'semua' ? [true, false] : [$filter === 'berlaku']);
+            $organization = trim($input['organization'] ?? '');
+            $versions = $queries->searchSimsop($catalog, $search)
+                ->when($organization !== '', fn ($query) => $query->where(fn ($fields) => $fields->where('s.organization_code', $organization)
+                    ->orWhereRaw('cast(s.organization_id as varchar) = ?', [$organization])))
+                ->orderBy('s.title')->orderBy('s.id')->paginate(25, SimsopDocument::LIST_COLUMNS)->withQueryString();
+
+            return view('pengelolaan.pustaka-db', [
+                'filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search,
+                'manageable' => collect(), 'archiveUrl' => null,
+            ]);
+        }
 
         $catalog = match ($filter) {
             'semua' => DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')
@@ -67,6 +83,11 @@ class SopCatalogController extends Controller
 
     public function show(Request $request, SopQueries $queries, SopActivity $activity, SopVersionWorkflow $workflow, string $version): View|JsonResponse
     {
+        if (SopQueries::usesSimsop()) {
+            return $this->showSimsop($request, $queries, $version);
+        }
+
+        abort_unless(Str::isUuid($version), 404);
         $allowed = collect([true, false])->filter(fn (bool $active) => EnsurePageAccess::allowsLibraryFilter($request, $active));
         $document = $allowed->map(fn (bool $active) => $queries->library($request, $active)
             ->where('v.id', $version)->first(['v.*', 's.number', 's.organization_id', 's.created_by']))->filter()->first();
@@ -120,6 +141,31 @@ class SopCatalogController extends Controller
             && DB::table('sop_lifecycle_actions')->where('version_id', $version)->where('action', 'request_revision')->exists();
 
         return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'canRevise', 'sections', 'approvals'));
+    }
+
+    private function showSimsop(Request $request, SopQueries $queries, string $version): View|JsonResponse
+    {
+        $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+
+        $library = $queries->simsopLibrary($request, [true, false]);
+        $document = (clone $library)->where('s.id', $id)->first(SimsopDocument::DETAIL_COLUMNS);
+        abort_unless($document, 404);
+
+        $preview = SimsopDocument::preview($document);
+        if ($request->expectsJson()) {
+            return response()->json($preview, headers: ['Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
+        }
+
+        $history = filled($document->number)
+            ? $library->where('s.code', $document->number)->orderByDesc('s.revision_number')->orderByDesc('s.id')->get(SimsopDocument::LIST_COLUMNS)
+            : collect([$document]);
+        $document->title = $preview['title'];
+
+        return view('pengelolaan.detail-db', [
+            'document' => $document, 'history' => $history, 'actions' => collect(), 'canManage' => false, 'canRevise' => false,
+            'sections' => $this->contentSections($preview, $preview['procedure']), 'approvals' => collect($preview['approvals']),
+        ]);
     }
 
     /** @return Collection<int, array{action: string, role: string, name: string, job_title: ?string, date: string}> */

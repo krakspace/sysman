@@ -4,6 +4,7 @@ namespace App\Http\Requests\SopSubmission;
 
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Services\SopProcedure;
+use App\Services\SopQueries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +23,11 @@ class SubmitSopDocumentRequest extends FormRequest
 
     public function rules(): array
     {
+        $usesSimsop = SopQueries::usesSimsop();
         $organization = $this->user()?->organization_id;
+        if ($usesSimsop) {
+            $organization = $this->user()?->organization_code ?: $organization;
+        }
         $organizations = filled($organization) && ! EnsureSuperAdmin::allows($this)
             ? array_intersect(array_keys(config('organizations')), [$organization])
             : array_keys(config('organizations'));
@@ -30,7 +35,7 @@ class SubmitSopDocumentRequest extends FormRequest
         return [
             'draft_key' => 'required|string|regex:/^[A-Za-z0-9_-]{1,80}$/',
             'document' => 'required|array:title,number,unit,definition,purpose,policy,procedure,related',
-            'document.title' => 'required|string|max:180',
+            'document.title' => ['required', 'string', 'max:'.($usesSimsop ? 150 : 180)],
             'document.unit' => 'required|string|max:110',
             'document.definition' => 'required|string|max:30000',
             'document.purpose' => 'required|string|max:30000',
@@ -46,9 +51,9 @@ class SubmitSopDocumentRequest extends FormRequest
             'invited_unit_ids' => 'sometimes|list|max:100',
             'invited_unit_ids.*' => 'required|string|max:255|distinct',
             'organization_id' => ['nullable', 'string', Rule::in($organizations)],
-            'reviewers' => 'required|array|list|max:20',
+            'reviewers' => $usesSimsop ? 'sometimes|array|list|max:3' : 'required|array|list|max:20',
             'reviewers.*' => 'required|uuid|distinct:ignore_case',
-            'establishers' => 'required|array|list|max:20',
+            'establishers' => $usesSimsop ? 'sometimes|array|list|max:2' : 'required|array|list|max:20',
             'establishers.*' => 'required|uuid|distinct:ignore_case',
         ];
     }

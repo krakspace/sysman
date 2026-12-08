@@ -35,7 +35,7 @@
             </form>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="reviewTableTitle">
             <table class="table table-hover table-vcenter card-table">
                 <thead>
                     <tr>
@@ -49,6 +49,10 @@
                 <tbody id="reviewListBody">
                     @forelse ($versions as $version)
                         @php
+                            $simsopTurn = $simsopTurns[$version->id] ?? null;
+                        @endphp
+                        @unless (isset($simsopReviewers))
+                        @php
                             $reviewSteps = $reviewers->get($version->id, collect());
                             $editors = $edits->get($version->id, collect())->pluck('actor_id');
                             $establishmentSteps = $establishers->get($version->id, collect());
@@ -61,13 +65,26 @@
                             $ownsVersion = $owned->has($version->id);
                             $canRevise = $canReviseDraft && $version->workflow_status === 'NEEDS_REVISION' && $ownsVersion;
                         @endphp
+                        @endunless
                         <tr>
                             <td class="text-wrap">
-                                <div>{{ $version->title }}</div>
+                                <div>{{ $version->title ?? 'SOP tanpa judul' }}</div>
                                 <div class="text-secondary">{{ $version->number }}</div>
                             </td>
-                            <td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
+                            <td>{{ ($version->organization_name ?? null) ?: (config('organizations')[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
                             <td class="text-wrap">
+                                @isset($simsopReviewers)
+                                    <div>{{ match ($version->workflow_status) {
+                                        'DRAFT' => 'Draf revisi',
+                                        'IN_REVIEW' => $simsopReviewers->has($version->id) ? 'Dalam pemeriksaan' : 'Menunggu penugasan Reviewer',
+                                        'NEEDS_REVISION' => 'Perlu revisi oleh Drafter',
+                                        'WAITING_ESTABLISHMENT' => 'Menunggu penetapan',
+                                        default => $version->workflow_status,
+                                    } }}</div>
+                                    @if ($simsopReviewers->has($version->id))
+                                        <small class="text-secondary">Reviewer {{ $simsopReviewers->get($version->id)->pluck('employee_name')->implode(', ') }}</small>
+                                    @endif
+                                @else
                                 <ol class="list-unstyled mb-0">
                                     @foreach ($reviewSteps as $step)
                                         <li>
@@ -104,10 +121,12 @@
                                 @elseif ($reviewSteps->isEmpty())
                                     <span class="text-secondary">Belum ada Reviewer yang ditetapkan</span>
                                 @endif
+                                @endisset
                             </td>
                             <td>{{ $version->created_at }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
+                                    @unless (isset($simsopReviewers))
                                     <x-button class="btn-sm" aria-haspopup="dialog" :data-review-workspace="route('sop.submissions.workspace', $version->id)"
                                         :data-review-version="$version->id">Detail SOP</x-button>
                                     @if ($canDecide)
@@ -122,7 +141,17 @@
                                         <x-button variant="danger" class="btn-sm" aria-haspopup="dialog" data-review-modal="rejectReviewDialog"
                                             :data-review-form="route('sop.review.show', ['version' => $version->id, 'panel' => 'return'])">Kembalikan untuk revisi</x-button>
                                     @endif
-                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-submission-preview="route('sop.submissions.preview', $version->id)">Pratinjau PDF</x-button>
+                                    @else
+                                        <x-button class="btn-sm" :variant="$simsopTurn ? 'primary' : 'default'" aria-haspopup="dialog"
+                                            :data-review-workspace="route('sop.submissions.workspace', $version->id)"
+                                            :data-review-version="$version->id">{{ match ($simsopTurn['stage'] ?? null) {
+                                                'reviewer' => 'Review SOP',
+                                                'establisher' => 'Tetapkan SOP',
+                                                default => 'Detail SOP',
+                                            } }}</x-button>
+                                    @endunless
+                                    <x-button class="btn-sm" aria-haspopup="dialog"
+                                        :data-submission-preview="route('sop.submissions.preview', $version->id)">Pratinjau PDF</x-button>
                                 </div>
                             </td>
                         </tr>
@@ -135,6 +164,7 @@
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </section>
     </div>
+    @unless (isset($simsopReviewers))
     @foreach (['edit' => ['editReviewDialog', 'Edit draf SOP'], 'return' => ['rejectReviewDialog', 'Kembalikan SOP untuk revisi']] as $panel => [$modal, $title])
         <dialog id="{{ $modal }}" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="{{ $modal }}Title">
             <div class="modal-header justify-content-between">
@@ -150,6 +180,7 @@
             </div>
         </dialog>
     @endforeach
+    @endunless
     <dialog id="reviewWorkspaceDialog" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="reviewWorkspaceTitle">
         <div class="modal-header justify-content-between">
             <h2 id="reviewWorkspaceTitle" class="modal-title">Detail SOP</h2>
@@ -157,5 +188,5 @@
         </div>
         <div class="d-flex flex-column overflow-auto" data-review-workspace-body></div>
     </dialog>
-    @include('partials.sop.dialogs', ['includePreviewApproval' => true])
+    @include('partials.sop.dialogs', ['includePreviewApproval' => true, 'barcodeFromSso' => isset($simsopTurns)])
 @endsection

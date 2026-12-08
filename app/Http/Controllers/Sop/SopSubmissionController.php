@@ -10,6 +10,9 @@ use App\Http\Requests\SopSubmission\ManageSopLifecycleRequest;
 use App\Http\Requests\SopSubmission\StoreSopSubmissionRequest;
 use App\Http\Requests\SopSubmission\SubmitSopDocumentRequest;
 use App\Models\User;
+use App\Services\SimsopDocument;
+use App\Services\SimsopSubmission;
+use App\Services\SimsopWorkflow;
 use App\Services\SopActivity;
 use App\Services\SopApprovalPreview;
 use App\Services\SopApprovalWorkflow;
@@ -32,30 +35,38 @@ class SopSubmissionController extends Controller
 
     public function draft(Request $request, SopApprovalWorkflow $workflow, SopQueries $queries, SopUnitAccess $unitAccess): View
     {
-        $people = $this->eligible($request);
+        $usesSimsop = SopQueries::usesSimsop();
+        $revisions = $usesSimsop ? $queries->pendingSimsopRevisions($request) : $queries->pendingRevisions($request);
+        $people = $this->eligible($request, simsop: $usesSimsop);
         $relatedUnits = $this->versions->organizations();
         $owner = SopVersionWorkflow::organization($request->user('web'));
 
         return view('pengelolaan.draf-sop', [
-            'revisions' => $queries->pendingRevisions($request)->orderByDesc('v.updated_at')->orderBy('v.id')->simplePaginate(25, pageName: 'revisi'),
-            'approvalSettings' => $workflow->draftSettings($request->user('web')),
-            'organizations' => $this->organizations($request),
+            'usesSimsop' => $usesSimsop,
+            'revisions' => $revisions->simplePaginate(25, pageName: 'revisi'),
+            'approvalSettings' => $usesSimsop ? null : $workflow->draftSettings($request->user('web')),
+            'organizations' => $this->organizations($request, $usesSimsop),
             'relatedUnitOptions' => $relatedUnits,
             'unitAccess' => $unitAccess->selections(null, $owner, $relatedUnits, true),
-            'reviewers' => $people[EnsurePageAccess::SOP_REVIEW]->values(),
-            'establishers' => $people[EnsurePageAccess::SOP_ESTABLISH]->values(),
+            'reviewers' => ($people[EnsurePageAccess::SOP_REVIEW] ?? collect())->values(),
+            'establishers' => ($people[EnsurePageAccess::SOP_ESTABLISH] ?? collect())->values(),
         ]);
     }
 
     public function storeLegacy(StoreSopSubmissionRequest $request, string $draft, SopApprovalWorkflow $workflow): JsonResponse
     {
+        abort_if(SopQueries::usesSimsop(), 409, 'Pengajuan SOP belum tersedia di SIMSOP.');
+
         return response()->json($workflow->submit($request->user('web'), $draft, $request->validated()));
     }
 
-    public function store(SubmitSopDocumentRequest $request): JsonResponse
+    public function store(SubmitSopDocumentRequest $request, SimsopSubmission $simsop): JsonResponse
     {
         $input = $request->validated();
         $actor = $request->user();
+        if (SopQueries::usesSimsop()) {
+            return response()->json($simsop->submit($actor, $input));
+        }
 
         $number = DB::transaction(function () use ($request, $input, $actor): array {
             User::query()->whereKey($actor->id)->lockForUpdate()->firstOrFail();
@@ -120,10 +131,20 @@ class SopSubmissionController extends Controller
         return response()->json($number);
     }
 
-    public function index(Request $request): View
+    public function index(Request $request, SopQueries $queries, SimsopWorkflow $simsop): View
     {
-        $query = $this->visible($request);
         $search = $request->string('q')->trim()->limit(180, '')->toString();
+        if (SopQueries::usesSimsop()) {
+            $versions = $queries->searchSimsop($queries->simsopPending($request), $search)
+                ->orderByDesc('s.created_at')->orderBy('s.id')->paginate(25, SimsopDocument::LIST_COLUMNS)->withQueryString();
+            $simsopReviewers = DB::table('sop_reviewers')->whereNull('deleted_at')->whereIn('sop_id', $versions->pluck('id'))
+                ->whereNotNull('employee_name')->orderBy('sort')->orderBy('id')->get(['sop_id', 'employee_name'])->groupBy('sop_id');
+            $simsopTurns = $simsop->turns($request, $versions->getCollection());
+
+            return view('pengelolaan.dalam-pengajuan', compact('versions', 'search', 'simsopReviewers', 'simsopTurns'));
+        }
+
+        $query = $this->visible($request);
         $versions = $query->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
             ->whereLike('v.title', "%{$search}%")->orWhereLike('s.number', "%{$search}%")->orWhereLike('s.organization_id', "%{$search}%")))
             ->orderByDesc('v.created_at')->orderBy('v.id')->paginate(25, ['v.id', 'v.title', 'v.workflow_status', 'v.document_status', 'v.created_at', 's.number', 's.organization_id', 's.created_by'])->withQueryString();
@@ -239,18 +260,34 @@ class SopSubmissionController extends Controller
         return redirect()->route('pustaka.detail', $version)->with('review_status', $input['action'] === 'deactivate' ? 'SOP dinonaktifkan.' : 'Permintaan revisi disimpan.');
     }
 
-    private function organizations(Request $request): array
+    private function organizations(Request $request, bool $usesSimsop = false): array
     {
         $organizations = config('organizations');
         $organization = $request->user()->organization_id;
+        if ($usesSimsop) {
+            $organization = $request->user()->organization_code ?: $organization;
+        }
 
         return filled($organization) && ! EnsureSuperAdmin::allows($request)
             ? array_intersect_key($organizations, [$organization => true])
             : $organizations;
     }
 
-    public function preview(Request $request, string $version): JsonResponse
+    public function preview(Request $request, SopQueries $queries, SimsopWorkflow $simsop, string $version): JsonResponse
     {
+        if (SopQueries::usesSimsop()) {
+            $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($id === false, 404);
+            $document = $queries->simsopPending($request)->where('s.id', $id)->first(SimsopDocument::DETAIL_COLUMNS);
+            abort_unless($document, 404);
+
+            $content = SimsopDocument::preview($document);
+            $content['approval'] = $simsop->offer($request, $document, $content);
+
+            return response()->json($content, headers: ['Cache-Control' => 'private, no-store']);
+        }
+
+        abort_unless(Str::isUuid($version), 404);
         $record = $this->visible($request)->where('v.id', $version)
             ->first(['v.*', 's.number', 's.organization_id']);
         abort_unless($record, 404);
@@ -268,6 +305,41 @@ class SopSubmissionController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
+    public function decideSimsop(Request $request, SimsopWorkflow $simsop, string $version): RedirectResponse|JsonResponse
+    {
+        $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_unless(SopQueries::usesSimsop() && $id !== false, 404);
+
+        $rules = [
+            'action' => 'sometimes|required|in:edit,initial,return,resubmit',
+            'event_id' => 'required|integer|min:1',
+            'note' => 'required_if:action,return|nullable|string|max:4000',
+            'confirmed' => 'sometimes|accepted',
+            'preview_token' => 'sometimes|required|string|max:4096',
+            'approval_method' => 'sometimes|required|in:signature,qr',
+        ];
+        if (in_array($request->input('action'), ['edit', 'resubmit'], true)) {
+            $rules += [
+                'visibility' => 'required|in:Public,Private,Shared',
+                'fields' => 'required|array:title,unit,definition,purpose,policy,procedure',
+                'fields.title' => 'required|string|max:150',
+                'fields.unit' => 'nullable|string|max:110',
+                'fields.definition' => 'nullable|string|max:30000',
+                'fields.purpose' => 'nullable|string|max:30000',
+                'fields.policy' => 'nullable|string|max:30000',
+                'fields.procedure' => 'required|string|max:30000',
+                'related_units' => 'required|list|max:100',
+                'related_units.*' => 'required|string|max:30000|distinct',
+            ];
+        }
+
+        $input = $request->validate($rules);
+        $status = $simsop->decide($request, $id, $input);
+        $response = to_route('pengelolaan.dalam-pengajuan')->with('review_status', $status);
+
+        return $request->expectsJson() ? response()->json(['redirect' => $response->getTargetUrl(), 'message' => $status]) : $response;
+    }
+
     private function visible(Request $request): Builder
     {
         $query = $this->versions->versions()
@@ -278,7 +350,7 @@ class SopSubmissionController extends Controller
         return $this->versions->visibleTo($request->user(), $query);
     }
 
-    private function eligible(Request $request, ?array $ids = null): array
+    private function eligible(Request $request, ?array $ids = null, bool $simsop = false): array
     {
         $permissions = [EnsurePageAccess::SOP_REVIEW, EnsurePageAccess::SOP_ESTABLISH];
         $users = User::query()->where('is_active', true)->where('id', '!=', $request->user()->id)
@@ -286,8 +358,9 @@ class SopSubmissionController extends Controller
             ->with('roles.permissions')->orderBy('name')->orderBy('id')->get();
 
         return collect($permissions)->mapWithKeys(fn (string $permission) => [
-            $permission => $users->filter(fn (User $user) => $user->isAdministrator() || $user->getPermissionsViaRoles()
-                ->where('guard_name', 'web')->contains('name', EnsurePageAccess::permission($permission)))
+            $permission => $users->filter(fn (User $user) => $simsop
+                ? SimsopWorkflow::allowsAssignment($user, $permission)
+                : SopVersionWorkflow::hasPage($user, $permission))
                 ->map->only(['id', 'name', 'organization_id']),
         ])->all();
     }

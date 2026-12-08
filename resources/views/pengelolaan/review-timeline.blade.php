@@ -15,6 +15,7 @@
     $activities += [
         'submitted' => $activities['submit'],
         'draft_edited' => $activities['edit'],
+        'review_edited' => $activities['edit'],
         'review_approved' => $activities['initial'],
         'returned' => ['Perlu revisi', 'Mengembalikan SOP untuk revisi', 'red'],
         'rejected' => ['Ditolak', 'Mengembalikan SOP untuk revisi', 'red'],
@@ -27,6 +28,7 @@
         'revision_requested' => ['Revisi diminta', 'Meminta revisi SOP', 'red'],
         'draft_created' => ['Draf dibuat', 'Membuat draf SOP', 'blue'],
         'draft_saved' => ['Draf disimpan', 'Menyimpan perubahan draf SOP', 'yellow'],
+        'drafter_assigned' => ['Drafter ditugaskan', 'Menugaskan Drafter untuk mengerjakan revisi', 'blue'],
         'shared_units_changed' => ['Akses unit diperbarui', 'Mengubah unit yang diberi akses', 'yellow'],
         'shared_access_approved' => ['Akses disetujui', 'Menyetujui akses unit', 'green'],
         'unit_access_changed' => ['Akses dan undangan diperbarui', 'Memperbarui akses privat atau undangan unit', 'yellow'],

@@ -32,9 +32,15 @@ class SopApprovalPreview
 
         $eventId = (int) DB::table('sop_review_events')->where('version_id', $document->id)->max('id');
 
+        return $this->payload($request, $document, $stage, $eventId,
+            route($stage === 'reviewer' ? 'sop.review.update' : 'sop.submissions.establish', $document->id));
+    }
+
+    public function payload(Request $request, stdClass $document, string $stage, int $eventId, string $url): array
+    {
         return [
             'stage' => $stage,
-            'url' => route($stage === 'reviewer' ? 'sop.review.update' : 'sop.submissions.establish', $document->id),
+            'url' => $url,
             'event_id' => $eventId,
             'preview_token' => Crypt::encryptString($this->fingerprint($request, $document, $stage, $eventId)),
         ];

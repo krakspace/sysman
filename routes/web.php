@@ -49,6 +49,7 @@ Route::middleware('auth:web')->group(function () {
 });
 
 $pageMiddleware = ['auth:web', EnsurePageAccess::class];
+$documentVersion = '(?:[0-9]{1,19}|[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12})';
 
 Route::middleware($pageMiddleware)->group(function () {
     Route::get('/pengelolaan/draf-sop', [SopSubmissionController::class, 'draft'])->name('pengelolaan.draf-sop');
@@ -65,10 +66,13 @@ Route::middleware($pageMiddleware)->group(function () {
 });
 
 Route::get('/pengelolaan/dalam-pengajuan/{version}/pratinjau', [SopSubmissionController::class, 'preview'])
-    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.preview');
+    ->where('version', $documentVersion)->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.preview');
+
+Route::post('/pengelolaan/dalam-pengajuan/{version}/keputusan', [SopSubmissionController::class, 'decideSimsop'])
+    ->whereNumber('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('simsop.decide');
 
 Route::get('/pengelolaan/dalam-pengajuan/{version}/detail', [SopReviewController::class, 'workspace'])
-    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.workspace');
+    ->where('version', $documentVersion)->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.workspace');
 
 Route::post('/pengelolaan/dalam-pengajuan/{version}/tetapkan', [SopSubmissionController::class, 'establish'])
     ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
@@ -86,10 +90,10 @@ Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::cl
     ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
     ->name('pengelolaan.draf-sop.submit');
 
-Route::middleware('auth:web')->group(function () {
+Route::middleware('auth:web')->group(function () use ($documentVersion) {
     Route::get('/pengelolaan/draf-sop/revisi/{version}', [SopVersionController::class, 'editRevision'])
         ->whereUuid('version')->name('sop.revisions.edit');
-    Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->whereUuid('version')
+    Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->where('version', $documentVersion)
         ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
 
     Route::prefix('pengelolaan/sop-versi')->name('sop.versions.')->controller(SopVersionController::class)->group(function () {

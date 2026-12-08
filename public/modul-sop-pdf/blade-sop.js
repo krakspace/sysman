@@ -6,6 +6,7 @@
   window.SOP_PDF_LIB_URL = root.dataset.pdfLibUrl || "/modul-sop-pdf/assets/pdf-lib.min.js";
 
   const pageMode = root.dataset.pageMode || "draft";
+  const canSaveLocalDraft = pageMode === "draft" && root.hasAttribute("data-local-draft-save");
   const summaryPage = pageMode === "dashboard";
   const submissionsPage = pageMode === "submissions";
   const publishedPdfPage = pageMode === "published-pdf";
@@ -673,8 +674,9 @@
     if (nextBtn) {
       nextBtn.textContent = i === 0 ? "Lanjut ke Isi SOP" : "Simpan Draf";
       if (pageMode === "draft" || pageMode === "needs_revision" || revisionDraft) {
-        nextBtn.hidden = i !== 0;
-        get("submitSopBtn").hidden = i === 0;
+        nextBtn.hidden = i !== 0 && !canSaveLocalDraft;
+        const submitBtn = get("submitSopBtn");
+        if (submitBtn) submitBtn.hidden = i === 0;
       }
     }
 
@@ -883,7 +885,7 @@
       for (const select of approverFields) {
         const widget = jquery(select).select2({
           width: "100%",
-          dropdownParent: jquery(dialog),
+          dropdownParent: select.parentElement,
           maximumSelectionLength: Number(select.dataset.limit),
           language: "id"
         });
@@ -948,10 +950,12 @@
       const form = new FormData(submissionForm);
       const invalidApprover = approverFields.find(select => {
         const ids = form.getAll(select.name);
-        return ids.length === 0 || ids.length > Number(select.dataset.limit) || new Set(ids).size !== ids.length;
+        return (select.required && ids.length === 0) || ids.length > Number(select.dataset.limit) || new Set(ids).size !== ids.length;
       });
       if (invalidApprover) {
-        error.textContent = "Pilih 1–" + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + ".";
+        error.textContent = invalidApprover.required
+          ? "Pilih 1–" + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + "."
+          : "Pilih maksimal " + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + ".";
         error.hidden = false;
         return;
       }
@@ -993,7 +997,9 @@
         dialog.close();
         submissionForm.reset();
         get("draftSearchInput").value = searchQuery = "";
-        get("draftSubmittedMessage").textContent = "SOP " + result.number + " berhasil diajukan untuk diperiksa.";
+        get("draftSubmittedMessage").textContent = result.awaiting_reviewer
+          ? "SOP " + result.number + " masuk ke Dalam Pengajuan dan menunggu penugasan Reviewer."
+          : "SOP " + result.number + " berhasil diajukan untuk diperiksa.";
         get("draftSubmitted").hidden = false;
         showDraftList("draftSubmitted");
         notify("SOP " + result.number + " berhasil diajukan.", true);
@@ -1410,7 +1416,12 @@
   const nextBtn = get("next");
   if (nextBtn) {
     nextBtn.onclick = () => {
-      if (step === 0) switchStep(1, true);
+      if (step === 0) {
+        switchStep(1, true);
+      } else if (canSaveLocalDraft && persistActiveEdit()) {
+        showDraftList();
+        notify("Draf SOP tersimpan di browser.", true);
+      }
     };
   }
 
@@ -1720,11 +1731,11 @@
           if (!response.ok) throw new Error();
           const content = await response.json();
           const snapshot = sanitizeData(content);
+          snapshot.approvals = content.approvals;
           if (published) {
             snapshot.approvalDate = content.approvalDate;
             snapshot.approverName = content.approverName;
             snapshot.approverTitle = content.approverTitle;
-            snapshot.approvals = content.approvals;
           }
           if (!pageSignal?.aborted && !get("large").open) await openPdfModalForData(snapshot, content.approval);
         } catch {
@@ -1737,11 +1748,13 @@
   }
   bindPreviews(root);
 
+
   const detailDialog = get("reviewWorkspaceDialog");
   if (detailDialog) {
     const body = detailDialog.querySelector("[data-review-workspace-body]");
     let pending;
     pageSignal?.addEventListener("abort", () => pending?.abort(), { once: true });
+
     async function loadWorkspace(source, version) {
       pending?.abort();
       const request = new AbortController();
@@ -1769,7 +1782,7 @@
         bindPreviews(body);
         window.SopUnitAccess?.mount(body);
         body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
-        body.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        body.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
       } catch {
         if (request.signal.aborted || !detailDialog.open) return;
         loading.setAttribute("role", "alert");
@@ -1781,6 +1794,12 @@
     root.querySelectorAll("[data-review-workspace]").forEach(button => {
       button.onclick = () => loadWorkspace(button.dataset.reviewWorkspace, button.dataset.reviewVersion);
     });
+    const requestedWorkspace = new URLSearchParams(window.location.search).get("workspace");
+    if (requestedWorkspace) {
+      const button = [...root.querySelectorAll("[data-review-workspace]")]
+        .find(item => item.dataset.reviewVersion === requestedWorkspace);
+      button?.click();
+    }
     body.addEventListener("click", event => {
       const page = event.target.closest("[data-review-tracking-page]");
       if (!page) return;

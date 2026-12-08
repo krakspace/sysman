@@ -6,13 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
 use App\Http\Requests\SopVersion\SaveSopVersionRequest;
+use App\Services\SimsopDocument;
 use App\Services\SopActivity;
+use App\Services\SopQueries;
 use App\Services\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -168,8 +171,12 @@ class SopVersionController extends Controller
             : response()->json($this->workflow->detail($actor, $document));
     }
 
-    public function verifyApproval(Request $request, string $token): JsonResponse
+    public function verifyApproval(Request $request, SopQueries $queries, string $token): JsonResponse|Response
     {
+        if (SopQueries::usesSimsop()) {
+            return $this->verifySimsopApproval($request, $queries, $token);
+        }
+
         foreach ($this->workflow->approverStages() as $stage => [$table, $column, $time]) {
             $approval = DB::table($table)->where('verification_token', $token)->whereNotNull($time)->first();
             if ($approval !== null) {
@@ -184,6 +191,36 @@ class SopVersionController extends Controller
         }
 
         abort(404);
+    }
+
+    private function verifySimsopApproval(Request $request, SopQueries $queries, string $token): JsonResponse|Response
+    {
+        $user = $request->user('web');
+        abort_unless($user?->is_active, 403);
+        $approval = DB::table('sop_activities')->whereIn('action', SimsopDocument::APPROVAL_ACTIONS)
+            ->where('changes->approval_method', 'qr')->where('changes->verification_token', $token)->first();
+        abort_unless($approval, 404);
+        abort_if(DB::table('sop_activities')->where('sop_id', $approval->sop_id)->where('id', '>', $approval->id)
+            ->whereIn('action', SimsopDocument::APPROVAL_RESET_ACTIONS)->exists(), 404);
+
+        $document = DB::table('sops as s')->join('sop_workflow_states as state', 'state.sop_id', '=', 's.id')
+            ->where('s.id', $approval->sop_id)->whereNull('s.deleted_at')->first(SimsopDocument::LIST_COLUMNS);
+        abort_unless($document, 404);
+        abort_unless($approval->actor_id === $user->id
+            || $queries->simsopPending($request)->where('s.id', $document->id)->exists()
+            || $queries->simsopLibrary($request, [true, false])->where('s.id', $document->id)->exists(), 404);
+
+        $record = json_decode($approval->changes, true);
+        $verification = [
+            'version_id' => $document->id, 'title' => $document->title, 'number' => $document->number, 'revision' => $document->revision,
+            'stage' => $approval->action === 'review_approved' ? 'reviewer' : 'establisher',
+            'name' => $record['signed_name'] ?? $approval->actor_name, 'job_title' => $record['signed_job_title'] ?? null,
+            'approved_at' => $approval->created_at, 'method' => 'qr',
+        ];
+        $headers = ['Cache-Control' => 'private, no-store', 'Vary' => 'Accept'];
+
+        return $request->expectsJson() ? response()->json($verification, headers: $headers)
+            : response()->view('pengelolaan.verifikasi-paraf', ['verification' => $verification], 200, $headers);
     }
 
     private function wantsHtml(Request $request): bool

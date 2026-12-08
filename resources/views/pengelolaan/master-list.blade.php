@@ -9,7 +9,11 @@
 @endsection
 @section('content')
     @include('pengelolaan.sop-errors')
-    @if (\App\Http\Middleware\EnsureSuperAdmin::allows(request()))
+    @php($canManageEntries = ! ($usesSimsop ?? false) && \App\Http\Middleware\EnsureSuperAdmin::allows(request()))
+    @if ($usesSimsop ?? false)
+        <p class="text-secondary">Daftar ini mengikuti dokumen dan status yang tersimpan di SIMSOP.</p>
+    @endif
+    @if ($canManageEntries)
         @include('partials.sop.confirmation')
         <div class="card mb-3"><div class="card-body">
             <h2>Tambah acuan SOP</h2>
@@ -25,9 +29,10 @@
     <div class="card"><div class="card-body">
         @forelse ($entries as $entry)
             <section class="border-bottom pb-3 mb-3">
-                <h2 class="h3">{{ $entry->title }}</h2>
+                <h2 class="h3">{{ $entry->title ?? 'SOP tanpa judul' }}</h2>
+                @if (filled($entry->number ?? null))<div class="text-secondary">{{ $entry->number }}</div>@endif
                 <p>@if (filled($entry->organization_id)){{ $entry->organization_id }} &middot; @endif{{ $entry->availability }}</p>
-                @if (\App\Http\Middleware\EnsureSuperAdmin::allows(request()))
+                @if ($canManageEntries)
                     <details>
                         <summary>Edit acuan</summary>
                         <form method="post" action="{{ route('sop.master.update', $entry->id) }}" class="row g-2 my-2">
@@ -50,11 +55,11 @@
                 @endif
             </section>
         @empty
-            <p class="mb-0">Daftar acuan masih kosong.</p>
+            <p class="mb-0">{{ ($usesSimsop ?? false) ? 'Belum ada dokumen SOP.' : 'Daftar acuan masih kosong.' }}</p>
         @endforelse
         {{ $entries->links() }}
     </div></div>
-    @if ($unlinked->isNotEmpty() || $unlinked->hasPages())
+    @if (isset($unlinked) && ($unlinked->isNotEmpty() || $unlinked->hasPages()))
         <section class="card mt-3">
             <div class="card-body">
                 <h2>SOP ditetapkan yang belum ditautkan ke acuan</h2>

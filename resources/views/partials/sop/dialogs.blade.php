@@ -36,10 +36,14 @@
                 <p id="approvalConfirmDocument" class="fw-medium text-break"></p>
                 <div class="mb-3">
                     <label class="form-label" for="approvalMethod">Metode persetujuan</label>
-                    <select class="form-select" id="approvalMethod" name="approval_method">
+                    <select class="form-select" id="approvalMethod" name="approval_method"
+                        @if ($barcodeFromSso ?? false) aria-describedby="approvalMethodHelp" @endif>
                         <option value="signature">TTD/paraf</option>
                         <option value="qr">QR</option>
                     </select>
+                    @if ($barcodeFromSso ?? false)
+                        <p class="form-hint mb-0" id="approvalMethodHelp">Barcode QR disediakan oleh SSO.</p>
+                    @endif
                 </div>
                 <label class="form-check">
                     <input class="form-check-input" type="checkbox" name="confirmed" value="1" required>

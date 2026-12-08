@@ -14,6 +14,12 @@ class SopMasterController extends Controller
 {
     public function index(Request $request, SopQueries $queries): View
     {
+        if (SopQueries::usesSimsop()) {
+            $entries = $queries->simsopMaster($request)->orderBy('organization_id')->orderBy('title')->orderBy('id')->paginate(25);
+
+            return view('pengelolaan.master-list', ['entries' => $entries, 'usesSimsop' => true]);
+        }
+
         return view('pengelolaan.master-list', [
             'unlinked' => $queries->ownOrganization($request, $queries->library($request, true), 's.organization_id')
                 ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('sop_master_entries')->whereColumn('sop_id', 's.id'))
@@ -25,6 +31,8 @@ class SopMasterController extends Controller
 
     public function save(Request $request, ?int $entry = null): RedirectResponse
     {
+        abort_if(SopQueries::usesSimsop(), 409, 'Master List SIMSOP mengikuti dokumen yang tersimpan.');
+
         $existing = $entry === null ? null : DB::table('sop_master_entries')->find($entry);
         abort_if($entry !== null && ! $existing, 404);
         $organization = $request->input('organization_id');
@@ -55,6 +63,8 @@ class SopMasterController extends Controller
 
     public function destroy(int $entry): RedirectResponse
     {
+        abort_if(SopQueries::usesSimsop(), 409, 'Master List SIMSOP mengikuti dokumen yang tersimpan.');
+
         abort_unless(DB::table('sop_master_entries')->where('id', $entry)->delete(), 404);
 
         return redirect()->route('pustaka.master-list');

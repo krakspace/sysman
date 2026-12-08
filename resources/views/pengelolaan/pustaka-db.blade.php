@@ -35,14 +35,14 @@
                 <div class="col-auto align-self-end"><x-button variant="primary" type="submit">Cari</x-button></div>
             </form>
         </div>
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Daftar SOP">
             <table class="table card-table">
-                <thead><tr><th>Judul</th><th>Nomor</th><th>Organisasi</th><th>Revisi</th><th>Status</th><th>Aksi</th></tr></thead>
+                <thead><tr><th scope="col">Judul</th><th scope="col">Nomor</th><th scope="col">Organisasi</th><th scope="col">Revisi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
                 <tbody>
                     @forelse ($versions as $version)
                         <tr>
-                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title }}</a></td>
-                            <td>{{ $version->number }}</td><td>{{ config('organizations')[$version->organization_id] ?? $version->organization_id }}</td>
+                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? 'SOP tanpa judul' }}</a></td>
+                            <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: (config('organizations')[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
                             <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">

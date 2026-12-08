@@ -53,17 +53,19 @@ class SopNotificationController extends Controller
     /** @return array{id: string, title: string, revision: int, action: string, read: bool, date: string, read_url: string, document_url: ?string} */
     private function present(stdClass $item): array
     {
+        $isSimsopRevision = isset($item->sop_id) && in_array($item->action, ['return', 'return_establishment', 'revision_requested'], true);
+
         return [
             'id' => (string) $item->id,
             'title' => $item->title,
-            'revision' => (int) $item->revision,
+            'revision' => (int) ($item->revision_number ?? $item->revision),
             'action' => SopNotifications::ACTION_LABELS[$item->action],
             'read' => $item->read_at !== null,
             'date' => Carbon::parse($item->created_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
             'read_url' => route('sop.notifications.read', ['notification' => $item->id]),
-            'document_url' => Route::has('sop.notifications.document')
+            'document_url' => $isSimsopRevision ? route('pengelolaan.draf-sop') : (Route::has('sop.notifications.document')
                 ? route('sop.notifications.document', ['notification' => $item->id])
-                : null,
+                : null),
         ];
     }
 

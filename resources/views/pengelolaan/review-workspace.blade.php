@@ -1,5 +1,12 @@
 @php
-    $selectedTab = 'tracking';
+    $usesSimsop = $usesSimsop ?? false;
+    $tabs = ['edit' => 'Edit draf', 'tracking' => 'Tracking', 'approval' => 'Approval'];
+    $selectedTab = match (true) {
+        ! $usesSimsop, request()->filled('tracking_page') => 'tracking',
+        $canEdit => 'edit',
+        $detail['can_approve'] => 'approval',
+        default => 'tracking',
+    };
 @endphp
 
 <div class="px-3 py-2 text-secondary flex-shrink-0" data-workspace-version="{{ $document->id }}">
@@ -10,7 +17,7 @@
 </div>
 
 <div class="nav nav-tabs flex-nowrap overflow-auto px-3 flex-shrink-0" role="tablist" aria-label="Detail SOP">
-    @foreach (['edit' => 'Edit draf', 'tracking' => 'Tracking', 'approval' => 'Approval'] as $tab => $label)
+    @foreach ($tabs as $tab => $label)
         <button type="button" id="workspace-tab-{{ $tab }}" role="tab"
             @class(['nav-link text-nowrap flex-shrink-0', 'active' => $selectedTab === $tab])
             data-bs-toggle="tab" data-bs-target="#workspace-panel-{{ $tab }}"
@@ -20,10 +27,11 @@
 </div>
 
 <div class="tab-content modal-body overflow-auto">
-    <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit']) role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
-        @if ($revision)
+    <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit'])
+        role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
+        @if ($revision && $document->workflow_status === 'NEEDS_REVISION')
             <div class="alert alert-warning">
-                <strong>Catatan revisi dari {{ $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $revision->position }}</strong>
+                <strong>Catatan revisi dari {{ $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $revision->position ?? '' }}</strong>
                 <p class="mb-0 text-break">{{ $revision->note }}</p>
             </div>
         @endif
@@ -38,13 +46,17 @@
         @endif
     </section>
 
-    <section id="workspace-panel-tracking" @class(['tab-pane', 'active' => $selectedTab === 'tracking']) role="tabpanel" aria-labelledby="workspace-tab-tracking" tabindex="0">
+    <section id="workspace-panel-tracking" @class(['tab-pane', 'active' => $selectedTab === 'tracking'])
+        role="tabpanel" aria-labelledby="workspace-tab-tracking" tabindex="0">
         @include('pengelolaan.review-timeline', ['timeline' => $timeline, 'document' => $document])
     </section>
 
-    <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval']) role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
+    <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval'])
+        role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
         @include('pengelolaan.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
-        @include('partials.sop.unit-access-status', ['unitAccess' => $detail['unit_access']])
+        @unless ($usesSimsop)
+            @include('partials.sop.unit-access-status', ['unitAccess' => $detail['unit_access']])
+        @endunless
         @if ($detail['can_manage_approvers'])
             <form method="post" action="{{ $detail['actions']['edit_url'] }}" class="border rounded p-3 mb-3" data-approval-editor>
                 @csrf

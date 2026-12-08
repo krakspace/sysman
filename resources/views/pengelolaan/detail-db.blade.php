@@ -15,7 +15,7 @@
             <dt>ID SOP</dt><dd>{{ $document->sop_id }}</dd>
             <dt>Nomor SOP</dt><dd>{{ $document->number }}</dd>
             <dt>Revisi</dt><dd>{{ $document->revision }}</dd>
-            <dt>Organisasi</dt><dd>{{ config('organizations')[$document->organization_id] ?? $document->organization_id }}</dd>
+            <dt>Organisasi</dt><dd>{{ ($document->organization_name ?? null) ?: (config('organizations')[$document->organization_code ?? $document->organization_id] ?? $document->organization_code ?? $document->organization_id) }}</dd>
             <dt>Status</dt><dd>{{ $document->document_status }}</dd>
             <dt>Tanggal efektif</dt><dd>{{ $document->effective_date }}</dd>
         </dl>

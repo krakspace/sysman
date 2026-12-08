@@ -8,27 +8,32 @@
 
 @section('content')
     @php
+        $usesLegacySopSummary ??= true;
         $links = [
             'Aktif' => ['active', route('pustaka.sop-berlaku', ['status' => 'berlaku'])],
             'Tidak berlaku' => ['inactive', route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku'])],
             'Draf SOP' => ['draft', route('pengelolaan.draf-sop')],
         ];
-        $browserMetrics = ['Draf SOP' => 'draft', 'Dalam proses' => 'in-progress', 'Total SOP' => 'total'];
+        $browserMetrics = $usesLegacySopSummary ? ['Draf SOP' => 'draft', 'Dalam proses' => 'in-progress', 'Total SOP' => 'total'] : [];
         $canOpenSubmissions = EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan');
         $organizationScope = array_key_exists(request()->user()?->organization_id ?? '', config('organizations'))
             ? request()->user()->id : '';
         $canViewLocalSubmissions = $organizationScope !== '' || EnsureSuperAdmin::allows(request());
     @endphp
     @if ($metrics !== [])
-        @include('partials.sop.assets', ['summaryOnly' => true])
+        @if ($usesLegacySopSummary)
+            @include('partials.sop.assets', ['summaryOnly' => true])
+        @endif
 
         <ul
-            id="sop-module-root"
             class="dashboard-metrics list-unstyled mb-3"
-            data-page-mode="dashboard"
-            data-organization-scope="{{ $organizationScope }}"
-            data-can-view-reviews="{{ (int) ($canViewLocalSubmissions && $canOpenSubmissions) }}"
-            data-can-view-revisions="{{ (int) ($canViewLocalSubmissions && EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi')) }}"
+            @if ($usesLegacySopSummary)
+                id="sop-module-root"
+                data-page-mode="dashboard"
+                data-organization-scope="{{ $organizationScope }}"
+                data-can-view-reviews="{{ (int) ($canViewLocalSubmissions && $canOpenSubmissions) }}"
+                data-can-view-revisions="{{ (int) ($canViewLocalSubmissions && EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi')) }}"
+            @endif
             aria-label="Ringkasan SOP"
             role="list"
         >
@@ -46,7 +51,7 @@
                     <div class="dashboard-metric-count"
                         @isset($browserMetrics[$label])
                             data-sop-count="{{ $browserMetrics[$label] }}" data-base-count="{{ $count }}"
-                        @elseif (isset($links[$label]))
+                        @elseif ($usesLegacySopSummary && isset($links[$label]))
                             data-sop-count="{{ $links[$label][0] }}"
                         @endisset
                     >{{ $count }}</div>

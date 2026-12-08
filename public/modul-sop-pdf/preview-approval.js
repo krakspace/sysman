@@ -15,7 +15,7 @@
     show(context, snapshot) {
       approval = context;
       documentLabel = snapshot.title + " (Rev " + snapshot.revision + ")";
-      trigger.textContent = context.stage === "establisher" ? "Setujui penetapan" : "Setujui";
+      trigger.textContent = context.stage === "establisher" ? "Setujui penetapan" : "Setujui dan beri paraf";
       trigger.hidden = false;
       status.textContent = "Baca SOP pada pratinjau sebelum menyetujui.";
       status.hidden = false;

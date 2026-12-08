@@ -374,13 +374,13 @@ class SopVersionWorkflow
         }
     }
 
-    public function approvalSnapshot(User $user, string $stage, string $method): array
+    public function approvalSnapshot(User $user, string $stage, string $method, bool $issueLocalVerificationToken = true): array
     {
         return [
             'approval_method' => $method,
             'signed_name' => $user->name,
             'signed_job_title' => filled($user->job_title) ? $user->job_title : ucfirst($stage),
-            'verification_token' => $method === 'qr' ? (string) Str::uuid() : null,
+            'verification_token' => $method === 'qr' && $issueLocalVerificationToken ? (string) Str::uuid() : null,
         ];
     }
 
@@ -593,10 +593,16 @@ class SopVersionWorkflow
             ->with('roles.permissions')->get()->filter(self::isDrafter(...))->pluck('id')->all();
     }
 
-    public function nextNumber(string $organization): string
+    public static function numberPrefix(string $organization): string
     {
         $code = strtoupper(Str::slug($organization));
-        $prefix = 'KM_'.(substr($code, 0, 32) ?: 'UMUM').'_';
+
+        return 'KM_'.(substr($code, 0, 32) ?: 'UMUM').'_';
+    }
+
+    public function nextNumber(string $organization): string
+    {
+        $prefix = self::numberPrefix($organization);
         DB::table('sop_number_sequences')->insertOrIgnore(['prefix' => $prefix, 'last_number' => 0]);
         $sequence = DB::table('sop_number_sequences')->where('prefix', $prefix);
         $last = (int) $sequence->lockForUpdate()->value('last_number');

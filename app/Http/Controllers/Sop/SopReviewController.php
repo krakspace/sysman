@@ -8,6 +8,8 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\SopReview\AssignSopReviewersRequest;
 use App\Http\Requests\SopReview\UpdateSopReviewRequest;
 use App\Models\User;
+use App\Services\SimsopDocument;
+use App\Services\SimsopWorkflow;
 use App\Services\SopActivity;
 use App\Services\SopApprovalPreview;
 use App\Services\SopProcedure;
@@ -21,6 +23,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
@@ -144,8 +147,32 @@ class SopReviewController extends Controller
         return view('pengelolaan.review-db', compact('document', 'step', 'history', 'fields', 'procedure', 'relatedUnitOptions', 'detail', 'unitAccess'));
     }
 
-    public function workspace(Request $request, SopQueries $queries, string $version): View
+    public function workspace(Request $request, SopQueries $queries, SimsopWorkflow $simsop, string $version): View
     {
+        if (SopQueries::usesSimsop()) {
+            $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($id === false, 404);
+            $document = $queries->simsopPending($request)->where('s.id', $id)->first(SimsopDocument::DETAIL_COLUMNS)
+                ?? $queries->simsopLibrary($request, [true, false])->where('s.id', $id)->first(SimsopDocument::DETAIL_COLUMNS);
+            abort_unless($document, 404);
+
+            $workspace = $simsop->workspace($request, $document);
+            $fields = SimsopDocument::preview($document);
+            $procedure = implode('', array_column($fields['procedure']['ops'], 'insert'));
+            $relatedUnitOptions = $workspace['canEdit'] ? $this->workflow->organizations() : [];
+            $tracking = DB::table('sop_activities')->where('sop_id', $id)->orderByDesc('created_at')->orderByDesc('id')
+                ->simplePaginate(25, ['action', 'actor_name', 'note', 'created_at', 'changes'], 'tracking_page');
+            $history = $tracking->getCollection()->map(fn (stdClass $event) => [
+                'action' => $event->action, 'actor_name' => $event->actor_name, 'note' => $event->note,
+                'created_at' => $event->created_at, 'changes' => json_decode($event->changes ?? '', true),
+            ]);
+            $timeline = $this->workspaceTimeline($history, collect(), $tracking->onFirstPage());
+
+            return view('pengelolaan.review-workspace', $workspace + compact('document', 'fields', 'procedure', 'relatedUnitOptions', 'timeline', 'tracking')
+                + ['usesSimsop' => true, 'simsopAction' => route('simsop.decide', $id)]);
+        }
+
+        abort_unless(Str::isUuid($version), 404);
         $document = $this->workflow->allowedVersion($request->user(), $version);
         $detail = $this->workflow->detail($request->user(), $document);
         [$reviewers, $establishers] = $queries->submissionSteps(collect([$version]));
@@ -195,7 +222,7 @@ class SopReviewController extends Controller
                 'action' => $event['action'], 'name' => $event['actor_name'], 'note' => $event['note'],
                 'time' => Carbon::parse($event['created_at'])->setTimezone('Asia/Jakarta'),
                 'changes' => $changes,
-                'visibility_change' => $event['action'] === 'visibility_changed' ? $changes : [],
+                'visibility_change' => $event['action'] === 'visibility_changed' ? $changes : ($changes['visibility'] ?? []),
                 'approver_changes' => $event['action'] === 'approvers_changed' ? [
                     'added' => $approvers(array_diff($after, $before)),
                     'removed' => $approvers(array_diff($before, $after)),

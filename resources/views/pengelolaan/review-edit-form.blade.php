@@ -9,12 +9,12 @@
     $selectedRelatedUnits = $selectedRelatedUnits ?: [$defaultRelatedUnit];
     $relatedChoices = array_unique([$defaultRelatedUnit, ...array_values($relatedUnitOptions ?? []), ...$selectedRelatedUnits]);
 @endphp
-<form method="post" @isset($document) action="{{ route('sop.review.update', $document->id) }}" @endisset>
+<form method="post" @isset($document) action="{{ $simsopAction ?? route('sop.review.update', $document->id) }}" @endisset>
     @csrf
     <input type="hidden" name="from_submission" value="{{ $inModal ? 1 : 0 }}">
-    <input type="hidden" name="event_id" value="{{ ($history ?? null)?->first()?->id ?? 0 }}">
+    <input type="hidden" name="event_id" value="{{ $simsopEventId ?? ($history ?? null)?->first()?->id ?? 0 }}">
     <label class="form-label" for="reviewTitle">Judul SOP</label>
-    <input class="form-control mb-2" id="reviewTitle" name="fields[title]" required maxlength="180" value="{{ old('fields.title', $document->title ?? '') }}">
+    <input class="form-control mb-2" id="reviewTitle" name="fields[title]" required maxlength="{{ isset($simsopAction) ? 150 : 180 }}" value="{{ old('fields.title', $document->title ?? '') }}">
     <label class="form-label" for="reviewUnit">Unit penyusun</label>
     <input class="form-control mb-2" id="reviewUnit" name="fields[unit]" maxlength="110" value="{{ old('fields.unit', $fields['unit'] ?? '') }}">
     <label class="form-label" for="visibility">Visibilitas</label>
@@ -35,6 +35,13 @@
             @endforeach
         </select>
     </div>
-    <input type="hidden" name="action" value="edit">
-    <x-button variant="primary" type="submit">Simpan perubahan</x-button>
+    @if ($canResubmit ?? false)
+        <div class="d-flex flex-wrap gap-2">
+            <x-button type="submit" name="action" value="edit">Simpan perubahan</x-button>
+            <x-button variant="primary" type="submit" name="action" value="resubmit">Ajukan ulang</x-button>
+        </div>
+    @else
+        <input type="hidden" name="action" value="edit">
+        <x-button variant="primary" type="submit">Simpan perubahan</x-button>
+    @endif
 </form>

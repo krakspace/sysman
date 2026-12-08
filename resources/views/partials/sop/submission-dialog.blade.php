@@ -1,3 +1,4 @@
+@php($optionalAssignments = $usesSimsop ?? false)
 <dialog id="submissionDialog" aria-labelledby="submissionTitle" class="sop-dialog border-0 rounded p-0">
     <form id="submissionForm" class="card" action="{{ route('sop.submissions.store') }}" method="post">
         @csrf
@@ -12,9 +13,9 @@
                 'reviewers' => ['Reviewer', $reviewers, 3, 'Urutan tag menentukan giliran pemeriksaan.'],
                 'establishers' => ['Establisher', $establishers, 2, ''],
             ] as $field => [$role, $people, $limit, $help])
-                <div class="mb-3">
+                <div class="position-relative mb-3">
                     <label class="form-label" for="submission-{{ $field }}">{{ $role }}</label>
-                    <select class="form-select" id="submission-{{ $field }}" name="{{ $field }}" multiple required
+                    <select class="form-select" id="submission-{{ $field }}" name="{{ $field }}" multiple @required(! $optionalAssignments)
                         data-submission-approver="{{ $role }}" data-limit="{{ $limit }}" data-placeholder="Cari {{ $role }}"
                         aria-describedby="submission-{{ $field }}-help">
                         @foreach ($people as $person)
@@ -22,7 +23,11 @@
                         @endforeach
                     </select>
                     <p class="form-hint mb-0" id="submission-{{ $field }}-help">
-                        @if ($people->isEmpty())
+                        @if ($optionalAssignments && $people->isEmpty())
+                            Belum ada akun yang berwenang sebagai {{ $role }}. Kolom ini boleh dikosongkan.
+                        @elseif ($optionalAssignments)
+                            Opsional, maksimal {{ $limit }} akun. {{ $help }}
+                        @elseif ($people->isEmpty())
                             Belum ada akun yang berwenang sebagai {{ $role }}.
                         @else
                             Pilih 1–{{ $limit }} akun. {{ $help }}
@@ -35,7 +40,7 @@
             <x-button id="cancelSubmission">Batal</x-button>
             <x-button variant="primary" type="submit" aria-haspopup="dialog"
                 data-confirm-title="Yakin ingin mengajukan SOP ini?"
-                data-confirm-detail="SOP akan diteruskan ke Reviewer sesuai urutan yang dipilih."
+                data-confirm-detail="{{ $optionalAssignments ? 'SOP akan masuk ke Dalam Pengajuan. Jika belum ada Reviewer yang dipilih, SOP menunggu penugasan.' : 'SOP akan diteruskan ke Reviewer sesuai urutan yang dipilih.' }}"
                 data-confirm-label="Ya, ajukan SOP">Ajukan SOP</x-button>
         </div>
     </form>
