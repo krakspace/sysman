@@ -107,12 +107,14 @@ class SopQueries
             ->leftJoin('sops as draft', fn (JoinClause $join) => $join->on('draft.reference_id', '=', 's.id')->whereNull('draft.deleted_at'))
             ->leftJoin('sop_workflow_states as draft_state', 'draft_state.sop_id', '=', 'draft.id')
             ->where(fn (Builder $source) => $source->where('state.workflow_status', 'NEEDS_REVISION')
+                ->orWhere(fn (Builder $draft) => $draft->where('state.workflow_status', 'DRAFT')
+                    ->whereExists((clone $activities)->where('action', 'revision_started')))
                 ->orWhere(fn (Builder $published) => $published->where('state.document_status', 'ACTIVE')
                     ->whereExists((clone $activities)->where('action', 'revision_requested'))))
             ->where(fn (Builder $unfinished) => $unfinished->whereNull('draft.id')
                 ->orWhere(fn (Builder $open) => $open->where('draft_state.workflow_status', 'DRAFT')->whereNull('draft_state.document_status')))
-            ->select(['s.id', 's.code as number'])
-            ->selectRaw("coalesce(draft.title, s.title) as title, coalesce(draft.revision_number, case when state.workflow_status = 'NEEDS_REVISION' then s.revision_number else s.revision_number + 1 end) as revision_number")
+            ->select(['s.id', 's.code as number', 'state.workflow_status'])
+            ->selectRaw("coalesce(draft.title, s.title) as title, coalesce(draft.revision_number, case when state.workflow_status in ('DRAFT', 'NEEDS_REVISION') then s.revision_number else s.revision_number + 1 end) as revision_number")
             ->selectSub(SimsopDrafters::assignedDrafter(), 'drafter_id')
             ->selectSub((clone $activities)->select('note')->whereIn('action', ['returned', 'rejected', 'revision_requested'])
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(1), 'return_note');
@@ -154,7 +156,11 @@ class SopQueries
         $query = $this->simsopRows()->whereNull('state.document_status')->whereIn('state.workflow_status', self::IN_PROGRESS)
             ->whereNotExists(DB::table('sops as successor')->whereColumn('successor.reference_id', 's.id')->whereNull('successor.deleted_at'));
         if (! EnsureSuperAdmin::allows($request)) {
-            $this->scopeSimsopSummary($query, $request->user('web'), published: false);
+            $user = $request->user('web');
+            $this->scopeSimsopSummary($query, $user, published: false);
+            $query->where(fn (Builder $pending) => $pending->where('state.workflow_status', '<>', 'DRAFT')
+                ->orWhereNotExists(DB::table('sop_activities')->whereColumn('sop_id', 's.id')->where('action', 'revision_started'))
+                ->orWhere('s.created_by', $user->id)->orWhere(SimsopDrafters::assignedDrafter(), '=', $user->id));
         }
 
         return $query;
@@ -315,7 +321,7 @@ class SopQueries
                 $visible->orWhere('s.created_by', $user->id);
             }
 
-            $submission = DB::table('sop_activities')->whereColumn('sop_id', 's.id')->where('action', 'submitted');
+            $submission = DB::table('sop_activities')->whereColumn('sop_id', 's.id')->whereIn('action', SimsopDocument::CONTENT_ACTIONS);
             foreach ($organizationKeys as $organization) {
                 $visible->orWhere(fn (Builder $private) => $private->whereRaw('upper(state.visibility) = ?', ['PRIVATE'])
                     ->whereExists((clone $submission)->whereJsonContains('changes->private_unit_ids', $organization)));
@@ -326,7 +332,8 @@ class SopQueries
                 }
                 foreach ([EnsurePageAccess::SOP_REVIEW => 'reviewer_ids', EnsurePageAccess::SOP_ESTABLISH => 'establisher_ids'] as $permission => $field) {
                     if (SopVersionWorkflow::hasPage($user, $permission)) {
-                        $visible->orWhereExists((clone $submission)->whereJsonContains('changes->'.$field, $user->id));
+                        $visible->orWhereExists(DB::table('sop_activities')->whereColumn('sop_id', 's.id')
+                            ->whereIn('action', SimsopDocument::ASSIGNMENT_ACTIONS)->whereJsonContains('changes->'.$field, $user->id));
                     }
                 }
             } elseif (SopVersionWorkflow::hasPage($user, EnsurePageAccess::SOP_ESTABLISH)) {

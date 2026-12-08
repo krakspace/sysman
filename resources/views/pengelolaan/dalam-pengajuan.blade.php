@@ -69,7 +69,7 @@
                         <tr>
                             <td class="text-wrap">
                                 <div>{{ $version->title ?? 'SOP tanpa judul' }}</div>
-                                <div class="text-secondary">{{ $version->number }}</div>
+                                <div class="text-secondary">{{ $version->number ?: (isset($simsopReviewers) ? 'Nomor dibuat saat penetapan' : '') }}</div>
                             </td>
                             <td>{{ ($version->organization_name ?? null) ?: (config('organizations')[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
                             <td class="text-wrap">
@@ -123,7 +123,10 @@
                                 @endif
                                 @endisset
                             </td>
-                            <td>{{ $version->created_at }}</td>
+                            @php($submittedAt = $version->revision_submitted_at ?? $version->created_at)
+                            <td>{{ isset($simsopReviewers)
+                                ? ($version->workflow_status !== 'DRAFT' && $submittedAt ? \Illuminate\Support\Carbon::parse($submittedAt)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : '—')
+                                : $submittedAt }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
                                     @unless (isset($simsopReviewers))

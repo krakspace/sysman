@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -173,7 +174,7 @@ class SimsopSchemaTest extends TestCase
             ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('Revisi Laboratorium')->assertDontSeeText('SOP Privat Unit Lain');
     }
 
-    public function test_simsop_submits_browser_drafts_once_and_supports_submission_without_a_reviewer(): void
+    public function test_simsop_requires_both_approver_roles_and_submits_browser_drafts_once(): void
     {
         $this->migrateNewSchema();
 
@@ -182,6 +183,10 @@ class SimsopSchemaTest extends TestCase
         $reviewRole = Role::findOrCreate('Reviewer', 'web');
         $reviewRole->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_REVIEW), 'web'));
         $reviewer->assignRole($reviewRole);
+        $establisher = User::factory()->create(['is_active' => true]);
+        $establishRole = Role::findOrCreate('Establisher', 'web');
+        $establishRole->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_ESTABLISH), 'web'));
+        $establisher->assignRole($establishRole);
         $draft = [
             'draft_key' => 'local-draft', 'visibility' => 'Private', 'organization_id' => 'ICT',
             'document' => [
@@ -189,28 +194,69 @@ class SimsopSchemaTest extends TestCase
                 'purpose' => 'Menjaga mutu.', 'policy' => 'Kebijakan.', 'related' => 'Unit Laboratorium',
                 'procedure' => ['ops' => [['insert' => "Siapkan dokumen.\n", 'attributes' => ['bold' => true]]]],
             ],
-            'reviewers' => [$reviewer->id], 'establishers' => [],
+            'reviewers' => [$reviewer->id], 'establishers' => [$establisher->id],
         ];
         $submit = route('sop.submissions.store');
         $this->postJson($submit, [...$draft, 'establishers' => [$reviewer->id]])
             ->assertUnprocessable()->assertJsonValidationErrors('establishers');
+        $this->postJson($submit, [...$draft, 'reviewers' => [], 'establishers' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors(['reviewers', 'establishers']);
         $this->assertDatabaseCount('sops', 0);
 
-        $receipt = $this->postJson($submit, $draft)->assertOk()->assertJsonPath('number', 'KM_ICT_001')
+        $receipt = $this->postJson($submit, $draft)->assertOk()->assertJsonPath('number', null)
             ->assertJsonPath('awaiting_reviewer', false)->json();
         $this->postJson($submit, $draft)->assertOk()->assertExactJson($receipt);
         $this->assertDatabaseCount('sops', 1);
         $this->assertDatabaseCount('sop_drafters', 0);
         $this->assertDatabaseCount('sop_reviewers', 1);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $receipt['sop_id'], 'workflow_status' => 'IN_REVIEW']);
+        $this->assertDatabaseHas('sops', ['id' => $receipt['sop_id'], 'code' => null]);
         $this->assertDatabaseHas('sop_notifications', ['sop_id' => $receipt['sop_id'], 'recipient_id' => $reviewer->id]);
 
-        $this->postJson($submit, [...$draft, 'draft_key' => 'unassigned-draft', 'reviewers' => []])->assertOk()
-            ->assertJsonPath('number', 'KM_ICT_002')->assertJsonPath('awaiting_reviewer', true);
-        $this->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('Menunggu penugasan Reviewer');
-        $this->actingAs($reviewer)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('KM_ICT_001')->assertDontSeeText('KM_ICT_002');
+        $this->actingAs($reviewer)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('Serah Terima SOP');
         $this->getJson(route('sop.submissions.preview', $receipt['sop_id']))->assertOk()
             ->assertJsonPath('definition', $draft['document']['definition'])->assertJsonPath('related', 'Unit Laboratorium');
+    }
+
+    public function test_admin_can_complete_missing_approvers_without_discarding_an_existing_review(): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+        $admin = auth()->user();
+        $reviewer = User::factory()->create(['is_active' => true]);
+        $establisher = User::factory()->create(['is_active' => true]);
+        foreach (['Reviewer' => [$reviewer, EnsurePageAccess::SOP_REVIEW], 'Establisher' => [$establisher, EnsurePageAccess::SOP_ESTABLISH]] as $name => [$user, $page]) {
+            $role = Role::findOrCreate($name, 'web');
+            $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission($page), 'web'));
+            $user->assignRole($role);
+        }
+
+        foreach ([101 => 'IN_REVIEW', 102 => 'WAITING_ESTABLISHMENT'] as $id => $status) {
+            DB::table('sops')->insert(['id' => $id, 'title' => 'SOP Tertunda', 'revision_number' => 1, 'created_by' => $admin->id]);
+            DB::table('sop_workflow_states')->insert(['sop_id' => $id, 'workflow_status' => $status]);
+            $event = DB::table('sop_activities')->insertGetId(['sop_id' => $id, 'action' => 'submitted',
+                'actor_id' => $admin->id, 'actor_name' => $admin->name, 'created_at' => now(), 'changes' => json_encode([
+                    'reviewer_ids' => $id === 101 ? [] : [$reviewer->id], 'establisher_ids' => $id === 101 ? [$establisher->id] : [],
+                ])]);
+            if ($id === 102) {
+                $event = DB::table('sop_activities')->insertGetId(['sop_id' => $id, 'action' => 'review_approved',
+                    'actor_id' => $reviewer->id, 'actor_name' => $reviewer->name, 'created_at' => now()]);
+            }
+
+            $field = $id === 101 ? 'reviewer_id' : 'establisher_id';
+            $next = $id === 101 ? $reviewer : $establisher;
+            $decision = route('simsop.decide', $id);
+            $data = ['action' => 'assign_approvers', 'event_id' => $event, $field => $next->id];
+            $this->actingAs($reviewer)->postJson($decision, $data)->assertForbidden();
+            $this->actingAs($admin)->get(route('sop.submissions.workspace', $id))->assertOk()
+                ->assertSeeInOrder(['id="workspace-panel-approval"', 'Simpan penugasan'], false);
+            $this->postJson($decision, [...$data, $field => $admin->id])->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->postJson($decision, $data)->assertOk();
+            $this->postJson($decision, $data)->assertConflict();
+            $this->assertDatabaseHas('sop_notifications', ['sop_id' => $id, 'recipient_id' => $next->id, 'action' => 'approvers_changed']);
+            $this->actingAs($next)->getJson(route('sop.submissions.preview', $id))->assertOk()
+                ->assertJsonPath('approval.stage', $id === 101 ? 'reviewer' : 'establisher')->assertJsonCount($id === 101 ? 0 : 1, 'approvals');
+        }
     }
 
     public function test_simsop_reviews_in_order_and_only_the_establisher_can_publish(): void
@@ -303,11 +349,12 @@ class SimsopSchemaTest extends TestCase
         $this->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect($list);
         $this->actingAs($second)->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect($list);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'WAITING_ESTABLISHMENT']);
+        $this->assertDatabaseHas('sops', ['id' => $id, 'code' => null]);
         $this->assertDatabaseHas('sop_notifications', ['sop_id' => $id, 'recipient_id' => $director->id, 'action' => 'initial']);
         $this->actingAs($director)->get($list)->assertOk()->assertSeeText('Tetapkan SOP')->assertDontSeeText('Review SOP');
         $this->post($decision, $this->previewApproval((string) $id))->assertRedirect($list);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE']);
-        $this->assertDatabaseHas('sops', ['id' => $id, 'establish_by' => $director->name]);
+        $this->assertDatabaseHas('sops', ['id' => $id, 'code' => 'KM_ICT_001', 'establish_by' => $director->name]);
         $this->getJson(route('pustaka.detail', $id))->assertOk()->assertJsonCount(3, 'approvals')
             ->assertJsonPath('approvals.0.name', $first->name)->assertJsonPath('approvals.2.name', $director->name)
             ->assertJsonMissingPath('approvals.2.verification_url');
@@ -357,6 +404,79 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'IN_REVIEW']);
         $this->actingAs($reviewer)->getJson(route('sop.submissions.preview', $id))->assertOk()->assertJsonCount(0, 'approvals')
             ->assertJsonPath('procedure.ops.0.insert', "Langkah pemeriksaan diperinci.\n")->assertJsonPath('approval.stage', 'reviewer');
+    }
+
+    public function test_drafter_can_revise_a_published_sop_and_the_old_version_is_archived_only_at_publication(): void
+    {
+        $this->migrateNewSchema();
+        $this->travelTo(Carbon::parse('2026-12-08 19:10:00 UTC'));
+        $drafter = User::factory()->create(['is_active' => true, 'organization_id' => 'ICT']);
+        $otherDrafter = User::factory()->create(['is_active' => true, 'organization_id' => 'ICT']);
+        $reviewer = User::factory()->create(['is_active' => true]);
+        $establisher = User::factory()->create(['is_active' => true]);
+        foreach ([
+            'Drafter' => [[$drafter, $otherDrafter], ['pengelolaan.draf-sop', EnsurePageAccess::SOP_LIBRARY, EnsurePageAccess::SOP_LIBRARY_ARCHIVE]],
+            'Reviewer' => [[$reviewer], [EnsurePageAccess::SOP_REVIEW]],
+            'Establisher' => [[$establisher], [EnsurePageAccess::SOP_ESTABLISH]],
+        ] as $name => [$people, $pages]) {
+            $role = Role::findOrCreate($name, 'web');
+            foreach ($pages as $page) {
+                $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission($page), 'web'));
+            }
+            foreach ($people as $person) {
+                $person->assignRole($role);
+            }
+        }
+
+        DB::table('sops')->insert(['id' => 10, 'code' => 'KM_ICT_004', 'revision_number' => 1]);
+        $document = ['title' => 'Prosedur Kalibrasi', 'unit' => 'ICT', 'definition' => 'Definisi.', 'purpose' => 'Tujuan.',
+            'policy' => 'Kebijakan.', 'related' => 'Laboratorium', 'procedure' => ['ops' => [['insert' => "Periksa alat.\n"]]]];
+        $id = $this->actingAs($drafter)->postJson(route('sop.submissions.store'), [
+            'draft_key' => 'qa-publication', 'organization_id' => 'ICT', 'visibility' => 'Private', 'document' => $document,
+            'reviewers' => [$reviewer->id], 'establishers' => [$establisher->id],
+        ])->assertOk()->assertJsonPath('number', null)->json('sop_id');
+        $this->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('09/12/2026 02:10 WIB');
+        $this->actingAs($reviewer)->post(route('simsop.decide', $id), [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect();
+        $this->actingAs($establisher)->post(route('simsop.decide', $id), $this->previewApproval((string) $id))->assertRedirect();
+        $number = 'KM_ICT_005';
+        $this->assertDatabaseHas('sops', ['id' => $id, 'code' => $number]);
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'document_status' => 'ACTIVE', 'effective_date' => '2026-12-09']);
+
+        $detail = route('pustaka.detail', $id);
+        $start = route('simsop.revisions.start', $id);
+        $this->actingAs($otherDrafter)->get($detail)->assertOk()->assertDontSeeText('Buka draf revisi');
+        $this->post($start)->assertForbidden();
+        $this->actingAs($drafter)->get($detail)->assertOk()->assertSeeText('Buka draf revisi');
+        $this->post($start)->assertRedirect();
+        $revision = DB::table('sops')->where('reference_id', $id)->sole();
+        $this->assertEquals(2, $revision->revision_number);
+        $this->assertSame($number, $revision->code);
+        $this->post($start)->assertRedirect(route('pengelolaan.dalam-pengajuan', ['q' => $number, 'workspace' => $revision->id]));
+        $this->assertDatabaseCount('sops', 3);
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'document_status' => 'ACTIVE']);
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $revision->id, 'workflow_status' => 'DRAFT', 'visibility' => 'Private']);
+        $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertSeeText('Draf revisi');
+        $this->get(route('sop.submissions.workspace', $revision->id))->assertOk()->assertSeeText('Ajukan revisi');
+        $preview = route('sop.submissions.preview', $revision->id);
+        $this->actingAs($reviewer)->getJson($preview)->assertNotFound();
+
+        $event = DB::table('sop_activities')->where('sop_id', $revision->id)->value('id');
+        $decision = route('simsop.decide', $revision->id);
+        $this->travel(5)->minutes();
+        $this->actingAs($drafter)->postJson($decision, [
+            'action' => 'resubmit', 'event_id' => $event, 'visibility' => 'Private', 'related_units' => ['Laboratorium'],
+            'fields' => ['title' => 'Kalibrasi Revisi Dua', 'procedure' => 'Periksa dan catat kondisi alat.'],
+        ])->assertOk();
+        $this->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('09/12/2026 02:15 WIB');
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'document_status' => 'ACTIVE']);
+        $this->assertDatabaseHas('sop_notifications', ['sop_id' => $revision->id, 'recipient_id' => $reviewer->id, 'title' => 'Kalibrasi Revisi Dua']);
+        $this->actingAs($reviewer)->getJson($preview)->assertOk()->assertJsonCount(0, 'approvals')->assertJsonPath('number', $number);
+        $this->post($decision, [...$this->previewApproval((string) $revision->id), 'action' => 'initial'])->assertRedirect();
+        $this->actingAs($establisher)->post($decision, $this->previewApproval((string) $revision->id))->assertRedirect();
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $revision->id, 'document_status' => 'ACTIVE']);
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'document_status' => 'ARCHIVED']);
+        $this->actingAs($drafter)->get(route('pustaka.detail', $revision->id))->assertOk()->assertSeeText('Kalibrasi Revisi Dua')->assertSeeText('(ARCHIVED)');
+        $this->travelBack();
     }
 
     private function migrateNewSchema(): void

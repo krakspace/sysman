@@ -81,6 +81,9 @@ Route::post('/pengelolaan/dalam-pengajuan/{version}/tetapkan', [SopSubmissionCon
 Route::post('/pustaka/detail/{version}/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
     ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
     ->name('pustaka.lifecycle');
+Route::post('/pustaka/detail/{version}/revisi', [SopSubmissionController::class, 'startSimsopRevision'])
+    ->whereNumber('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY])
+    ->name('simsop.revisions.start');
 
 Route::post('/pengelolaan/pengajuan', [SopSubmissionController::class, 'store'])
     ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])->name('sop.submissions.store');

@@ -4,7 +4,7 @@
     $selectedTab = match (true) {
         ! $usesSimsop, request()->filled('tracking_page') => 'tracking',
         $canEdit => 'edit',
-        $detail['can_approve'] => 'approval',
+        $detail['can_approve'] || ! empty($simsopApproverOptions) => 'approval',
         default => 'tracking',
     };
 @endphp
@@ -57,6 +57,25 @@
         @unless ($usesSimsop)
             @include('partials.sop.unit-access-status', ['unitAccess' => $detail['unit_access']])
         @endunless
+        @if (! empty($simsopApproverOptions))
+            <form method="post" action="{{ $simsopAction }}" class="border rounded p-3 mb-3" aria-labelledby="assignMissingApproversTitle">
+                @csrf
+                <h3 id="assignMissingApproversTitle">Lengkapi penugasan SOP</h3>
+                <input type="hidden" name="action" value="assign_approvers">
+                <input type="hidden" name="event_id" value="{{ $simsopEventId }}">
+                @foreach ($simsopApproverOptions as $field => $candidates)
+                    @php($label = $field === 'reviewer_id' ? 'Reviewer' : 'Establisher')
+                    <label class="form-label" for="simsop-{{ $field }}">{{ $label }}</label>
+                    <select class="form-select mb-3" id="simsop-{{ $field }}" name="{{ $field }}" required>
+                        <option value="">Pilih {{ $label }}</option>
+                        @foreach ($candidates as $candidate)
+                            <option value="{{ $candidate->id }}">{{ $candidate->name }}</option>
+                        @endforeach
+                    </select>
+                @endforeach
+                <x-button variant="primary" type="submit">Simpan penugasan</x-button>
+            </form>
+        @endif
         @if ($detail['can_manage_approvers'])
             <form method="post" action="{{ $detail['actions']['edit_url'] }}" class="border rounded p-3 mb-3" data-approval-editor>
                 @csrf
@@ -68,7 +87,7 @@
         @endif
         @if ($detail['can_approve'])
             <x-button variant="primary" aria-haspopup="dialog" :data-submission-preview="$detail['actions']['preview_url']">Pratinjau PDF dan setujui</x-button>
-        @else
+        @elseif (empty($simsopApproverOptions))
             <p class="text-secondary mb-0">Belum ada tindakan persetujuan untuk akun Anda pada tahap ini.</p>
         @endif
         @if ($detail['can_return'])

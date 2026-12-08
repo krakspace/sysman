@@ -38,7 +38,7 @@
     @if ($canResubmit ?? false)
         <div class="d-flex flex-wrap gap-2">
             <x-button type="submit" name="action" value="edit">Simpan perubahan</x-button>
-            <x-button variant="primary" type="submit" name="action" value="resubmit">Ajukan ulang</x-button>
+            <x-button variant="primary" type="submit" name="action" value="resubmit">{{ isset($simsopAction) && $document->workflow_status === 'DRAFT' ? 'Ajukan revisi' : 'Ajukan ulang' }}</x-button>
         </div>
     @else
         <input type="hidden" name="action" value="edit">

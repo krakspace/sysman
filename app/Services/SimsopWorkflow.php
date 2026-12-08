@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Http\Controllers\User\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -78,7 +79,7 @@ final class SimsopWorkflow
         $establishmentSteps = $steps($establishers, 'establisher', 'establishment_approved', 'approved_at');
         $turn = $this->turn($document, $events);
         $canAct = $turn !== null && $this->canAct($request, $turn);
-        $canResubmit = $document->workflow_status === 'NEEDS_REVISION' && $document->document_status === null
+        $canResubmit = $this->canEditRevision($document)
             && $this->drafters->isAssigned($request->user('web'), $document->id);
         $returned = $events->where('action', 'returned')->last();
         $revision = $returned === null ? null : (object) [
@@ -92,12 +93,16 @@ final class SimsopWorkflow
                 ? $reviewSteps->firstWhere('reviewer_id', $turn['actor'])
                 : $establishmentSteps->firstWhere('establisher_id', $turn['actor']))?->position,
         ];
+        $approverOptions = EnsureSuperAdmin::allows($request)
+            ? $this->missingApproverOptions($document, $events, $reviewers, $establishers)
+            : [];
 
         return [
             'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'revision' => $revision,
             'current' => $reviewSteps->firstWhere('initialed_at', null), 'currentApprover' => $currentApprover,
             'canEdit' => $canResubmit || ($canAct && $turn['stage'] === 'reviewer'), 'canResubmit' => $canResubmit,
             'simsopEventId' => (int) ($events->last()?->id ?? 0),
+            'simsopApproverOptions' => $approverOptions,
             'detail' => ['can_manage_approvers' => false, 'can_revise' => false, 'can_approve' => $canAct, 'can_return' => $canAct,
                 'actions' => ['preview_url' => route('sop.submissions.preview', $document->id)]],
         ];
@@ -110,24 +115,38 @@ final class SimsopWorkflow
             abort_unless((clone $state)->lockForUpdate()->first(), 404);
 
             $document = $this->queries->simsopPending($request)->where('s.id', $id)
-                ->first([...SimsopDocument::DETAIL_COLUMNS, 's.created_by']);
+                ->first(SimsopDocument::DETAIL_COLUMNS);
             abort_unless($document, 404);
 
             $actor = $request->user('web');
             $decision = $input['action'] ?? 'establish';
             $audit = ['impersonating_admin_id' => $request->session()->get(UserImpersonationController::SESSION_KEY)];
-            if ($document->workflow_status === 'NEEDS_REVISION' && in_array($decision, ['edit', 'resubmit'], true)) {
+            if ($decision === 'assign_approvers') {
+                abort_unless(EnsureSuperAdmin::allows($request), 403);
+
+                return $this->assignMissingApprovers($document, $actor, $input);
+            }
+            if ($this->canEditRevision($document) && in_array($decision, ['edit', 'resubmit'], true)) {
                 abort_unless($this->drafters->isAssigned($actor, $id), 403, 'Revisi hanya dapat dikerjakan oleh Drafter yang ditugaskan.');
                 $events = $this->events(collect([$id]));
                 abort_unless((int) $input['event_id'] === (int) $events->last()?->id, 409, 'Draf sudah berubah. Buka kembali revisi SOP.');
-                [$reviewers] = $this->assignments($events);
+                [$reviewers, $establishers] = $this->assignments($events);
                 if ($decision === 'edit') {
                     return $this->edit($document, $actor, $reviewers[0] ?? null, $input, $audit + ['stage' => 'drafter']);
                 }
 
-                $this->edit($document, $actor, $reviewers[0] ?? null, $input, $audit + ['stage' => 'drafter']);
+                if ($reviewers === [] || $establishers === []) {
+                    throw ValidationException::withMessages(['approvers' => 'Minta Super Admin melengkapi penugasan Reviewer dan Establisher sebelum revisi diajukan.']);
+                }
+                $this->edit($document, $actor, $reviewers[0], $input, $audit + ['stage' => 'drafter']);
+                $document->title = $input['fields']['title'];
                 $state->update(['workflow_status' => 'IN_REVIEW', 'lock_version' => DB::raw('lock_version + 1')]);
-                $this->record($document, $actor, 'resubmitted', 'resubmit', [$reviewers[0] ?? null], $audit + ['stage' => 'drafter']);
+                if ($document->workflow_status === 'DRAFT') {
+                    $this->record($document, $actor, 'revision_submitted', 'submitted', [$reviewers[0]], $audit + ['stage' => 'drafter']);
+
+                    return 'Revisi diajukan untuk pemeriksaan Reviewer.';
+                }
+                $this->record($document, $actor, 'resubmitted', 'resubmit', [$reviewers[0]], $audit + ['stage' => 'drafter']);
 
                 return 'Revisi diajukan kembali untuk pemeriksaan Reviewer.';
             }
@@ -186,13 +205,40 @@ final class SimsopWorkflow
                     409, 'Revisi SOP yang lebih baru sudah berlaku.');
                 $active->whereIn('sop_id', $revisions->select('id'))->update(['document_status' => 'ARCHIVED']);
             }
-            DB::table('sops')->where('id', $id)->update(['establish_by' => mb_substr($actor->name, 0, 50), 'establish_at' => $now, 'updated_at' => $now]);
+            $number = filled($document->number) ? $document->number : $this->nextNumber($document);
+            DB::table('sops')->where('id', $id)->update(['code' => $number, 'establish_by' => mb_substr($actor->name, 0, 50),
+                'establish_at' => $now, 'updated_at' => $now]);
             $state->update(['workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => $now,
-                'effective_date' => $now->toDateString(), 'lock_version' => DB::raw('lock_version + 1')]);
+                'effective_date' => $now->copy()->setTimezone('Asia/Jakarta')->toDateString(), 'lock_version' => DB::raw('lock_version + 1')]);
             $this->record($document, $actor, 'establishment_approved', 'established', [$document->created_by], $audit);
 
             return 'SOP berhasil ditetapkan dan sudah berlaku di Pustaka SOP.';
         }, 3);
+    }
+
+    private function canEditRevision(stdClass $document): bool
+    {
+        return $document->document_status === null && ($document->workflow_status === 'NEEDS_REVISION'
+            || ($document->workflow_status === 'DRAFT' && $document->reference_id !== null));
+    }
+
+    private function nextNumber(stdClass $document): string
+    {
+        $prefix = SopVersionWorkflow::numberPrefix($document->organization_code ?: (string) $document->organization_id);
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['simsop-number:'.$prefix]);
+        }
+
+        $last = 0;
+        foreach (DB::table('sops')->whereRaw('substr(code, 1, ?) = ?', [strlen($prefix), $prefix])->select('code')->cursor() as $existing) {
+            $suffix = substr($existing->code, strlen($prefix));
+            if (ctype_digit($suffix)) {
+                $last = max($last, (int) $suffix);
+            }
+        }
+        abort_if($last === PHP_INT_MAX, 409, 'Rentang nomor SOP sudah habis.');
+
+        return $prefix.str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);
     }
 
     private function events(Collection $ids): Collection
@@ -227,11 +273,77 @@ final class SimsopWorkflow
     /** @return array{list<string>, list<string>} */
     private function assignments(Collection $events): array
     {
-        $assignment = json_decode($events->firstWhere('action', 'submitted')?->changes ?? '', true);
+        $assignment = json_decode($events->last(fn (stdClass $event): bool => in_array($event->action, SimsopDocument::ASSIGNMENT_ACTIONS, true))?->changes ?? '', true);
         $establishers = array_values(array_unique($assignment['establisher_ids'] ?? []));
         $reviewers = array_values(array_diff(array_unique($assignment['reviewer_ids'] ?? []), $establishers));
 
         return [$reviewers, $establishers];
+    }
+
+    private function missingApproverOptions(stdClass $document, Collection $events, array $reviewers, array $establishers): array
+    {
+        if ($document->document_status !== null || ! in_array($document->workflow_status, SopQueries::IN_PROGRESS, true)) {
+            return [];
+        }
+
+        $missing = [];
+        if ($reviewers === [] && $document->workflow_status !== 'WAITING_ESTABLISHMENT') {
+            $missing['reviewer_id'] = EnsurePageAccess::SOP_REVIEW;
+        }
+        if ($establishers === []) {
+            $missing['establisher_id'] = EnsurePageAccess::SOP_ESTABLISH;
+        }
+        if ($missing === []) {
+            return [];
+        }
+
+        $submission = json_decode($events->first(fn (stdClass $event): bool => in_array($event->action, SimsopDocument::CONTENT_ACTIONS, true))?->changes ?? '', true);
+        $excluded = array_filter([$submission['drafter_id'] ?? null, $document->created_by, ...$reviewers, ...$establishers],
+            fn (?string $id): bool => Str::isUuid($id));
+        $shared = $submission['shared_unit_ids'] ?? [];
+        $organizations = [(string) $document->organization_id, $document->organization_code, ...$shared];
+        $accounts = User::query()->where('is_active', true)->whereNotIn('id', $excluded)->with('roles.permissions')->orderBy('name')->get();
+
+        return array_map(fn (string $permission): Collection => $accounts->filter(fn (User $user): bool => self::allowsAssignment($user, $permission)
+            && ($shared === [] || in_array(SopVersionWorkflow::organization($user), $organizations, true)))->keyBy('id'), $missing);
+    }
+
+    private function assignMissingApprovers(stdClass $document, User $actor, array $input): string
+    {
+        $events = $this->events(collect([$document->id]));
+        abort_unless((int) $input['event_id'] === (int) $events->last()?->id, 409, 'Penugasan sudah berubah. Buka kembali detail SOP.');
+        [$reviewers, $establishers] = $this->assignments($events);
+        $options = $this->missingApproverOptions($document, $events, $reviewers, $establishers);
+        abort_if($options === [], 409, 'SOP ini tidak memerlukan penugasan tambahan.');
+
+        $selected = [];
+        foreach ($options as $field => $candidates) {
+            $selected[$field] = $candidates->get(strtolower($input[$field] ?? ''));
+            if ($selected[$field] === null) {
+                throw ValidationException::withMessages([$field => 'Pilih akun aktif dengan izin yang sesuai.']);
+            }
+        }
+
+        if (isset($selected['reviewer_id'])) {
+            $reviewer = $selected['reviewer_id'];
+            $reviewers = [$reviewer->id];
+            SimsopSubmission::addReviewers($document->id, [$reviewer]);
+        }
+        if (isset($selected['establisher_id'])) {
+            $establishers = [$selected['establisher_id']->id];
+        }
+
+        $recipient = match ($document->workflow_status) {
+            'IN_REVIEW' => $selected['reviewer_id']->id ?? null,
+            'WAITING_ESTABLISHMENT' => $selected['establisher_id']->id ?? null,
+            default => null,
+        };
+        DB::table('sop_workflow_states')->where('sop_id', $document->id)->increment('lock_version');
+        $this->record($document, $actor, 'approvers_changed', 'approvers_changed', [$recipient], [
+            'reviewer_ids' => $reviewers, 'establisher_ids' => $establishers,
+        ]);
+
+        return 'Penugasan SOP berhasil dilengkapi.';
     }
 
     private function currentApprovals(Collection $events): Collection
@@ -277,7 +389,7 @@ final class SimsopWorkflow
         DB::table('sop_workflow_states')->where('sop_id', $document->id)->increment('lock_version', 1, ['visibility' => $input['visibility']]);
         $audit['document_fields'] = $changed;
         $audit['content'] = array_intersect_key($updated, array_flip(['definition', 'purpose', 'related']));
-        if ($document->workflow_status === 'NEEDS_REVISION') {
+        if ($this->canEditRevision($document)) {
             $this->record($document, $actor, 'review_edited', 'review_edited', [], $audit);
 
             return 'Perubahan revisi disimpan. Buka revisi kembali untuk mengajukannya.';

@@ -136,7 +136,10 @@ class SopSubmissionController extends Controller
         $search = $request->string('q')->trim()->limit(180, '')->toString();
         if (SopQueries::usesSimsop()) {
             $versions = $queries->searchSimsop($queries->simsopPending($request), $search)
-                ->orderByDesc('s.created_at')->orderBy('s.id')->paginate(25, SimsopDocument::LIST_COLUMNS)->withQueryString();
+                ->select(SimsopDocument::LIST_COLUMNS)
+                ->selectSub(DB::table('sop_activities')->whereColumn('sop_id', 's.id')->where('action', 'revision_submitted')
+                    ->oldest('id')->limit(1)->select('created_at'), 'revision_submitted_at')
+                ->orderByDesc('s.created_at')->orderBy('s.id')->paginate(25)->withQueryString();
             $simsopReviewers = DB::table('sop_reviewers')->whereNull('deleted_at')->whereIn('sop_id', $versions->pluck('id'))
                 ->whereNotNull('employee_name')->orderBy('sort')->orderBy('id')->get(['sop_id', 'employee_name'])->groupBy('sop_id');
             $simsopTurns = $simsop->turns($request, $versions->getCollection());
@@ -305,19 +308,33 @@ class SopSubmissionController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
+    public function startSimsopRevision(Request $request, SopQueries $queries, SimsopSubmission $simsop, string $version): RedirectResponse
+    {
+        $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_unless(SopQueries::usesSimsop() && $id !== false, 404);
+        $revision = $simsop->startRevision($request, $queries, $id);
+
+        return to_route('pengelolaan.dalam-pengajuan', ['q' => $revision['number'], 'workspace' => $revision['id']])
+            ->with('review_status', $revision['created'] ? 'Draf revisi berhasil dibuat.' : 'Revisi SOP sudah tersedia.');
+    }
+
     public function decideSimsop(Request $request, SimsopWorkflow $simsop, string $version): RedirectResponse|JsonResponse
     {
         $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         abort_unless(SopQueries::usesSimsop() && $id !== false, 404);
 
         $rules = [
-            'action' => 'sometimes|required|in:edit,initial,return,resubmit',
-            'event_id' => 'required|integer|min:1',
+            'action' => 'sometimes|required|in:edit,initial,return,resubmit,assign_approvers',
+            'event_id' => $request->input('action') === 'assign_approvers' ? 'required|integer|min:0' : 'required|integer|min:1',
             'note' => 'required_if:action,return|nullable|string|max:4000',
             'confirmed' => 'sometimes|accepted',
             'preview_token' => 'sometimes|required|string|max:4096',
             'approval_method' => 'sometimes|required|in:signature,qr',
         ];
+        if ($request->input('action') === 'assign_approvers') {
+            abort_unless(EnsureSuperAdmin::allows($request), 403);
+            $rules += ['reviewer_id' => 'sometimes|required|uuid', 'establisher_id' => 'sometimes|required|uuid'];
+        }
         if (in_array($request->input('action'), ['edit', 'resubmit'], true)) {
             $rules += [
                 'visibility' => 'required|in:Public,Private,Shared',
