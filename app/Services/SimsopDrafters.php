@@ -57,7 +57,7 @@ final class SimsopDrafters
 
     private static function assignments(): Builder
     {
-        return DB::table('sop_activities')->whereIn('action', ['submitted', 'returned', 'drafter_assigned'])
+        return DB::table('sop_activities')->whereIn('action', ['submitted', 'revision_started', 'returned', 'drafter_assigned'])
             ->whereNotNull('changes->drafter_id')->latest('id');
     }
 

@@ -623,7 +623,7 @@
         number.id = id;
         number.className = "form-control";
         number.readOnly = true;
-        number.value = "Dibuat otomatis saat pengajuan";
+        number.value = data.number || (canSaveLocalDraft ? "Dibuat otomatis saat penetapan" : "Dibuat otomatis saat pengajuan");
         wrap.append(label, number);
         grid.append(wrap);
         continue;
@@ -987,8 +987,8 @@
           body: JSON.stringify(payload)
         });
         const result = await response.json();
-        if (!response.ok || !result?.number) {
-          throw new Error(Object.values(result?.errors || {}).flat().join(" ") || "Pengajuan gagal disimpan.");
+        if (!response.ok || !result?.sop_id) {
+          throw new Error(Object.values(result?.errors || {}).flat().join(" ") || result?.message || "Pengajuan gagal disimpan.");
         }
         const next = records.filter(item => item.id !== draftId);
         saveRecords(next);
@@ -997,12 +997,13 @@
         dialog.close();
         submissionForm.reset();
         get("draftSearchInput").value = searchQuery = "";
+        const label = result.number ? "SOP " + result.number : "SOP";
         get("draftSubmittedMessage").textContent = result.awaiting_reviewer
-          ? "SOP " + result.number + " masuk ke Dalam Pengajuan dan menunggu penugasan Reviewer."
-          : "SOP " + result.number + " berhasil diajukan untuk diperiksa.";
+          ? label + " masuk ke Dalam Pengajuan dan menunggu penugasan Reviewer."
+          : label + " berhasil diajukan untuk diperiksa.";
         get("draftSubmitted").hidden = false;
         showDraftList("draftSubmitted");
-        notify("SOP " + result.number + " berhasil diajukan.", true);
+        notify(label + " berhasil diajukan.", true);
       } catch (failure) {
         error.textContent = failure.message;
         error.hidden = false;

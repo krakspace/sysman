@@ -3,15 +3,19 @@
 namespace App\Services;
 
 use App\Http\Middleware\EnsurePageAccess;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use stdClass;
 
 final class SimsopSubmission
 {
     public function __construct(private SopVersionWorkflow $versions, private SimsopDrafters $drafters) {}
 
-    /** @return array{number: string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
+    /** @return array{number: ?string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
     public function submit(User $actor, array $input): array
     {
         return DB::transaction(function () use ($actor, $input): array {
@@ -34,8 +38,8 @@ final class SimsopSubmission
             $organization = $input['organization_id'] ?? SopVersionWorkflow::organization($actor);
             $visibility = $input['visibility'];
             $units = $this->units($input, $organization);
-            $reviewers = array_map(strtolower(...), $input['reviewers'] ?? []);
-            $establishers = array_map(strtolower(...), $input['establishers'] ?? []);
+            $reviewers = array_map(strtolower(...), $input['reviewers']);
+            $establishers = array_map(strtolower(...), $input['establishers']);
             $people = User::query()->whereIn('id', [...$reviewers, ...$establishers])->where('id', '!=', $actor->id)
                 ->with('roles.permissions')->get()->keyBy('id');
             foreach (['reviewers' => [$reviewers, EnsurePageAccess::SOP_REVIEW], 'establishers' => [$establishers, EnsurePageAccess::SOP_ESTABLISH]] as $field => [$assigned, $permission]) {
@@ -48,14 +52,7 @@ final class SimsopSubmission
                 }
             }
 
-            // SIMSOP uses externally assigned numeric IDs without an auto-increment default.
-            if (DB::connection()->getDriverName() === 'pgsql') {
-                DB::statement('lock table sops, sop_drafters, sop_reviewers in share row exclusive mode');
-            }
-
-            $id = (int) DB::table('sops')->max('id') + 1;
-            abort_if($id > 2147483647, 409, 'Rentang ID SOP untuk penugasan sudah habis.');
-            $number = $this->nextNumber($organization);
+            $id = $this->allocateId();
             $now = now();
             $organizationId = self::numericOrganization($organization);
             if ($organizationId === null && $organization === $actor->organization_code) {
@@ -66,7 +63,7 @@ final class SimsopSubmission
             $drafter = $this->drafters->forSubmission($actor, [$organizationId, $organizationCode], [...$reviewers, ...$establishers]);
 
             DB::table('sops')->insert([
-                'id' => $id, 'code' => $number, 'title' => $document['title'], 'revision_number' => 1, 'revision_code' => '01',
+                'id' => $id, 'code' => null, 'title' => $document['title'], 'revision_number' => 1, 'revision_code' => '01',
                 'organization_id' => $organizationId, 'organization_code' => mb_substr($organizationCode, 0, 50) ?: null,
                 'organization_name' => config('organizations')[$organization] ?? $document['unit'], 'summary' => mb_substr($document['definition'], 0, 255),
                 'goal' => mb_substr($document['purpose'], 0, 255), 'policy' => $document['policy'],
@@ -77,10 +74,7 @@ final class SimsopSubmission
             if ($drafter) {
                 DB::table('sop_drafters')->insert($this->assignment($id, (int) DB::table('sop_drafters')->max('id') + 1, $drafter, 1));
             }
-            if ($reviewers !== []) {
-                $lastReviewer = (int) DB::table('sop_reviewers')->max('id');
-                DB::table('sop_reviewers')->insert(array_map(fn (string $userId, int $index): array => $this->assignment($id, $lastReviewer + $index + 1, $people->get($userId), $index + 1), $reviewers, array_keys($reviewers)));
-            }
+            self::addReviewers($id, array_map(fn (string $userId): User => $people->get($userId), $reviewers));
 
             foreach ($units as $kind => $organizations) {
                 foreach ($organizations as $unit) {
@@ -94,7 +88,7 @@ final class SimsopSubmission
                 }
             }
 
-            $firstReviewer = $reviewers[0] ?? null;
+            $firstReviewer = $reviewers[0];
             $eventId = DB::table('sop_activities')->insertGetId([
                 'sop_id' => $id, 'actor_id' => $actor->id, 'actor_name' => $actor->name, 'action' => 'submitted', 'created_at' => $now,
                 'changes' => json_encode([
@@ -102,17 +96,111 @@ final class SimsopSubmission
                     'private_unit_ids' => $units['private'], 'invited_unit_ids' => $units['invitation'], 'shared_unit_ids' => $units['shared'],
                     'definition' => $document['definition'], 'purpose' => $document['purpose'], 'related' => $document['related'],
                 ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'recipient_user_ids' => json_encode($firstReviewer === null ? [] : [$firstReviewer], JSON_THROW_ON_ERROR),
+                'recipient_user_ids' => json_encode([$firstReviewer], JSON_THROW_ON_ERROR),
             ]);
-            if ($firstReviewer !== null) {
-                DB::table('sop_notifications')->insert([
-                    'event_id' => (string) $eventId, 'recipient_id' => $firstReviewer, 'sop_id' => $id,
-                    'title' => $document['title'], 'revision_number' => 1, 'action' => 'submitted', 'created_at' => $now,
-                ]);
+            DB::table('sop_notifications')->insert([
+                'event_id' => (string) $eventId, 'recipient_id' => $firstReviewer, 'sop_id' => $id,
+                'title' => $document['title'], 'revision_number' => 1, 'action' => 'submitted', 'created_at' => $now,
+            ]);
+
+            return $this->receipt($id, null);
+        }, 3);
+    }
+
+    public function revisionDrafter(Request $request, stdClass $document): ?User
+    {
+        if ($document->document_status !== 'ACTIVE' || blank($document->number) || $document->id > 2147483647) {
+            return null;
+        }
+        $actor = $request->user('web');
+        $isAdmin = EnsureSuperAdmin::allows($request);
+        if (! $isAdmin && ! SimsopDrafters::canDraft($actor)) {
+            return null;
+        }
+
+        $drafter = $this->drafters->forReturn($document);
+
+        return ($isAdmin || $drafter?->is($actor)) ? $drafter : null;
+    }
+
+    /** @return array{id: int, number: string, created: bool} */
+    public function startRevision(Request $request, SopQueries $queries, int $sourceId): array
+    {
+        return DB::transaction(function () use ($request, $queries, $sourceId): array {
+            DB::table('sop_workflow_states')->where('sop_id', $sourceId)->lockForUpdate()->first();
+            $source = $queries->simsopLibrary($request, [true])->where('s.id', $sourceId)->first(SimsopDocument::DETAIL_COLUMNS);
+            abort_unless($source, 404);
+            $drafter = $this->revisionDrafter($request, $source);
+            abort_unless($drafter, 403, 'Draf revisi hanya dapat dibuka oleh Drafter yang ditugaskan atau Super Admin.');
+
+            $id = $this->allocateId();
+            $versions = DB::table('sops')->where('code', $source->number);
+            $existing = (clone $versions)->join('sop_workflow_states as state', 'state.sop_id', '=', 'sops.id')
+                ->whereNull('sops.deleted_at')->whereNull('state.document_status')->whereIn('state.workflow_status', SopQueries::IN_PROGRESS)
+                ->orderByDesc('sops.revision_number')->first(['sops.id', 'sops.reference_id']);
+            if ($existing !== null) {
+                abort_unless((int) $existing->reference_id === $sourceId, 409, 'Revisi SOP ini sedang diproses.');
+
+                return ['id' => (int) $existing->id, 'number' => $source->number, 'created' => false];
             }
 
-            return $this->receipt($id, $number);
+            $revision = max((int) $source->revision, (int) $versions->max('revision_number')) + 1;
+            $now = now();
+            $record = DB::table('sops')->where('id', $sourceId)->first();
+            $content = SimsopDocument::preview($source);
+            $assignment = json_decode(DB::table('sop_activities')->where('sop_id', $sourceId)
+                ->whereIn('action', SimsopDocument::ASSIGNMENT_ACTIONS)->latest('id')->value('changes') ?? '', true);
+            $reviewers = $assignment['reviewer_ids'] ?? [];
+            $establishers = $assignment['establisher_ids'] ?? [];
+            $people = User::query()->whereIn('id', [...$reviewers, ...$establishers])->whereKeyNot($drafter->id)->with('roles.permissions')->get()->keyBy('id');
+            $reviewers = array_values(array_filter($reviewers, fn (string $userId): bool => $people->has($userId)
+                && SimsopWorkflow::allowsAssignment($people[$userId], EnsurePageAccess::SOP_REVIEW)));
+            $establishers = array_values(array_filter($establishers, fn (string $userId): bool => $people->has($userId)
+                && SimsopWorkflow::allowsAssignment($people[$userId], EnsurePageAccess::SOP_ESTABLISH)));
+
+            DB::table('sops')->insert(Arr::only((array) $record, ['code', 'title', 'type', 'organization_id', 'organization_code',
+                'organization_name', 'summary', 'goal', 'policy', 'procedure']) + [
+                    'id' => $id, 'reference_id' => $sourceId, 'revision_number' => $revision, 'revision_code' => str_pad((string) $revision, 2, '0', STR_PAD_LEFT),
+                    'created_by' => $drafter->id, 'created_at' => $now, 'updated_at' => $now,
+                ]);
+            DB::table('sop_workflow_states')->insert(['sop_id' => $id, 'workflow_status' => 'DRAFT', 'visibility' => $source->visibility]);
+            DB::table('sop_drafters')->insert(self::assignment($id, (int) DB::table('sop_drafters')->max('id') + 1, $drafter, 1));
+            if ($reviewers !== []) {
+                self::addReviewers($id, array_map(fn (string $userId): User => $people[$userId], $reviewers));
+            }
+            DB::table('sop_unit_access')->insertUsing(['sop_id', 'organization_id', 'kind', 'approved_at'],
+                DB::table('sop_unit_access')->where('sop_id', $sourceId)->selectRaw('? as sop_id, organization_id, kind, approved_at', [$id]));
+
+            $snapshot = json_decode(DB::table('sop_activities')->where('sop_id', $sourceId)->whereIn('action', SimsopDocument::CONTENT_ACTIONS)
+                ->latest('id')->value('changes') ?? '', true) ?? [];
+            $actor = $request->user('web');
+            $recipients = $actor->is($drafter) ? [] : [$drafter->id];
+            $event = DB::table('sop_activities')->insertGetId(['sop_id' => $id, 'action' => 'revision_started',
+                'actor_id' => $actor->id, 'actor_name' => $actor->name, 'created_at' => $now, 'recipient_user_ids' => json_encode($recipients, JSON_THROW_ON_ERROR),
+                'changes' => json_encode(Arr::only($snapshot, ['private_unit_ids', 'invited_unit_ids', 'shared_unit_ids']) + [
+                    'drafter_id' => $drafter->id, 'reviewer_ids' => $reviewers, 'establisher_ids' => $establishers,
+                ] + Arr::only($content, ['definition', 'purpose', 'related']), JSON_THROW_ON_ERROR),
+            ]);
+            if ($recipients !== []) {
+                DB::table('sop_notifications')->insert(['event_id' => (string) $event, 'recipient_id' => $drafter->id, 'sop_id' => $id,
+                    'title' => $content['title'], 'revision_number' => $revision, 'action' => 'revision_requested', 'created_at' => $now]);
+            }
+
+            return ['id' => $id, 'number' => $source->number, 'created' => true];
         }, 3);
+    }
+
+    private function allocateId(): int
+    {
+        // SIMSOP uses externally assigned numeric IDs without an auto-increment default.
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('lock table sops, sop_drafters in share row exclusive mode');
+        }
+
+        $id = (int) DB::table('sops')->max('id') + 1;
+        abort_if($id > 2147483647, 409, 'Rentang ID SOP untuk penugasan sudah habis.');
+
+        return $id;
     }
 
     /** @return array{private: list<string>, invitation: list<string>, shared: list<string>} */
@@ -134,22 +222,20 @@ final class SimsopSubmission
             'shared' => $this->versions->validateSharedUnits(strtolower($input['visibility']), $input['shared_unit_ids'] ?? [], $organization)];
     }
 
-    private function nextNumber(string $organization): string
+    /** @param list<User> $reviewers */
+    public static function addReviewers(int $sop, array $reviewers): void
     {
-        $prefix = SopVersionWorkflow::numberPrefix($organization);
-        $last = 0;
-        foreach (DB::table('sops')->whereRaw('substr(code, 1, ?) = ?', [strlen($prefix), $prefix])->select('code')->cursor() as $existing) {
-            $suffix = substr($existing->code, strlen($prefix));
-            if (ctype_digit($suffix)) {
-                $last = max($last, (int) $suffix);
-            }
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('lock table sop_reviewers in share row exclusive mode');
         }
-        abort_if($last === PHP_INT_MAX, 409, 'Rentang nomor SOP sudah habis.');
-
-        return $prefix.str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);
+        $last = (int) DB::table('sop_reviewers')->max('id');
+        DB::table('sop_reviewers')->insert(array_map(
+            fn (User $reviewer, int $index): array => self::assignment($sop, $last + $index + 1, $reviewer, $index + 1),
+            $reviewers, array_keys($reviewers),
+        ));
     }
 
-    private function assignment(int $sop, int $id, User $person, int $position): array
+    private static function assignment(int $sop, int $id, User $person, int $position): array
     {
         return [
             'id' => $id, 'sop_id' => $sop, 'sort' => $position,
@@ -160,8 +246,8 @@ final class SimsopSubmission
         ];
     }
 
-    /** @return array{number: string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
-    private function receipt(int $id, string $number): array
+    /** @return array{number: ?string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
+    private function receipt(int $id, ?string $number): array
     {
         return ['number' => $number, 'sop_id' => $id, 'version_id' => $id,
             'awaiting_reviewer' => ! DB::table('sop_reviewers')->where('sop_id', $id)->whereNull('deleted_at')->exists()];

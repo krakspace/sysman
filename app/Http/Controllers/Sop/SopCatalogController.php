@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
 use App\Services\SimsopDocument;
+use App\Services\SimsopSubmission;
 use App\Services\SopActivity;
 use App\Services\SopProcedure;
 use App\Services\SopQueries;
@@ -81,10 +82,10 @@ class SopCatalogController extends Controller
         return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable, 'archiveUrl' => $archiveUrl]);
     }
 
-    public function show(Request $request, SopQueries $queries, SopActivity $activity, SopVersionWorkflow $workflow, string $version): View|JsonResponse
+    public function show(Request $request, SopQueries $queries, SopActivity $activity, SopVersionWorkflow $workflow, SimsopSubmission $simsop, string $version): View|JsonResponse
     {
         if (SopQueries::usesSimsop()) {
-            return $this->showSimsop($request, $queries, $version);
+            return $this->showSimsop($request, $queries, $simsop, $version);
         }
 
         abort_unless(Str::isUuid($version), 404);
@@ -143,7 +144,7 @@ class SopCatalogController extends Controller
         return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'canRevise', 'sections', 'approvals'));
     }
 
-    private function showSimsop(Request $request, SopQueries $queries, string $version): View|JsonResponse
+    private function showSimsop(Request $request, SopQueries $queries, SimsopSubmission $simsop, string $version): View|JsonResponse
     {
         $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         abort_if($id === false, 404);
@@ -163,7 +164,8 @@ class SopCatalogController extends Controller
         $document->title = $preview['title'];
 
         return view('pengelolaan.detail-db', [
-            'document' => $document, 'history' => $history, 'actions' => collect(), 'canManage' => false, 'canRevise' => false,
+            'document' => $document, 'history' => $history, 'actions' => collect(), 'canManage' => false,
+            'canRevise' => $simsop->revisionDrafter($request, $document) !== null, 'usesSimsop' => true,
             'sections' => $this->contentSections($preview, $preview['procedure']), 'approvals' => collect($preview['approvals']),
         ]);
     }

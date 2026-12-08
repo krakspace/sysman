@@ -14,18 +14,22 @@ final class SimsopDocument
     ];
 
     public const DETAIL_COLUMNS = [
-        ...self::LIST_COLUMNS, 's.id as sop_id', 's.summary', 's.goal', 's.policy', 's.procedure',
-        's.establish_at', 's.establish_by', 'state.effective_date', 'state.visibility',
+        ...self::LIST_COLUMNS, 's.id as sop_id', 's.reference_id', 's.summary', 's.goal', 's.policy', 's.procedure',
+        's.establish_at', 's.establish_by', 's.created_by', 'state.effective_date', 'state.visibility',
     ];
 
     public const APPROVAL_ACTIONS = ['review_approved', 'establishment_approved'];
 
     public const APPROVAL_RESET_ACTIONS = ['review_edited', 'returned', 'resubmitted'];
 
+    public const CONTENT_ACTIONS = ['submitted', 'revision_started'];
+
+    public const ASSIGNMENT_ACTIONS = [...self::CONTENT_ACTIONS, 'approvers_changed'];
+
     /** @return array{title: string, number: string, revision: int, unit: string, definition: string, purpose: string, policy: string, related: string, procedure: array, approvalDate: string, approverName: string, approverTitle: string, approvals: list<array>} */
     public static function preview(stdClass $document): array
     {
-        $snapshot = DB::table('sop_activities')->where('sop_id', $document->id)->where('action', 'submitted')
+        $snapshot = DB::table('sop_activities')->where('sop_id', $document->id)->whereIn('action', self::CONTENT_ACTIONS)
             ->latest('id')->value('changes');
         $edited = DB::table('sop_activities')->where('sop_id', $document->id)->where('action', 'review_edited')
             ->latest('id')->first(['id', 'changes']);

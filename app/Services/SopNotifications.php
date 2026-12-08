@@ -14,6 +14,7 @@ class SopNotifications
 {
     public const ACTION_LABELS = [
         'submitted' => 'SOP diajukan untuk diperiksa',
+        'approvers_changed' => 'Anda ditugaskan untuk memproses SOP',
         'initial' => 'Disetujui Reviewer',
         'review_edited' => 'SOP diperbarui saat pemeriksaan',
         'return' => 'Dikembalikan untuk revisi oleh Reviewer',

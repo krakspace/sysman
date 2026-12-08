@@ -61,13 +61,16 @@
                     <div class="card-header"><h2 class="card-title" id="revisionsTitle">SOP perlu revisi</h2></div>
                     <ul class="list-group list-group-flush">
                         @foreach ($revisions as $revision)
+                            @php($isRevisionDraft = $usesSimsop && $revision->workflow_status === 'DRAFT')
                             <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
                                 <div class="text-break">
                                     <strong>{{ $revision->title }}</strong>
-                                    <span class="badge bg-warning-lt">Perlu revisi</span>
+                                    <span class="badge bg-warning-lt">{{ $isRevisionDraft ? 'Draf revisi' : 'Perlu revisi' }}</span>
                                     <div class="text-secondary">{{ $revision->number }} · Revisi {{ $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1 }}</div>
-                                    <div class="mt-2"><strong>Catatan revisi</strong></div>
-                                    <p class="sop-note mb-0">{{ $revision->return_note ?? $revision->request_note ?? 'Catatan tidak tersedia.' }}</p>
+                                    @unless ($isRevisionDraft)
+                                        <div class="mt-2"><strong>Catatan revisi</strong></div>
+                                        <p class="sop-note mb-0">{{ $revision->return_note ?? $revision->request_note ?? 'Catatan tidak tersedia.' }}</p>
+                                    @endunless
                                 </div>
                                 @if ($usesSimsop && $revision->drafter_id === auth()->id())
                                     <x-button :href="route('pengelolaan.dalam-pengajuan', ['q' => $revision->number, 'workspace' => $revision->id])">Buka revisi</x-button>

@@ -58,7 +58,7 @@
                     <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
                 @endforeach
                 @if ($canRevise)
-                    <form method="post" action="{{ route('sop.versions.revise', $document->id) }}" class="mb-3">
+                    <form method="post" action="{{ route(($usesSimsop ?? false) ? 'simsop.revisions.start' : 'sop.versions.revise', $document->id) }}" class="mb-3">
                         @csrf
                         <x-button variant="primary" type="submit">Buka draf revisi</x-button>
                     </form>

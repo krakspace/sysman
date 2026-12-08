@@ -14,6 +14,7 @@
     ];
     $activities += [
         'submitted' => $activities['submit'],
+        'revision_submitted' => $activities['submit'],
         'draft_edited' => $activities['edit'],
         'review_edited' => $activities['edit'],
         'review_approved' => $activities['initial'],
