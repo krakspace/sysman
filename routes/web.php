@@ -48,10 +48,7 @@ Route::middleware('auth:web')->group(function () {
     Route::delete('/impersonasi', [UserImpersonationController::class, 'destroy'])->name('admin.impersonation.destroy');
 });
 
-$pageMiddleware = ['auth:web', EnsurePageAccess::class];
-$documentVersion = '(?:[0-9]{1,19}|[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12})';
-
-Route::middleware($pageMiddleware)->group(function () {
+Route::middleware('page-access')->group(function () {
     Route::get('/pengelolaan/draf-sop', [SopSubmissionController::class, 'draft'])->name('pengelolaan.draf-sop');
     Route::get('/pengelolaan/dalam-pengajuan', [SopSubmissionController::class, 'index'])->name('pengelolaan.dalam-pengajuan');
     Route::get('/pengelolaan/perlu-revisi', fn () => redirect()->route('pengelolaan.dalam-pengajuan'))->name('pengelolaan.perlu-revisi');
@@ -65,39 +62,46 @@ Route::middleware($pageMiddleware)->group(function () {
     ]))->name(EnsurePageAccess::SOP_LIBRARY_ALL);
 });
 
-Route::get('/pengelolaan/dalam-pengajuan/{version}/pratinjau', [SopSubmissionController::class, 'preview'])
-    ->where('version', $documentVersion)->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.preview');
+Route::middleware('auth:web')->group(function () {
+    Route::prefix('pengelolaan/dalam-pengajuan/{version}')->group(function () {
+        Route::middleware(EnsurePageAccess::class.':pengelolaan.dalam-pengajuan')->group(function () {
+            Route::get('/pratinjau', [SopSubmissionController::class, 'preview'])
+                ->where('version', config('sop.document_version_pattern'))->name('sop.submissions.preview');
+            Route::post('/keputusan', [SopSubmissionController::class, 'decideSimsop'])
+                ->whereNumber('version')->name('simsop.decide');
+            Route::get('/detail', [SopReviewController::class, 'workspace'])
+                ->where('version', config('sop.document_version_pattern'))->name('sop.submissions.workspace');
+        });
 
-Route::post('/pengelolaan/dalam-pengajuan/{version}/keputusan', [SopSubmissionController::class, 'decideSimsop'])
-    ->whereNumber('version')->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('simsop.decide');
+        Route::post('/tetapkan', [SopSubmissionController::class, 'establish'])
+            ->whereUuid('version')->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH)
+            ->name('sop.submissions.establish');
+    });
 
-Route::get('/pengelolaan/dalam-pengajuan/{version}/detail', [SopReviewController::class, 'workspace'])
-    ->where('version', $documentVersion)->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.dalam-pengajuan'])->name('sop.submissions.workspace');
+    Route::prefix('pengelolaan')->group(function () {
+        Route::middleware(EnsurePageAccess::class.':pengelolaan.draf-sop')->group(function () {
+            Route::post('/pengajuan', [SopSubmissionController::class, 'store'])->name('sop.submissions.store');
+            Route::post('/draf-sop/{draft}/ajukan', [SopSubmissionController::class, 'storeLegacy'])
+                ->where('draft', '[A-Za-z0-9_-]{1,80}')->name('pengelolaan.draf-sop.submit');
+        });
 
-Route::post('/pengelolaan/dalam-pengajuan/{version}/tetapkan', [SopSubmissionController::class, 'establish'])
-    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
-    ->name('sop.submissions.establish');
+        Route::get('/draf-sop/revisi/{version}', [SopVersionController::class, 'editRevision'])
+            ->whereUuid('version')->name('sop.revisions.edit');
+    });
 
-Route::post('/pustaka/detail/{version}/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
-    ->whereUuid('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH])
-    ->name('pustaka.lifecycle');
-Route::post('/pustaka/detail/{version}/revisi', [SopSubmissionController::class, 'startSimsopRevision'])
-    ->whereNumber('version')->middleware(['auth:web', EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY])
-    ->name('simsop.revisions.start');
+    Route::prefix('pustaka/detail/{version}')->group(function () {
+        Route::get('/', [SopCatalogController::class, 'show'])
+            ->where('version', config('sop.document_version_pattern'))
+            ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
 
-Route::post('/pengelolaan/pengajuan', [SopSubmissionController::class, 'store'])
-    ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])->name('sop.submissions.store');
+        Route::post('/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
+            ->whereUuid('version')->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH)
+            ->name('pustaka.lifecycle');
 
-Route::post('/pengelolaan/draf-sop/{draft}/ajukan', [SopSubmissionController::class, 'storeLegacy'])
-    ->where('draft', '[A-Za-z0-9_-]{1,80}')
-    ->middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
-    ->name('pengelolaan.draf-sop.submit');
-
-Route::middleware('auth:web')->group(function () use ($documentVersion) {
-    Route::get('/pengelolaan/draf-sop/revisi/{version}', [SopVersionController::class, 'editRevision'])
-        ->whereUuid('version')->name('sop.revisions.edit');
-    Route::get('/pustaka/detail/{version}', [SopCatalogController::class, 'show'])->where('version', $documentVersion)
-        ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
+        Route::post('/revisi', [SopSubmissionController::class, 'startSimsopRevision'])
+            ->whereNumber('version')->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)
+            ->name('simsop.revisions.start');
+    });
 
     Route::prefix('pengelolaan/sop-versi')->name('sop.versions.')->controller(SopVersionController::class)->group(function () {
         Route::get('/draf', 'drafts')->name('drafts');
@@ -171,6 +175,6 @@ foreach (config('sidebar') as $section => $items) {
         Route::view('/'.str_replace('.', '/', $name), $view, [
             'section' => $section,
             'label' => $label,
-        ])->middleware($pageMiddleware)->name($name);
+        ])->middleware('page-access')->name($name);
     }
 }

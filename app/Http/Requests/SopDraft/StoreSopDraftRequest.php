@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\SopDraft;
 
-use App\Services\SopQueries;
+use App\Services\Sop\SopQueries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 

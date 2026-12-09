@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use App\Mail\SopRevisionMail;
 use Illuminate\Database\Query\Builder;

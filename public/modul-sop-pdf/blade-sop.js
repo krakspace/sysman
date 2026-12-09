@@ -467,6 +467,63 @@
     timer = setTimeout(refreshPreview, 120);
   }
 
+  function trimProcedureEdges(procedure) {
+    const ops = [...procedure.ops];
+    const indexes = [...ops.keys()];
+    let changed = false;
+
+    // Keep the newlines that carry Quill's paragraph and list formatting.
+    for (const fromEnd of [false, true]) {
+      for (const index of fromEnd ? indexes.toReversed() : indexes) {
+        const op = ops[index];
+        const text = op.insert;
+        const trimmed = fromEnd ? text.trimEnd() : text.trimStart();
+        const padding = fromEnd ? text.slice(trimmed.length) : text.slice(0, text.length - trimmed.length);
+        const lineBreaks = padding.replace(/[^\r\n]/g, "");
+        const insert = fromEnd ? trimmed + lineBreaks : lineBreaks + trimmed;
+
+        if (insert !== text) {
+          ops[index] = { ...op, insert };
+          changed = true;
+        }
+        if (trimmed !== "") break;
+      }
+    }
+
+    return changed ? { ops } : procedure;
+  }
+
+  function trimEditorFields() {
+    let changed = false;
+    for (const section of sections) {
+      for (const [id] of section.fields) {
+        if (typeof data[id] !== "string") continue;
+        const value = data[id].trim();
+        if (value === data[id]) continue;
+
+        data[id] = value;
+        const field = get(id);
+        if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && !field.readOnly) {
+          field.value = value;
+        }
+        changed = true;
+      }
+    }
+
+    const procedure = trimProcedureEdges(data.procedure);
+    if (procedure !== data.procedure) {
+      data.procedure = procedure;
+      quillInstance?.setContents(procedure, "silent");
+      changed = true;
+    }
+
+    if (changed) {
+      updateActiveDocBadge();
+      refreshPreview();
+    }
+    return changed;
+  }
+
   function mountProcedure(wrap, label) {
     if (procedureField && quillInstance) {
       quillInstance.setContents(data.procedure, "silent");
@@ -854,6 +911,7 @@
   }
 
   function submitCurrentSop() {
+    trimEditorFields();
     if (!valid()) return;
     if (pageMode === "needs_revision") return submitRevision();
     if (hasDraftConflict) {
@@ -1419,9 +1477,12 @@
     nextBtn.onclick = () => {
       if (step === 0) {
         switchStep(1, true);
-      } else if (canSaveLocalDraft && persistActiveEdit()) {
-        showDraftList();
-        notify("Draf SOP tersimpan di browser.", true);
+      } else if (canSaveLocalDraft) {
+        trimEditorFields();
+        if (persistActiveEdit()) {
+          showDraftList();
+          notify("Draf SOP tersimpan di browser.", true);
+        }
       }
     };
   }
@@ -1482,7 +1543,9 @@
     }
 
     async function saveRevision(submit) {
-      if (editor.inert || (submit && !valid())) return;
+      if (editor.inert) return;
+      if (trimEditorFields()) hasUnsavedDraftChanges = true;
+      if (submit && !valid()) return;
       editor.inert = true;
       error.hidden = true;
       try {

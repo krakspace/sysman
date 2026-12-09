@@ -42,7 +42,7 @@ Data organisasi dan jabatan mengikuti sumber resmi melalui integrasi SSO. Role a
 | Drafter | Membuat dan mengubah draft, memilih template, menentukan visibilitas, memilih Reviewer dan Establisher, mengajukan SOP, serta memperbaiki draft yang dikembalikan. Contoh jabatan: Supervisor atau Assistant Manager. |
 | Reviewer | Memeriksa dan mengubah isi maupun visibilitas draft yang menjadi tanggung jawabnya, memberikan paraf, atau mengembalikan draft dengan catatan revisi. |
 | Establisher | Memeriksa, mengubah draft, mengembalikan draft untuk revisi, dan menetapkan SOP melalui tanda tangan. Contoh jabatan: Direktur PT. |
-| Admin | Mengelola pemetaan role dan permission, template SOP, konfigurasi workflow, serta pengaturan aplikasi. Identitas pegawai tetap bersumber dari SSO. |
+| Super Admin | Mengelola pemetaan role dan permission, template SOP, konfigurasi workflow, serta pengaturan aplikasi. Identitas pegawai tetap bersumber dari SSO. |
 
 ### 3.3 Visibilitas SOP
 

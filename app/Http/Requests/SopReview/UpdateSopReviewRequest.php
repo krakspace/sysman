@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\SopReview;
 
-use App\Services\SopProcedure;
+use App\Services\Sop\SopProcedure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,7 +21,8 @@ class UpdateSopReviewRequest extends FormRequest
 
         if ($this->has('content')) {
             $raw = $this->input('content');
-            $this->merge(['content' => is_string($raw) && strlen($raw) <= 2000000 ? json_decode($raw, true, 64) : null]);
+            $content = is_string($raw) && strlen($raw) <= 2000000 ? json_decode($raw, true, 64) : null;
+            $this->merge(['content' => is_array($content) ? SopProcedure::trimDocument($content) : $content]);
         }
 
         $fields = $this->input('fields');

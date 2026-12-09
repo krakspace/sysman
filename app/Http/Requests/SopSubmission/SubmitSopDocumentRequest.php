@@ -3,8 +3,8 @@
 namespace App\Http\Requests\SopSubmission;
 
 use App\Http\Middleware\EnsureSuperAdmin;
-use App\Services\SopProcedure;
-use App\Services\SopQueries;
+use App\Services\Sop\SopProcedure;
+use App\Services\Sop\SopQueries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,9 +12,12 @@ class SubmitSopDocumentRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        $document = $this->input('document');
-        if (is_string($document)) {
-            $this->merge(['document' => strlen($document) <= 2000000 ? json_decode($document, true, 64) : null]);
+        if ($this->has('document')) {
+            $document = $this->input('document');
+            if (is_string($document)) {
+                $document = strlen($document) <= 2000000 ? json_decode($document, true, 64) : null;
+            }
+            $this->merge(['document' => is_array($document) ? SopProcedure::trimDocument($document) : $document]);
         }
         if (is_string($this->input('visibility'))) {
             $this->merge(['visibility' => ucfirst(strtolower($this->input('visibility')))]);
@@ -28,9 +31,10 @@ class SubmitSopDocumentRequest extends FormRequest
         if ($usesSimsop) {
             $organization = $this->user()?->organization_code ?: $organization;
         }
-        $organizations = filled($organization) && ! EnsureSuperAdmin::allows($this)
-            ? array_intersect(array_keys(config('organizations')), [$organization])
-            : array_keys(config('organizations'));
+        $organizations = array_keys(SopQueries::organizationNames());
+        if (filled($organization) && ! EnsureSuperAdmin::allows($this)) {
+            $organizations = array_intersect($organizations, [$organization]);
+        }
 
         return [
             'draft_key' => 'required|string|regex:/^[A-Za-z0-9_-]{1,80}$/',

@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Sop;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class SimsopSchemaTest extends TestCase
@@ -35,25 +36,34 @@ class SimsopSchemaTest extends TestCase
         $this->assertFalse(Schema::hasTable('sop_versions'));
     }
 
+    public function test_draft_form_reads_the_organization_catalog_from_config(): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+        config(['organizations.ICT' => 'Teknologi Informasi']);
+
+        $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertViewHas('organizations', [
+            'ICT' => 'Teknologi Informasi',
+            'HC' => 'Human Capital',
+            'QA' => 'Quality Assurance',
+            'PM' => 'Project Management',
+            'PMO' => 'Project Management Office',
+        ]);
+    }
+
     public function test_new_schema_supports_a_local_super_admin_without_connecting_to_sso(): void
     {
         $this->migrateNewSchema();
+        $password = 'Test-Password-1234';
+        $admin = $this->seedSuperAdminWithPassword($password);
 
-        $this->artisan('app:create-super-admin')
-            ->expectsQuestion('Nama', 'Super Admin Pengujian')
-            ->expectsQuestion('Username', 'qa-admin')
-            ->expectsQuestion('Email', 'qa-admin@example.test')
-            ->expectsQuestion('Kata sandi (minimal 12 karakter)', 'Test-Password-1234')
-            ->expectsQuestion('Ulangi kata sandi', 'Test-Password-1234')
-            ->assertSuccessful();
-
-        $this->post(route('account.login.store'), ['email' => 'qa-admin@example.test', 'password' => 'Test-Password-1234'])
+        $this->post(route('account.login.store'), ['email' => $admin->email, 'password' => $password])
             ->assertRedirect(route('dashboard'));
         $this->get(route('dashboard'))->assertOk()->assertViewHas('metrics', fn (array $metrics): bool => $metrics['Total SOP'] === 0);
         foreach (array_merge(...array_values(config('sidebar'))) as $page) {
             $this->get(route($page))->assertOk();
         }
-        $this->get(route('admin.users.index'))->assertOk()->assertSeeText('Super Admin Pengujian');
+        $this->get(route('admin.users.index'))->assertOk()->assertSeeText($admin->name);
         $this->assertDatabaseCount('sso_identities', 0);
     }
 
@@ -216,6 +226,52 @@ class SimsopSchemaTest extends TestCase
         $this->actingAs($reviewer)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('Serah Terima SOP');
         $this->getJson(route('sop.submissions.preview', $receipt['sop_id']))->assertOk()
             ->assertJsonPath('definition', $draft['document']['definition'])->assertJsonPath('related', 'Unit Laboratorium');
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_submission_trims_document_edges_and_preserves_procedure_formatting(bool $encoded): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+        [$reviewer, $establisher] = User::factory()->count(2)->create(['is_active' => true])->all();
+        foreach (['Reviewer' => [$reviewer, EnsurePageAccess::SOP_REVIEW], 'Establisher' => [$establisher, EnsurePageAccess::SOP_ESTABLISH]] as $name => [$user, $page]) {
+            $role = Role::findOrCreate($name, 'web');
+            $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission($page), 'web'));
+            $user->assignRole($role);
+        }
+
+        $document = [
+            'title' => " \u{00A0}Serah  Terima SOP \t",
+            'unit' => ' ICT ',
+            'definition' => "  Pengertian pertama.\n  Pengertian kedua.  ",
+            'purpose' => ' Menjaga mutu. ',
+            'policy' => ' Kebijakan. ',
+            'related' => ' Unit Laboratorium ',
+            'procedure' => ['ops' => [
+                ['insert' => '  Periksa'],
+                ['insert' => '  formulir', 'attributes' => ['bold' => true]],
+                ['insert' => " \t\n", 'attributes' => ['list' => 'ordered']],
+            ]],
+        ];
+
+        $sop = $this->postJson(route('sop.submissions.store'), [
+            'draft_key' => 'whitespace-draft', 'organization_id' => 'ICT', 'visibility' => 'Private',
+            'document' => $encoded ? json_encode($document, JSON_THROW_ON_ERROR) : $document,
+            'reviewers' => [$reviewer->id], 'establishers' => [$establisher->id],
+        ])->assertOk()->json('sop_id');
+
+        $this->assertDatabaseHas('sops', [
+            'id' => $sop, 'title' => 'Serah  Terima SOP', 'goal' => 'Menjaga mutu.', 'policy' => 'Kebijakan.',
+        ]);
+        $this->getJson(route('sop.submissions.preview', $sop))->assertOk()
+            ->assertJsonPath('definition', "Pengertian pertama.\n  Pengertian kedua.")
+            ->assertJsonPath('related', 'Unit Laboratorium')
+            ->assertJsonPath('procedure.ops.0.insert', 'Periksa')
+            ->assertJsonPath('procedure.ops.1.insert', '  formulir')
+            ->assertJsonPath('procedure.ops.1.attributes.bold', true)
+            ->assertJsonPath('procedure.ops.2.insert', "\n")
+            ->assertJsonPath('procedure.ops.2.attributes.list', 'ordered');
     }
 
     public function test_admin_can_complete_missing_approvers_without_discarding_an_existing_review(): void
@@ -490,7 +546,7 @@ class SimsopSchemaTest extends TestCase
 
         $this->artisan('migrate', [
             '--database' => 'sqlite',
-            '--path' => ['database/migrations/archive/shared', 'database/migrations/simsop'],
+            '--path' => ['database/migrations', 'database/migrations/archive/shared', 'database/migrations/simsop'],
         ])->assertSuccessful();
     }
 }

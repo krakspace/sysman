@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Models\User;
@@ -199,7 +199,8 @@ class SopVersionWorkflow
                 $content['procedure'] = ['ops' => [['insert' => $procedure."\n"]]];
             }
         }
-        $title = $input['title'] ?? $input['document']['title'] ?? $document->title;
+        $content = SopProcedure::trimDocument($content);
+        $title = Str::trim($input['title'] ?? $input['document']['title'] ?? $document->title);
         $content['title'] = $title;
         $encoded = json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (strlen($encoded) > 2000000) {
@@ -283,9 +284,11 @@ class SopVersionWorkflow
             }
 
             $number = $document->number ?? $this->nextNumber($document->organization_id);
+            $content = SopProcedure::trimDocument($content);
             $content['number'] = $number;
             $updates = [
                 'content' => json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'title' => Str::trim($document->title),
                 'workflow_status' => 'IN_REVIEW', 'lock_version' => $document->lock_version + 1, 'updated_at' => now(),
             ];
             DB::table('sops')->where('id', $document->sop_id)->update(['number' => $number, 'updated_at' => now()]);
@@ -500,7 +503,7 @@ class SopVersionWorkflow
 
     public function organizations(): array
     {
-        $known = collect(config('organizations'));
+        $known = collect(SopQueries::organizationNames());
         foreach (['organization_id', 'organization_code'] as $column) {
             $codes = DB::table('users')->where('is_active', true)->whereNotNull($column)->where($column, '!=', '')
                 ->distinct()->pluck($column);

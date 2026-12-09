@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Sop;
 
 use App\Http\Controllers\Controller;
-use App\Services\SopQueries;
+use App\Services\Sop\SopQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;

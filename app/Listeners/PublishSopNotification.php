@@ -3,7 +3,7 @@
 namespace App\Listeners;
 
 use App\Events\SopActivityRecorded;
-use App\Services\SopNotifications;
+use App\Services\Sop\SopNotifications;
 use Illuminate\Support\Facades\DB;
 
 class PublishSopNotification

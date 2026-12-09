@@ -8,7 +8,7 @@
     @if ($document->previous_version_id)
         <x-button :href="route('sop.revisions.edit', $document->id)" class="ms-2 mb-3">Buka editor dengan pratinjau PDF</x-button>
     @endif
-    @include('pengelolaan.sop-errors')
+    @include('partials.sop.errors')
     @if (session('review_status'))
         <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
     @endif
@@ -42,7 +42,7 @@
                     @endif
                 </select>
                 @include('partials.sop.unit-fields', ['unitAccess' => $detail['unit_access'], 'prefix' => 'revision'])
-                @include('pengelolaan.approval-editor')
+                @include('partials.sop.review.approval-editor')
                 <x-button variant="primary" type="submit">Simpan perubahan</x-button>
                 <x-button type="submit" name="submit_after_save" value="1">{{ $document->previous_version_id ? 'Ajukan ulang' : 'Ajukan SOP' }}</x-button>
             </form>

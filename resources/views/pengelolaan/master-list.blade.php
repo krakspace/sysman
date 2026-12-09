@@ -8,7 +8,7 @@
     ]])
 @endsection
 @section('content')
-    @include('pengelolaan.sop-errors')
+    @include('partials.sop.errors')
     @php($canManageEntries = ! ($usesSimsop ?? false) && \App\Http\Middleware\EnsureSuperAdmin::allows(request()))
     @if ($usesSimsop ?? false)
         <p class="text-secondary">Daftar ini mengikuti dokumen dan status yang tersimpan di SIMSOP.</p>

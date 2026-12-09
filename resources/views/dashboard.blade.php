@@ -16,7 +16,7 @@
         ];
         $browserMetrics = $usesLegacySopSummary ? ['Draf SOP' => 'draft', 'Dalam proses' => 'in-progress', 'Total SOP' => 'total'] : [];
         $canOpenSubmissions = EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan');
-        $organizationScope = array_key_exists(request()->user()?->organization_id ?? '', config('organizations'))
+        $organizationScope = array_key_exists(request()->user()?->organization_id ?? '', $organizationNames)
             ? request()->user()->id : '';
         $canViewLocalSubmissions = $organizationScope !== '' || EnsureSuperAdmin::allows(request());
     @endphp

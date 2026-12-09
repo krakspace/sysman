@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Sop;
 
 use App\Http\Controllers\Controller;
-use App\Services\SopNotifications;
+use App\Services\Sop\SopNotifications;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;

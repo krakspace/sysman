@@ -22,7 +22,7 @@
         @if ($usesSimsop) data-local-draft-save @endif
         data-related-unit-options="{{ json_encode($relatedUnitOptions, JSON_THROW_ON_ERROR) }}"
         data-organization-options="{{ json_encode($organizations) }}"
-        data-organization-scope="{{ array_key_exists(request()->user()->organization_id ?? '', config('organizations')) ? request()->user()->id : '' }}"
+        data-organization-scope="{{ array_key_exists(request()->user()->organization_id ?? '', $organizationNames) ? request()->user()->id : '' }}"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"
         data-can-submit="{{ (int) ($approvalSettings['can_submit'] ?? true) }}"
         data-default-reviewers="{{ json_encode(array_keys($approvalSettings['reviewers'] ?? []), JSON_THROW_ON_ERROR) }}"

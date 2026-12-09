@@ -10,16 +10,16 @@ use App\Http\Requests\SopSubmission\ManageSopLifecycleRequest;
 use App\Http\Requests\SopSubmission\StoreSopSubmissionRequest;
 use App\Http\Requests\SopSubmission\SubmitSopDocumentRequest;
 use App\Models\User;
-use App\Services\SimsopDocument;
-use App\Services\SimsopSubmission;
-use App\Services\SimsopWorkflow;
-use App\Services\SopActivity;
-use App\Services\SopApprovalPreview;
-use App\Services\SopApprovalWorkflow;
-use App\Services\SopProcedure;
-use App\Services\SopQueries;
-use App\Services\SopUnitAccess;
-use App\Services\SopVersionWorkflow;
+use App\Services\Sop\SimsopDocument;
+use App\Services\Sop\SimsopSubmission;
+use App\Services\Sop\SimsopWorkflow;
+use App\Services\Sop\SopActivity;
+use App\Services\Sop\SopApprovalPreview;
+use App\Services\Sop\SopApprovalWorkflow;
+use App\Services\Sop\SopProcedure;
+use App\Services\Sop\SopQueries;
+use App\Services\Sop\SopUnitAccess;
+use App\Services\Sop\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -92,7 +92,7 @@ class SopSubmissionController extends Controller
 
             $document = $input['document'];
             if (isset($input['organization_id'])) {
-                $document['unit'] = config('organizations')[$organization];
+                $document['unit'] = SopQueries::organizationNames()[$organization] ?? $document['unit'];
             }
             $document['number'] = $this->versions->nextNumber($organization);
             $content = json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -265,7 +265,7 @@ class SopSubmissionController extends Controller
 
     private function organizations(Request $request, bool $usesSimsop = false): array
     {
-        $organizations = config('organizations');
+        $organizations = SopQueries::organizationNames();
         $organization = $request->user()->organization_id;
         if ($usesSimsop) {
             $organization = $request->user()->organization_code ?: $organization;

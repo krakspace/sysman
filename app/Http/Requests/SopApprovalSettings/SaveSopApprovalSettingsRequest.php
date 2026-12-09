@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\SopApprovalSettings;
 
+use App\Services\Sop\SopQueries;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
@@ -41,7 +42,7 @@ class SaveSopApprovalSettingsRequest extends FormRequest
 
         return [
             'organization_code' => ['bail', 'nullable', 'string', 'max:255', function (string $attribute, string $value, \Closure $fail): void {
-                if (! array_key_exists($value, config('organizations')) && ! DB::table('users')
+                if (! array_key_exists($value, SopQueries::organizationNames()) && ! DB::table('users')
                     ->whereRaw('coalesce(organization_id, organization_code) = ?', [$value])->exists()) {
                     $fail('Organisasi tidak ditemukan.');
                 }

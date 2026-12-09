@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Sop;
 
 use App\Events\SopActivityRecorded;
 use App\Http\Middleware\EnsurePageAccess;

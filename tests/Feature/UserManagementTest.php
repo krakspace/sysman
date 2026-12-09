@@ -5,13 +5,40 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 use Tests\TestCase;
 
 class UserManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_sismen_seed_grants_super_admin_and_can_be_run_again(): void
+    {
+        config(['auth.seed_admin_password' => 'Test-Admin-Password-456']);
+        $this->seed(UserSeeder::class);
+        $user = User::query()->where('username', 'sismen')->firstOrFail();
+        $this->assertTrue($user->hasRole(User::SUPER_ADMIN_ROLE, 'web'));
+
+        config(['auth.seed_admin_password' => null]);
+        $this->seed(UserSeeder::class);
+
+        $reseeded = $user->fresh();
+        $this->assertDatabaseCount('users', 1);
+        $this->assertSame($user->getAuthPassword(), $reseeded->getAuthPassword());
+        $this->assertSame([User::SUPER_ADMIN_ROLE], $reseeded->getRoleNames()->all());
+    }
+
+    public function test_sismen_seed_requires_a_password_for_a_new_account(): void
+    {
+        config(['auth.seed_admin_password' => null]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Setel SYSMAN_ADMIN_SEED_PASSWORD untuk membuat akun sismen.');
+
+        $this->seed(UserSeeder::class);
+    }
 
     public function test_super_admin_can_create_edit_and_delete_a_user(): void
     {

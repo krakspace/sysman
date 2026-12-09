@@ -78,9 +78,9 @@
             </div>
             <p id="reviewFeedback" class="small text-danger" role="status" hidden></p>
             <div class="d-flex flex-wrap justify-content-end gap-2">
-                <x-button variant="danger" :data-review-decision="\App\SopReviewStatus::Rejected->value">Tolak</x-button>
-                <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="{{ \App\SopReviewStatus::Revision->value }}">Perlu revisi</button>
-                <x-button variant="primary" :data-review-decision="\App\SopReviewStatus::Approved->value">Setujui</x-button>
+                <x-button variant="danger" :data-review-decision="\App\Services\Sop\SopReviewStatus::Rejected->value">Tolak</x-button>
+                <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="{{ \App\Services\Sop\SopReviewStatus::Revision->value }}">Perlu revisi</button>
+                <x-button variant="primary" :data-review-decision="\App\Services\Sop\SopReviewStatus::Approved->value">Setujui</x-button>
             </div>
         </div>
     </dialog>

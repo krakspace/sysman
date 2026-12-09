@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Sop;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;

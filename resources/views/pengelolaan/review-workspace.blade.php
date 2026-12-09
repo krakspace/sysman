@@ -38,7 +38,7 @@
         @if ($detail['can_manage_approvers'])
             <x-button :href="route('sop.review.show', $document->id)">Buka draf revisi</x-button>
         @elseif ($canEdit)
-            @include('pengelolaan.review-edit-form', ['inModal' => true])
+            @include('partials.sop.review.edit-form', ['inModal' => true])
         @elseif ($detail['can_revise'])
             @include('partials.sop.open-revision', ['versionId' => $document->id])
         @else
@@ -48,12 +48,12 @@
 
     <section id="workspace-panel-tracking" @class(['tab-pane', 'active' => $selectedTab === 'tracking'])
         role="tabpanel" aria-labelledby="workspace-tab-tracking" tabindex="0">
-        @include('pengelolaan.review-timeline', ['timeline' => $timeline, 'document' => $document])
+        @include('partials.sop.review.timeline', ['timeline' => $timeline, 'document' => $document])
     </section>
 
     <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval'])
         role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
-        @include('pengelolaan.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
+        @include('partials.sop.review.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
         @unless ($usesSimsop)
             @include('partials.sop.unit-access-status', ['unitAccess' => $detail['unit_access']])
         @endunless
@@ -81,7 +81,7 @@
                 @csrf
                 @method('PATCH')
                 <input type="hidden" name="lock_version" value="{{ $detail['lock_version'] }}">
-                @include('pengelolaan.approval-editor')
+                @include('partials.sop.review.approval-editor')
                 <x-button variant="primary" type="submit">Simpan approver</x-button>
             </form>
         @endif
@@ -94,7 +94,7 @@
             <details class="mt-3">
                 <summary class="text-danger">Kembalikan untuk revisi</summary>
                 <div class="mt-3">
-                    @include('pengelolaan.review-return-form')
+                    @include('partials.sop.review.return-form')
                 </div>
             </details>
         @endif

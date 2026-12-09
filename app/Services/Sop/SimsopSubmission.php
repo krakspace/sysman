@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -65,7 +65,7 @@ final class SimsopSubmission
             DB::table('sops')->insert([
                 'id' => $id, 'code' => null, 'title' => $document['title'], 'revision_number' => 1, 'revision_code' => '01',
                 'organization_id' => $organizationId, 'organization_code' => mb_substr($organizationCode, 0, 50) ?: null,
-                'organization_name' => config('organizations')[$organization] ?? $document['unit'], 'summary' => mb_substr($document['definition'], 0, 255),
+                'organization_name' => SopQueries::organizationNames()[$organization] ?? $document['unit'], 'summary' => mb_substr($document['definition'], 0, 255),
                 'goal' => mb_substr($document['purpose'], 0, 255), 'policy' => $document['policy'],
                 'procedure' => json_encode($document['procedure'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 'created_by' => $actor->id, 'created_at' => $now, 'updated_at' => $now,

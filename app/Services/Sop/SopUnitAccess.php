@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;

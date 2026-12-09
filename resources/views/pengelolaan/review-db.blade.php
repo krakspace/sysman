@@ -3,7 +3,7 @@
 @include('partials.sop.unit-assets')
 @section('content')
     <a class="btn btn-link p-0 mb-3" href="{{ route('pengelolaan.dalam-pengajuan') }}">Kembali ke Dalam Pengajuan</a>
-    @include('pengelolaan.sop-errors')
+    @include('partials.sop.errors')
     @if (session('review_status'))
         <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
     @endif

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -23,6 +23,12 @@ class SopQueries
     public static function usesSimsop(): bool
     {
         return Schema::hasTable('sop_workflow_states');
+    }
+
+    /** @return array<string, string> */
+    public static function organizationNames(): array
+    {
+        return config()->array('organizations', []);
     }
 
     /** @param Collection<int, string> $versions

@@ -8,13 +8,13 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\SopReview\AssignSopReviewersRequest;
 use App\Http\Requests\SopReview\UpdateSopReviewRequest;
 use App\Models\User;
-use App\Services\SimsopDocument;
-use App\Services\SimsopWorkflow;
-use App\Services\SopActivity;
-use App\Services\SopApprovalPreview;
-use App\Services\SopProcedure;
-use App\Services\SopQueries;
-use App\Services\SopVersionWorkflow;
+use App\Services\Sop\SimsopDocument;
+use App\Services\Sop\SimsopWorkflow;
+use App\Services\Sop\SopActivity;
+use App\Services\Sop\SopApprovalPreview;
+use App\Services\Sop\SopProcedure;
+use App\Services\Sop\SopQueries;
+use App\Services\Sop\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -135,7 +135,7 @@ class SopReviewController extends Controller
                 return response()->json($form)->header('Cache-Control', 'private, no-store');
             }
 
-            return view('pengelolaan.review-'.$panel.'-form', [
+            return view('partials.sop.review.'.$panel.'-form', [
                 ...compact('document', 'history', 'fields', 'procedure', 'relatedUnitOptions'),
                 'inModal' => true,
             ]);
@@ -272,7 +272,7 @@ class SopReviewController extends Controller
                     $text = str_replace(["\r\n", "\r"], "\n", $fields['procedure']);
                     unset($fields['procedure']);
                     $procedure = trim($this->procedureText($current)) === $text
-                        ? SopProcedure::clean($current['procedure'] ?? ['ops' => $current['ops'] ?? []])
+                        ? SopProcedure::trimEdges(SopProcedure::clean($current['procedure'] ?? ['ops' => $current['ops'] ?? []]))
                         : ['ops' => [['insert' => $text."\n"]]];
 
                     if (isset($current['ops']) && ! isset($current['procedure'])) {

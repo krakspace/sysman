@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
@@ -24,5 +25,13 @@ abstract class TestCase extends BaseTestCase
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole(Role::findOrCreate(User::SUPER_ADMIN_ROLE, 'web'));
         $this->actingAs($user, 'web');
+    }
+
+    protected function seedSuperAdminWithPassword(string $password): User
+    {
+        config(['auth.seed_admin_password' => $password]);
+        $this->seed(UserSeeder::class);
+
+        return User::query()->where('username', 'sismen')->firstOrFail();
     }
 }

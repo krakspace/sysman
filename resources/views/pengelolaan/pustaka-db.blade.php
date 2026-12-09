@@ -42,7 +42,7 @@
                     @forelse ($versions as $version)
                         <tr>
                             <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? 'SOP tanpa judul' }}</a></td>
-                            <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: (config('organizations')[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
+                            <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
                             <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">

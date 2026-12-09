@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use App\Http\Controllers\User\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
@@ -366,7 +366,7 @@ final class SimsopWorkflow
         $fields['related'] = in_array($defaultRelated, $related, true) ? $defaultRelated : implode("\n", $related);
         $currentText = trim(implode('', array_column($current['procedure']['ops'], 'insert')));
         $newText = str_replace(["\r\n", "\r"], "\n", $fields['procedure']);
-        $procedure = $currentText === $newText ? $current['procedure'] : SopProcedure::clean($newText."\n");
+        $procedure = $currentText === $newText ? SopProcedure::trimEdges($current['procedure']) : SopProcedure::clean($newText."\n");
         $fields['procedure'] = $procedure;
         $updated = array_replace($current, $fields);
         if (strlen(json_encode($updated, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > 2000000) {

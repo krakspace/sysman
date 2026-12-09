@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\SopVersion;
 
-use App\Services\SopProcedure;
+use App\Services\Sop\SopProcedure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,9 +17,12 @@ class SaveSopVersionRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $document = $this->input('document');
-        if (is_string($document)) {
-            $this->merge(['document' => strlen($document) <= 2000000 ? json_decode($document, true, 64) : null]);
+        if ($this->has('document')) {
+            $document = $this->input('document');
+            if (is_string($document)) {
+                $document = strlen($document) <= 2000000 ? json_decode($document, true, 64) : null;
+            }
+            $this->merge(['document' => is_array($document) ? SopProcedure::trimDocument($document) : $document]);
         }
 
         foreach (['private_unit_ids', 'invited_unit_ids', 'shared_unit_ids', 'reviewer_ids', 'establisher_ids'] as $field) {

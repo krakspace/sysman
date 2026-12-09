@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\DraftBackup;
 
-use App\Services\SopProcedure;
+use App\Services\Sop\SopProcedure;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SaveDraftBackupRequest extends FormRequest

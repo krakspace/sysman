@@ -1,10 +1,62 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
+
+use Illuminate\Support\Str;
 
 final class SopProcedure
 {
     private const INLINE_FORMATS = ['bold', 'italic', 'underline'];
+
+    /**
+     * @param  array<array-key, mixed>  $document
+     * @return array<array-key, mixed>
+     */
+    public static function trimDocument(array $document): array
+    {
+        $document = array_map(fn (mixed $value): mixed => is_string($value) ? Str::trim($value) : $value, $document);
+
+        if (is_array($document['procedure'] ?? null)) {
+            $document['procedure'] = self::trimEdges($document['procedure']);
+        } elseif (isset($document['ops'])) {
+            $document = self::trimEdges($document);
+        }
+
+        return $document;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $procedure
+     * @return array<array-key, mixed>
+     */
+    public static function trimEdges(array $procedure): array
+    {
+        $ops = $procedure['ops'] ?? null;
+        if (! is_array($ops) || ! array_is_list($ops)
+            || ! array_all($ops, fn (mixed $op): bool => is_array($op) && is_string($op['insert'] ?? null))) {
+            return $procedure;
+        }
+
+        // Quill stores line breaks and list markers in newline operations.
+        $keys = array_keys($ops);
+        foreach ([false, true] as $fromEnd) {
+            foreach ($fromEnd ? array_reverse($keys) : $keys as $key) {
+                $text = $ops[$key]['insert'];
+                $trimmed = $fromEnd ? Str::rtrim($text) : Str::ltrim($text);
+                $paddingLength = strlen($text) - strlen($trimmed);
+                $padding = $fromEnd ? substr($text, strlen($trimmed)) : substr($text, 0, $paddingLength);
+                $lineBreaks = preg_replace('/[^\r\n]/', '', $padding);
+                $ops[$key]['insert'] = $fromEnd ? $trimmed.$lineBreaks : $lineBreaks.$trimmed;
+
+                if ($trimmed !== '') {
+                    break;
+                }
+            }
+        }
+        $procedure['ops'] = $ops;
+
+        return $procedure;
+    }
 
     /** @return array<string, string> */
     public static function operationRules(string $ops, bool $required = true): array

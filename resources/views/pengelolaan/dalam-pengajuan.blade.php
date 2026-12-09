@@ -13,7 +13,7 @@
 
 @section('content')
     @include('partials.sop.assets')
-    @include('pengelolaan.sop-errors')
+    @include('partials.sop.errors')
     @if (session('review_status'))
         <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
     @endif
@@ -71,7 +71,7 @@
                                 <div>{{ $version->title ?? 'SOP tanpa judul' }}</div>
                                 <div class="text-secondary">{{ $version->number ?: (isset($simsopReviewers) ? 'Nomor dibuat saat penetapan' : '') }}</div>
                             </td>
-                            <td>{{ ($version->organization_name ?? null) ?: (config('organizations')[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
+                            <td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
                             <td class="text-wrap">
                                 @isset($simsopReviewers)
                                     <div>{{ match ($version->workflow_status) {
@@ -178,7 +178,7 @@
                 <div class="alert alert-danger" data-review-error role="alert" hidden></div>
                 <div data-review-body></div>
                 <template>
-                    @include('pengelolaan.review-'.$panel.'-form', ['inModal' => true])
+                    @include('partials.sop.review.'.$panel.'-form', ['inModal' => true])
                 </template>
             </div>
         </dialog>

@@ -114,4 +114,6 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'seed_admin_password' => env('SYSMAN_ADMIN_SEED_PASSWORD'),
+
 ];

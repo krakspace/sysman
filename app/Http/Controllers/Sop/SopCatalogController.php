@@ -6,12 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
-use App\Services\SimsopDocument;
-use App\Services\SimsopSubmission;
-use App\Services\SopActivity;
-use App\Services\SopProcedure;
-use App\Services\SopQueries;
-use App\Services\SopVersionWorkflow;
+use App\Services\Sop\SimsopDocument;
+use App\Services\Sop\SimsopSubmission;
+use App\Services\Sop\SopActivity;
+use App\Services\Sop\SopProcedure;
+use App\Services\Sop\SopQueries;
+use App\Services\Sop\SopVersionWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -111,7 +111,7 @@ class SopCatalogController extends Controller
                 ...array_intersect_key($content, array_flip(['definition', 'purpose', 'policy', 'related'])),
                 'title' => $document->title,
                 'number' => $document->number,
-                'unit' => $content['unit'] ?? config('organizations')[$document->organization_id] ?? $document->organization_id,
+                'unit' => $content['unit'] ?? SopQueries::organizationNames()[$document->organization_id] ?? $document->organization_id,
                 'revision' => $document->revision,
                 'procedure' => $procedure,
                 'approvalDate' => $document->established_at

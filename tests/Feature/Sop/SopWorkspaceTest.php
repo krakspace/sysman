@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Sop;
 
 use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;

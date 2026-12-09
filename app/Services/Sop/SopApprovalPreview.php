@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;

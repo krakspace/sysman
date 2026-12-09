@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Masuk | Sistem Management</title>
     @include('partials.tabler')
+    <script defer src="{{ asset('form-input.js') }}"></script>
 </head>
 <body>
     <main class="page page-center auth-page">

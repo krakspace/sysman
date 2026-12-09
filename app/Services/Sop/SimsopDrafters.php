@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Sop;
 
 use App\Http\Middleware\EnsurePageAccess;
 use App\Models\User;

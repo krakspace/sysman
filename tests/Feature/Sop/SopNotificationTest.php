@@ -1,12 +1,12 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Sop;
 
 use App\Events\SopActivityRecorded;
 use App\Mail\SopRevisionMail;
 use App\Models\User;
-use App\Services\SopActivity;
-use App\Services\SopNotifications;
+use App\Services\Sop\SopActivity;
+use App\Services\Sop\SopNotifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;

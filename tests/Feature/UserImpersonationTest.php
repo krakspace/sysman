@@ -85,17 +85,12 @@ class UserImpersonationTest extends TestCase
         $this->assertGuest('web');
     }
 
-    public function test_create_super_admin_command_creates_a_login_with_the_role(): void
+    public function test_seeded_super_admin_can_sign_in_and_manage_users(): void
     {
-        $this->artisan('app:create-super-admin')
-            ->expectsQuestion('Nama', 'Super Admin')
-            ->expectsQuestion('Username', 'super-admin')
-            ->expectsQuestion('Email', 'super-admin@example.com')
-            ->expectsQuestion('Kata sandi (minimal 12 karakter)', 'Test-Password-1234')
-            ->expectsQuestion('Ulangi kata sandi', 'Test-Password-1234')
-            ->assertSuccessful();
+        $password = 'Test-Password-1234';
+        $admin = $this->seedSuperAdminWithPassword($password);
 
-        $this->post(route('account.login.store'), ['email' => 'super-admin@example.com', 'password' => 'Test-Password-1234'])
+        $this->post(route('account.login.store'), ['email' => $admin->email, 'password' => $password])
             ->assertRedirect(route('dashboard'));
         $this->get(route('admin.users.index'))->assertOk();
     }
