@@ -23,8 +23,9 @@ Route::get('/dashboard', [SopCatalogController::class, 'dashboard'])->name('dash
 
 Route::middleware('auth:web')->group(function () {
     Route::post('/keluar', [AccountSessionController::class, 'destroy'])->name('account.logout');
-    Route::prefix('administrasi/pengguna')->name('admin.users.')->middleware(EnsureSuperAdmin::class)
-        ->controller(UserController::class)->group(function () {
+
+    Route::prefix('administrasi')->middleware(EnsureSuperAdmin::class)->group(function () {
+        Route::prefix('pengguna')->name('admin.users.')->controller(UserController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/tambah', 'create')->name('create');
             Route::post('/', 'store')->name('store');
@@ -32,19 +33,19 @@ Route::middleware('auth:web')->group(function () {
             Route::patch('/{user}', 'update')->whereUuid('user')->name('update');
             Route::delete('/{user}', 'destroy')->whereUuid('user')->name('destroy');
         });
-    Route::post('/administrasi/pengguna/{user}/masuk', [UserImpersonationController::class, 'store'])
-        ->whereUuid('user')->middleware(EnsureSuperAdmin::class)->name('admin.impersonation.store');
-    Route::middleware(EnsureSuperAdmin::class)->group(function () {
-        Route::get('/administrasi/rute-persetujuan', [SopApprovalSettingsController::class, 'edit'])->name('administrasi.rute-persetujuan');
-        Route::put('/administrasi/rute-persetujuan', [SopApprovalSettingsController::class, 'update'])->name('administrasi.rute-persetujuan.update');
-        Route::get('/administrasi/matriks-izin', [RolePagePermissionController::class, 'index'])->name('admin.users.permissions.index');
-        Route::put('/administrasi/matriks-izin/{role}', [RolePagePermissionController::class, 'update'])
+        Route::post('/pengguna/{user}/masuk', [UserImpersonationController::class, 'store'])
+            ->whereUuid('user')->name('admin.impersonation.store');
+        Route::get('/rute-persetujuan', [SopApprovalSettingsController::class, 'edit'])->name('administrasi.rute-persetujuan');
+        Route::put('/rute-persetujuan', [SopApprovalSettingsController::class, 'update'])->name('administrasi.rute-persetujuan.update');
+        Route::get('/matriks-izin', [RolePagePermissionController::class, 'index'])->name('admin.users.permissions.index');
+        Route::put('/matriks-izin/{role}', [RolePagePermissionController::class, 'update'])
             ->whereUuid('role')->name('admin.users.permissions.update');
-        Route::get('/administrasi/peran', [RoleController::class, 'index'])->name('admin.roles.index');
-        Route::post('/administrasi/peran', [RoleController::class, 'store'])->name('admin.roles.store');
-        Route::delete('/administrasi/peran/{role}', [RoleController::class, 'destroy'])
+        Route::get('/peran', [RoleController::class, 'index'])->name('admin.roles.index');
+        Route::post('/peran', [RoleController::class, 'store'])->name('admin.roles.store');
+        Route::delete('/peran/{role}', [RoleController::class, 'destroy'])
             ->whereUuid('role')->name('admin.roles.destroy');
     });
+
     Route::delete('/impersonasi', [UserImpersonationController::class, 'destroy'])->name('admin.impersonation.destroy');
 });
 
