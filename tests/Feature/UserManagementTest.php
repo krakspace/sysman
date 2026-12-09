@@ -188,7 +188,7 @@ class UserManagementTest extends TestCase
         $this->actingAs($user->fresh(), 'web')->get($draftPage)->assertOk();
         $this->getJson($backupPage)->assertOk();
         $this->get(route('dashboard'))
-            ->assertSeeHtmlInOrder(['id="sop-module-root"', 'href="'.$draftPage.'"', 'data-sop-count="draft"'])
+            ->assertSeeHtmlInOrder(['aria-label="Menu utama"', 'href="'.$draftPage.'"', 'aria-label="Ringkasan SOP"', 'href="'.$draftPage.'"'])
             ->assertDontSee(route('pustaka.sop-berlaku'))
             ->assertDontSee(route('pustaka.arsip-sop'));
         $this->get(route('pustaka.arsip-sop'))->assertForbidden();

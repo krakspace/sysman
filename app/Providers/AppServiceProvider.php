@@ -25,14 +25,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $connection = config('database.default');
-        $database = config("database.connections.{$connection}.database");
-
-        $this->loadMigrationsFrom([
-            database_path('migrations/archive/shared'),
-            database_path($database === 'simsop' ? 'migrations/simsop' : 'migrations/archive/legacy'),
-        ]);
-
         ViewFacade::composer([
             'dashboard',
             'pengelolaan.dalam-pengajuan',

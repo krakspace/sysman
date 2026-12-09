@@ -546,7 +546,6 @@ class SimsopSchemaTest extends TestCase
 
         $this->artisan('migrate', [
             '--database' => 'sqlite',
-            '--path' => ['database/migrations', 'database/migrations/archive/shared', 'database/migrations/simsop'],
         ])->assertSuccessful();
     }
 }
