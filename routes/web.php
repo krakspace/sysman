@@ -14,6 +14,7 @@ use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\RetireLegacySopRoute;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'login')->name('login');
@@ -56,7 +57,7 @@ Route::middleware('page-access')->group(function () {
     Route::get('/pustaka/sop-berlaku', [SopCatalogController::class, 'index'])->name(EnsurePageAccess::SOP_LIBRARY);
     Route::get('/pustaka/master-list', [SopMasterController::class, 'index'])->name('pustaka.master-list');
     Route::get('/pustaka/arsip-sop', fn () => redirect()->route(EnsurePageAccess::SOP_LIBRARY, [
-        ...request()->only('q'), 'status' => 'tidak-berlaku',
+        ...request()->only('q', 'organization'), 'status' => 'tidak-berlaku',
     ]))->name(EnsurePageAccess::SOP_LIBRARY_ARCHIVE);
     Route::get('/pustaka/seluruh-sop-terbit', fn () => redirect()->route(EnsurePageAccess::SOP_LIBRARY, [
         ...request()->only('q'),
@@ -75,7 +76,7 @@ Route::middleware('auth:web')->group(function () {
         });
 
         Route::post('/tetapkan', [SopSubmissionController::class, 'establish'])
-            ->whereUuid('version')->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH)
+            ->whereUuid('version')->middleware([EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH, RetireLegacySopRoute::class])
             ->name('sop.submissions.establish');
     });
 
@@ -87,7 +88,7 @@ Route::middleware('auth:web')->group(function () {
         });
 
         Route::get('/draf-sop/revisi/{version}', [SopVersionController::class, 'editRevision'])
-            ->whereUuid('version')->name('sop.revisions.edit');
+            ->whereUuid('version')->middleware(RetireLegacySopRoute::class)->name('sop.revisions.edit');
     });
 
     Route::prefix('pustaka/detail/{version}')->group(function () {
@@ -96,7 +97,7 @@ Route::middleware('auth:web')->group(function () {
             ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
 
         Route::post('/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
-            ->whereUuid('version')->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH)
+            ->whereUuid('version')->middleware([EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH, RetireLegacySopRoute::class])
             ->name('pustaka.lifecycle');
 
         Route::post('/revisi', [SopSubmissionController::class, 'startSimsopRevision'])
@@ -105,22 +106,30 @@ Route::middleware('auth:web')->group(function () {
     });
 
     Route::prefix('pengelolaan/sop-versi')->name('sop.versions.')->controller(SopVersionController::class)->group(function () {
-        Route::get('/draf', 'drafts')->name('drafts');
-        Route::get('/arsip', 'archives')->name('archives');
+        Route::get('/draf', 'drafts')->middleware(RetireLegacySopRoute::class.':pengelolaan.draf-sop')->name('drafts');
+        Route::get('/arsip', 'archives')->middleware(RetireLegacySopRoute::class.':'.EnsurePageAccess::SOP_LIBRARY_ARCHIVE)->name('archives');
         Route::get('/verifikasi-paraf/{token}', 'verifyApproval')->whereUuid('token')->name('verify-approval');
-        Route::post('/', 'store')->name('store');
-        Route::get('/{version}', 'show')->whereUuid('version')->name('show');
-        Route::get('/{version}/tracking', 'tracking')->whereUuid('version')->name('tracking');
-        Route::patch('/{version}', 'update')->whereUuid('version')->name('update');
-        Route::post('/{version}/revisi', 'revise')->whereUuid('version')->name('revise');
-        Route::post('/{version}/ajukan', 'submit')->whereUuid('version')->name('submit');
+
+        Route::middleware(RetireLegacySopRoute::class)->group(function () {
+            Route::post('/', 'store')->name('store');
+            Route::get('/{version}', 'show')->whereUuid('version')->name('show');
+            Route::get('/{version}/tracking', 'tracking')->whereUuid('version')->name('tracking');
+            Route::patch('/{version}', 'update')->whereUuid('version')->name('update');
+            Route::post('/{version}/revisi', 'revise')->whereUuid('version')->name('revise');
+            Route::post('/{version}/ajukan', 'submit')->whereUuid('version')->name('submit');
+        });
     });
 
     Route::prefix('pengelolaan/review')->name('sop.review.')->controller(SopReviewController::class)->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/{version}', 'show')->whereUuid('version')->name('show');
-        Route::post('/{version}/reviewer', 'assign')->whereUuid('version')->middleware(EnsureSuperAdmin::class)->name('assign');
-        Route::post('/{version}', 'update')->whereUuid('version')->name('update');
+        Route::get('/', 'index')->middleware(RetireLegacySopRoute::class.':pengelolaan.dalam-pengajuan')->name('index');
+
+        Route::middleware(RetireLegacySopRoute::class)->group(function () {
+            Route::get('/{version}', 'show')->whereUuid('version')->name('show');
+            Route::post('/{version}', 'update')->whereUuid('version')->name('update');
+        });
+
+        Route::post('/{version}/reviewer', 'assign')->whereUuid('version')
+            ->middleware([EnsureSuperAdmin::class, RetireLegacySopRoute::class])->name('assign');
     });
 
     Route::prefix('pustaka/master-list')->name('sop.master.')->middleware(EnsureSuperAdmin::class)

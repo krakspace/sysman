@@ -36,6 +36,56 @@ class SimsopSchemaTest extends TestCase
         $this->assertFalse(Schema::hasTable('sop_versions'));
     }
 
+    public function test_legacy_list_urls_redirect_browsers_to_the_current_simsop_pages(): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+
+        $this->followingRedirects()->get(route('sop.versions.drafts'))
+            ->assertOk()->assertViewIs('pengelolaan.draf-sop');
+        $this->followingRedirects()->get(route('sop.review.index', ['q' => 'Kalibrasi']))
+            ->assertOk()->assertViewIs('pengelolaan.dalam-pengajuan')->assertViewHas('search', 'Kalibrasi');
+
+        $filters = ['q' => 'Kalibrasi', 'organization' => 'ICT'];
+        $this->get(route('sop.versions.archives', $filters))->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY_ARCHIVE, $filters));
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY_ARCHIVE, $filters))
+            ->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY, [...$filters, 'status' => 'tidak-berlaku']));
+        $this->followingRedirects()->get(route('sop.versions.archives', $filters))
+            ->assertOk()->assertViewIs('pengelolaan.pustaka-db')->assertViewHas('filter', 'tidak-berlaku');
+    }
+
+    public function test_retired_sop_endpoints_return_gone_on_the_current_schema(): void
+    {
+        $this->migrateNewSchema();
+        $this->getJson(route('sop.versions.drafts'))->assertUnauthorized();
+        $this->authenticateSuperAdmin();
+
+        foreach (['sop.versions.drafts', 'sop.versions.archives', 'sop.review.index'] as $name) {
+            $this->getJson(route($name))->assertGone();
+        }
+
+        $version = (string) Str::uuid();
+        foreach ([
+            ['GET', 'sop.versions.show'],
+            ['GET', 'sop.versions.tracking'],
+            ['GET', 'sop.revisions.edit'],
+            ['GET', 'sop.review.show'],
+            ['PATCH', 'sop.versions.update'],
+            ['POST', 'sop.versions.revise'],
+            ['POST', 'sop.versions.submit'],
+            ['POST', 'sop.review.assign'],
+            ['POST', 'sop.review.update'],
+            ['POST', 'sop.submissions.establish'],
+            ['POST', 'pustaka.lifecycle'],
+        ] as [$method, $name]) {
+            $this->json($method, route($name, $version))->assertGone();
+        }
+
+        $this->postJson(route('sop.versions.store'))->assertGone();
+        $this->get(route('sop.review.show', $version))->assertGone();
+        $this->assertDatabaseCount('sops', 0);
+    }
+
     public function test_draft_form_reads_the_organization_catalog_from_config(): void
     {
         $this->migrateNewSchema();
