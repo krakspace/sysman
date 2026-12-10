@@ -29,7 +29,7 @@
                         <div class="container-xl mt-3">
                             <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
                                 <span>Anda sedang masuk sebagai <strong>{{ Auth::guard('web')->user()->name }}</strong>.</span>
-                                <form method="post" action="{{ route('admin.impersonation.destroy') }}">
+                                <form method="post" action="{{ route('admin.impersonation.destroy') }}" data-app-native>
                                     @csrf
                                     @method('DELETE')
                                     <x-button type="submit" class="btn-sm">Kembali ke Super Admin</x-button>

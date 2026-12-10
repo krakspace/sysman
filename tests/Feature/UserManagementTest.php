@@ -199,6 +199,48 @@ class UserManagementTest extends TestCase
         $this->getJson($backupPage)->assertForbidden();
     }
 
+    public function test_page_matrix_returns_only_the_selected_roles_editable_pages_as_json(): void
+    {
+        $this->signInAsSuperAdmin();
+        Role::findOrCreate('Drafter', 'web')->givePermissionTo(Permission::findOrCreate('akses.pengelolaan.draf-sop', 'web'));
+        $reviewer = Role::findOrCreate('Reviewer', 'web');
+        $reviewer->givePermissionTo(Permission::findOrCreate('akses.pustaka.seluruh-sop-terbit', 'web'));
+        $reviewer->givePermissionTo(Permission::findOrCreate('akses.admin.users.index', 'web'));
+
+        $this->getJson(route('admin.users.permissions.index', ['role' => $reviewer->uuid]))
+            ->assertOk()
+            ->assertExactJson([
+                'uuid' => $reviewer->uuid,
+                'name' => 'Reviewer',
+                'update_url' => route('admin.users.permissions.update', $reviewer),
+                'pages' => ['pustaka.sop-berlaku', 'pustaka.arsip-sop'],
+            ]);
+    }
+
+    public function test_page_matrix_returns_not_found_when_the_requested_role_is_excluded(): void
+    {
+        $admin = $this->signInAsSuperAdmin();
+        $adminRole = $admin->roles->sole();
+
+        $this->getJson(route('admin.users.permissions.index', ['role' => $adminRole->uuid]))->assertNotFound();
+    }
+
+    public function test_page_matrix_returns_a_json_confirmation_after_saving_permissions(): void
+    {
+        $this->signInAsSuperAdmin();
+        $role = Role::findOrCreate('Manager', 'web');
+        $page = 'pengelolaan.draf-sop';
+
+        $this->post(route('admin.users.permissions.update', $role), [
+            '_method' => 'PUT',
+            'pages' => [$page],
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Izin akses peran berhasil diperbarui.');
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('akses.pengelolaan.draf-sop'));
+    }
+
     public function test_admin_can_add_a_web_role_and_assign_it_from_the_user_form(): void
     {
         $user = User::factory()->create(['is_active' => true]);

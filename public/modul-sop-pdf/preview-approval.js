@@ -68,7 +68,9 @@
       }
       const target = new URL(result.redirect, window.location.href);
       if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
-      if (form.isConnected) window.location.assign(target.href);
+      if (!form.isConnected) return;
+      if (window.appNavigate) await window.appNavigate(target);
+      else window.location.assign(target.href);
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;

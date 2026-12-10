@@ -1561,7 +1561,8 @@
           await sendRevision(root.dataset.submitUrl, "POST");
           const url = new URL(root.dataset.submissionsUrl);
           url.searchParams.set("q", data.number || data.title);
-          window.location.assign(url);
+          if (window.appNavigate) await window.appNavigate(url);
+          else window.location.assign(url);
         }
       } catch (failure) {
         if (!pageSignal?.aborted) {
@@ -1762,7 +1763,9 @@
             }
             const target = new URL(result.redirect, window.location.href);
             if (target.origin !== window.location.origin) throw new Error("Alamat tujuan tidak valid.");
-            if (!pageSignal?.aborted) window.location.assign(target.href);
+            if (pageSignal?.aborted) return;
+            if (window.appNavigate) await window.appNavigate(target);
+            else window.location.assign(target.href);
           } catch (failure) {
             error.textContent = failure.message;
             error.hidden = false;

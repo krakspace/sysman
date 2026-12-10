@@ -15,6 +15,7 @@
         let currentPath = location.pathname;
         let rendering = Promise.resolve();
         let pending;
+        let submission;
 
         history.replaceState({ ...history.state, sysmanPage: { documentId, entry: currentEntry } }, '');
         history.scrollRestoration = 'manual';
@@ -91,6 +92,17 @@
             if (failed) throw failed.reason;
         }
 
+        function recordNavigation(url, historyEntry) {
+            if (historyEntry === undefined) {
+                historyEntry = ++nextEntry;
+                history.pushState({ sysmanPage: { documentId, entry: historyEntry } }, '', url);
+            } else if (url.href !== location.href) {
+                history.replaceState(history.state, '', url);
+            }
+            currentEntry = historyEntry;
+            currentPath = url.pathname;
+        }
+
         async function showPage(page, url, signal, historyEntry) {
             signal.throwIfAborted();
             const nextMain = page.getElementById('app-main');
@@ -105,12 +117,7 @@
             await updateStyles(page, url, signal);
             signal.throwIfAborted();
 
-            if (historyEntry === undefined) {
-                historyEntry = ++nextEntry;
-                history.pushState({ sysmanPage: { documentId, entry: historyEntry } }, '', url);
-            }
-            currentEntry = historyEntry;
-            currentPath = url.pathname;
+            recordNavigation(url, historyEntry);
 
             const sources = [...nextMain.querySelectorAll('script'), ...nextScripts.querySelectorAll('script')];
             sources.forEach(script => script.remove());
@@ -128,32 +135,68 @@
             await runScripts(sources, url);
         }
 
+        function responseUrl(response, requestedUrl) {
+            const url = new URL(response.url || requestedUrl);
+            if (url.origin !== location.origin) throw new Error('The response is from another site.');
+            if (!url.hash) url.hash = requestedUrl.hash;
+            return url;
+        }
+
+        async function renderResponse(response, url, signal, historyEntry, submitted = false) {
+            if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html') ||
+                response.headers.get('Content-Disposition')?.includes('attachment')) {
+                throw new Error('The response is not a page.');
+            }
+
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const render = rendering.then(() => showPage(page, url, signal, historyEntry));
+            rendering = render.catch(() => {});
+            await render;
+            signal.throwIfAborted();
+
+            const invalid = submitted && main.querySelector('input.is-invalid, select.is-invalid, textarea.is-invalid, [aria-invalid="true"]');
+            if (invalid) {
+                invalid.focus();
+                return;
+            }
+
+            if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
+            const anchor = url.hash && document.getElementById(decodeURIComponent(url.hash.slice(1)));
+            if (anchor) {
+                anchor.scrollIntoView();
+                return;
+            }
+            const scroll = scrollPositions.get(historyEntry) ?? { left: 0, top: 0 };
+            window.scrollTo({ ...scroll, behavior: 'instant' });
+        }
+
         async function navigate(url, historyEntry) {
             pending?.abort();
             const request = new AbortController();
             const { signal } = request;
             pending = request;
-            main.setAttribute('aria-busy', 'true');
 
             try {
+                const navigation = { url, signal, update: null };
+                main.dispatchEvent(new CustomEvent('app:before-navigate', { detail: navigation }));
+                if (navigation.update) {
+                    const updated = await navigation.update();
+                    signal.throwIfAborted();
+                    if (updated) {
+                        scrollPositions.set(currentEntry, { left: window.scrollX, top: window.scrollY });
+                        recordNavigation(url, historyEntry);
+                        return;
+                    }
+                    if (historyEntry === undefined) return;
+                }
+
+                main.setAttribute('aria-busy', 'true');
                 const response = await fetch(url, {
                     headers: { Accept: 'text/html' },
                     cache: 'no-store',
-                    redirect: 'error',
                     signal,
                 });
-                if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html')) {
-                    throw new Error('The response is not a page.');
-                }
-                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-                const render = rendering.then(() => showPage(page, url, signal, historyEntry));
-                rendering = render.catch(() => {});
-                await render;
-                if (signal.aborted) return;
-
-                if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
-                const scroll = scrollPositions.get(historyEntry) ?? { left: 0, top: 0 };
-                window.scrollTo({ ...scroll, behavior: 'instant' });
+                await renderResponse(response, responseUrl(response, url), signal, historyEntry);
             } catch {
                 if (signal.aborted) return;
                 if (url.href === location.href) location.reload();
@@ -166,15 +209,119 @@
             }
         }
 
-        document.addEventListener('click', (event) => {
-            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            const link = event.target instanceof Element && event.target.closest('#app-sidebar a[href], .app-navbar a.navbar-brand[href]');
-            if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+        function encodeForm(data) {
+            const params = new URLSearchParams();
+            const normalize = (value) => value.replace(/\r\n|\r|\n/g, '\r\n');
+            for (const [name, value] of data) {
+                params.append(normalize(name), normalize(typeof value === 'string' ? value : value.name));
+            }
+            return params;
+        }
 
-            const url = new URL(link.href);
-            if (url.origin !== location.origin || url.hash) return;
+        async function submitForm(form, submitter, url, body) {
+            pending?.abort();
+            const request = new AbortController();
+            const { signal } = request;
+            pending = submission = request;
+            main.removeAttribute('aria-busy');
+            form.setAttribute('aria-busy', 'true');
+            form.querySelector(':scope > [data-app-form-error]')?.remove();
+            if (submitter) submitter.disabled = true;
+
+            let redirect;
+            let error = 'Hasil penyimpanan belum dapat dikonfirmasi. Periksa hasilnya sebelum mencoba lagi.';
+            try {
+                // The write can finish on the server even if the user leaves before its response.
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { Accept: 'text/html' },
+                    body,
+                    cache: 'no-store',
+                });
+                signal.throwIfAborted();
+                const destination = responseUrl(response, url);
+                if (response.ok && response.redirected) redirect = destination;
+                error = {
+                    401: 'Sesi berakhir. Masuk kembali untuk melanjutkan.',
+                    403: 'Anda tidak memiliki akses untuk melakukan tindakan ini.',
+                    404: 'Data yang diminta sudah tidak tersedia.',
+                    409: 'Data berubah atau tindakan ini tidak tersedia. Periksa data sebelum mencoba lagi.',
+                    419: 'Sesi berakhir. Muat ulang halaman untuk melanjutkan.',
+                    422: 'Isian belum valid. Periksa form lalu coba lagi.',
+                }[response.status] ?? error;
+                const historyEntry = destination.href === location.href ? currentEntry : undefined;
+                await renderResponse(response, destination, signal, historyEntry, true);
+            } catch {
+                if (signal.aborted) return;
+                if (redirect) {
+                    // Follow the resulting GET only. Never repeat an attempted write.
+                    location.assign(redirect.href);
+                    return;
+                }
+                const alert = document.createElement('p');
+                alert.className = 'alert alert-danger';
+                alert.setAttribute('role', 'alert');
+                alert.setAttribute('data-app-form-error', '');
+                alert.textContent = error;
+                form.prepend(alert);
+            } finally {
+                if (pending === request) pending = undefined;
+                submission = undefined;
+                form.removeAttribute('aria-busy');
+                if (submitter) submitter.disabled = false;
+            }
+        }
+
+        window.appNavigate = (href) => {
+            const url = new URL(href, location.href);
+            if (url.origin !== location.origin) return;
+            return navigate(url, url.href === location.href ? currentEntry : undefined);
+        };
+
+        window.addEventListener('submit', (event) => {
+            const form = event.target;
+            if (event.defaultPrevented || !(form instanceof HTMLFormElement) ||
+                !main.contains(form) || form.hasAttribute('data-app-native')) return;
+
+            const submitter = event.submitter;
+            const method = (submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toLowerCase();
+            const target = submitter?.getAttribute('formtarget') ?? form.getAttribute('target');
+            const enctype = submitter?.getAttribute('formenctype') ?? form.getAttribute('enctype');
+            if ((method !== 'get' && method !== 'post') || (target && target.toLowerCase() !== '_self') ||
+                enctype?.toLowerCase() === 'text/plain') return;
+
+            const action = submitter?.getAttribute('formaction') ?? form.getAttribute('action');
+            const url = new URL(action || location.href, document.baseURI);
+            if (url.origin !== location.origin) return;
 
             event.preventDefault();
+            if (submission) return;
+
+            const data = new FormData(form, submitter);
+            if (method === 'get') {
+                url.search = encodeForm(data).toString();
+                window.appNavigate(url);
+                return;
+            }
+
+            submitForm(form, submitter, url, enctype?.toLowerCase() === 'multipart/form-data' ? data : encodeForm(data));
+        });
+
+        window.addEventListener('click', (event) => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const link = event.target instanceof Element && event.target.closest([
+                '#app-sidebar a[href]', '.app-navbar a.navbar-brand[href]', 'a[data-app-navigate][href]',
+                '#app-main table a[href]', '#app-main form a[href]', '#app-main .pagination a[href]',
+                '#app-main nav[aria-label="Pagination Navigation"] a[href]',
+            ].join(', '));
+            if (!link || link.hasAttribute('download') || link.hasAttribute('data-app-native') ||
+                (link.target && link.target.toLowerCase() !== '_self')) return;
+
+            const url = new URL(link.href);
+            if (url.origin !== location.origin || (url.hash && url.pathname === location.pathname && url.search === location.search)) return;
+
+            event.preventDefault();
+            if (submission) return;
             if (url.href === location.href && currentEntry === history.state?.sysmanPage?.entry) {
                 pending?.abort();
                 return;
