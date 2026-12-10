@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -17,29 +18,60 @@ use Illuminate\View\View;
 
 class RolePagePermissionController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $roles = Role::where('guard_name', 'web')->whereNotIn('name', User::ADMIN_ROLES)->orderBy('name')->get();
+        $rolesQuery = Role::where('guard_name', 'web')->whereNotIn('name', User::ADMIN_ROLES)->orderBy('name');
         $roleId = $request->query('role');
-        $selectedRole = is_string($roleId) && Str::isUuid($roleId)
-            ? $roles->firstWhere('uuid', $roleId)
-            : null;
-        $selectedRole ??= $roles->first();
-        $selectedPermissions = $selectedRole?->permissions->where('guard_name', 'web')->pluck('name')->all() ?? [];
+        $groups = EnsurePageAccess::userPages();
+        $pages = Arr::flatten($groups);
+
+        if ($request->expectsJson()) {
+            $selectedRole = match (true) {
+                $roleId === null => $rolesQuery->first(),
+                is_string($roleId) && Str::isUuid($roleId) => $rolesQuery->whereKey($roleId)->first(),
+                default => null,
+            };
+            abort_if($selectedRole === null, 404);
+
+            return response()->json([
+                'uuid' => $selectedRole->uuid,
+                'name' => $selectedRole->name,
+                'update_url' => route('admin.users.permissions.update', $selectedRole),
+                'pages' => $this->allowedPages($selectedRole, $pages),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
+        $roles = $rolesQuery->get();
+        $selectedRole = (is_string($roleId) && Str::isUuid($roleId) ? $roles->firstWhere('uuid', $roleId) : null)
+            ?? $roles->first();
+
+        return view('administrasi.matriks-izin', [
+            'roles' => $roles,
+            'selectedRole' => $selectedRole,
+            'groups' => $groups,
+            'pageCount' => count($pages),
+            'allowedPages' => $selectedRole ? $this->allowedPages($selectedRole, $pages) : [],
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $pages
+     * @return list<string>
+     */
+    private function allowedPages(Role $role, array $pages): array
+    {
+        $selectedPermissions = $role->permissions->where('guard_name', 'web')->pluck('name')->all();
         if (in_array(EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ALL), $selectedPermissions, true)) {
             $selectedPermissions[] = EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY);
             $selectedPermissions[] = EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ARCHIVE);
         }
 
-        return view('administrasi.matriks-izin', [
-            'roles' => $roles,
-            'selectedRole' => $selectedRole,
-            'groups' => EnsurePageAccess::userPages(),
-            'selectedPermissions' => $selectedPermissions,
-        ]);
+        return array_values(array_filter($pages, fn (string $page): bool => in_array(
+            EnsurePageAccess::permission($page), $selectedPermissions, true,
+        )));
     }
 
-    public function update(Request $request, Role $role): RedirectResponse
+    public function update(Request $request, Role $role): JsonResponse|RedirectResponse
     {
         abort_unless($role->guard_name === 'web' && ! in_array($role->name, User::ADMIN_ROLES, true), 403);
         $pages = Arr::flatten(EnsurePageAccess::userPages());
@@ -64,6 +96,10 @@ class RolePagePermissionController extends Controller
             $role->syncPermissions($permissions);
         });
 
-        return redirect()->route('admin.users.permissions.index', ['role' => $role->uuid])->with('status', 'Izin akses peran berhasil diperbarui.');
+        $message = 'Izin akses peran berhasil diperbarui.';
+
+        return $request->expectsJson()
+            ? response()->json(['message' => $message])
+            : redirect()->route('admin.users.permissions.index', ['role' => $role->uuid])->with('status', $message);
     }
 }

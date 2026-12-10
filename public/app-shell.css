@@ -224,7 +224,14 @@ html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visibl
     margin-block-start: .5rem;
 }
 
+.permission-matrix {
+    display: grid;
+    align-items: start;
+    gap: 1rem;
+}
+
 .permission-matrix__panel {
+    min-inline-size: 0;
     border-radius: .875rem;
     box-shadow: 0 .25rem 1rem #14233a0a;
 }
@@ -237,10 +244,24 @@ html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visibl
     font-weight: 600;
 }
 
+.permission-matrix__notice {
+    position: fixed;
+    z-index: 1090;
+    inset: calc(var(--app-navbar-height) + .75rem) 1rem auto auto;
+    inline-size: min(23rem, calc(100% - 2rem));
+    margin: 0;
+}
+
+.permission-matrix__notice .btn-close {
+    position: static;
+}
+
 .permission-matrix__roles {
     display: grid;
     gap: .5rem;
-    padding: 0 var(--tblr-card-spacer-x) var(--tblr-card-spacer-y);
+    max-block-size: 16rem;
+    overflow-y: auto;
+    padding: .75rem var(--tblr-card-spacer-x) var(--tblr-card-spacer-y);
 }
 
 .permission-matrix__role {
@@ -275,6 +296,58 @@ html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visibl
     transform: rotate(-45deg);
 }
 
+.permission-matrix__editor-header {
+    background: var(--blue-soft);
+}
+
+.permission-matrix__editor-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border: 1px solid var(--line);
+    border-radius: .625rem;
+    background: var(--surface);
+    color: var(--blue);
+}
+
+.permission-matrix__summary {
+    color: var(--blue-dark);
+    font-variant-numeric: tabular-nums;
+}
+
+.permission-matrix__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    padding: .875rem var(--tblr-card-spacer-x) .25rem;
+}
+
+.permission-matrix__permission-search {
+    flex: 1 1 15rem;
+    max-inline-size: 23rem;
+}
+
+.permission-matrix__table-wrap {
+    margin: .75rem var(--tblr-card-spacer-x) var(--tblr-card-spacer-y);
+    border: 1px solid var(--line);
+    border-radius: .625rem;
+    overflow: hidden;
+}
+
+.permission-matrix__table thead th:last-child {
+    inline-size: 8rem;
+}
+
+.permission-matrix__table th,
+.permission-matrix__table td {
+    padding-inline: clamp(.5rem, 2vw, 1rem);
+    overflow-wrap: anywhere;
+}
+
 .permission-matrix__group th {
     --tblr-table-bg: var(--blue-soft);
     color: var(--blue-dark);
@@ -282,13 +355,89 @@ html[data-bs-sidebar="folded-hover"] .app-sidebar:not(:hover, :has(:focus-visibl
     font-weight: 600;
 }
 
-.user-management__matrix th:last-child:not([colspan]) {
-    width: 6rem;
+.permission-matrix__group-count {
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
 }
 
-.user-management__matrix .form-check-input {
+.permission-matrix__table [data-matrix-item] > * {
+    padding-block: 0;
+}
+
+.permission-matrix__table [data-matrix-item]:is(:hover, :focus-within) {
+    --tblr-table-bg: var(--canvas);
+}
+
+.permission-matrix__table [data-matrix-changed] > th {
+    box-shadow: inset 3px 0 var(--blue);
+}
+
+.permission-matrix__page-label,
+.permission-matrix__access {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding-block: .375rem;
+    cursor: pointer;
+}
+
+.permission-matrix__page-label {
+    font-weight: 500;
+}
+
+.permission-matrix__access {
+    gap: .5rem;
+    color: var(--muted);
+    font-size: .8125rem;
+    white-space: nowrap;
+}
+
+.permission-matrix__access .form-check-input {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
     margin: 0;
-    vertical-align: middle;
+    cursor: pointer;
+}
+
+.permission-matrix__access input:not(:checked) {
+    border-color: var(--muted);
+}
+
+.permission-matrix__access-on {
+    color: var(--green-dark);
+    font-weight: 600;
+}
+
+.permission-matrix__access input:checked ~ .permission-matrix__access-off,
+.permission-matrix__access input:not(:checked) ~ .permission-matrix__access-on {
+    display: none;
+}
+
+@media (min-width: 992px) {
+    .permission-matrix {
+        grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+        gap: 1.5rem;
+    }
+
+    .permission-matrix__roles {
+        max-block-size: 28rem;
+    }
+}
+
+@media (min-width: 768px) and (min-height: 36rem) {
+    .permission-matrix__footer {
+        position: sticky;
+        z-index: 1;
+        inset-block-end: 0;
+        background: var(--surface);
+    }
+
+    .permission-matrix__access .form-check-input {
+        scroll-margin-block-end: 5rem;
+    }
 }
 
 .card-footer .pagination {
