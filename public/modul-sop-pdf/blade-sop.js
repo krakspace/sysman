@@ -6,6 +6,10 @@
   window.SOP_PDF_LIB_URL = root.dataset.pdfLibUrl || "/modul-sop-pdf/assets/pdf-lib.min.js";
 
   const pageMode = root.dataset.pageMode || "draft";
+  if (pageMode === "partinjau") {
+    mountPartinjau(root, pageSignal);
+    return;
+  }
   const canSaveLocalDraft = pageMode === "draft" && root.hasAttribute("data-local-draft-save");
   const summaryPage = pageMode === "dashboard";
   const submissionsPage = pageMode === "submissions";
@@ -1815,70 +1819,87 @@
   }
   bindPreviews(root);
 
+  const expansion = get("reviewExpansion");
+  if (expansion) {
+    const body = expansion.querySelector("[data-review-expansion-body]");
+    const title = get("reviewExpansionTitle");
+    let activeTrigger;
+    let workspaceRequest;
 
-  const detailDialog = get("reviewWorkspaceDialog");
-  if (detailDialog) {
-    const body = detailDialog.querySelector("[data-review-workspace-body]");
-    let pending;
-    pageSignal?.addEventListener("abort", () => pending?.abort(), { once: true });
+    function hasPendingAction() {
+      return body.querySelector('[data-approval-submit]:disabled, [aria-busy="true"]:is(form, [data-partinjau-editor])');
+    }
 
-    async function loadWorkspace(source, version) {
-      pending?.abort();
-      const request = new AbortController();
-      pending = request;
+    function clearExpansion() {
+      workspaceRequest?.abort();
+      clearReviewWorkspace(body);
+    }
+
+    function closeExpansion({ restoreFocus = false } = {}) {
+      expansion.hidden = true;
+      activeTrigger?.setAttribute("aria-expanded", "false");
+      if (restoreFocus) activeTrigger?.focus();
+      activeTrigger = null;
+      clearExpansion();
+    }
+
+    async function loadExpansion(source) {
+      clearExpansion();
+      workspaceRequest = new AbortController();
+      const { signal } = workspaceRequest;
+      const version = activeTrigger.dataset.reviewVersion;
       const loading = document.createElement("p");
-      loading.className = "p-3 mb-0";
+      loading.className = "mb-0";
       loading.setAttribute("role", "status");
       loading.textContent = "Memuat detail SOP…";
-      relatedUnits.destroy(body);
       body.replaceChildren(loading);
-      if (!detailDialog.open) detailDialog.showModal();
+
       try {
-        const url = new URL(source, window.location.href);
-        if (url.origin !== window.location.origin) throw new Error();
-        const response = await fetch(url, { cache: "no-store", redirect: "error", signal: request.signal });
-        if (!response.ok) throw new Error();
-        const html = await response.text();
-        if (request.signal.aborted || !detailDialog.open) return;
-        const fragment = document.createElement("template");
-        fragment.innerHTML = html;
-        const header = fragment.content.querySelector("[data-workspace-version]");
-        if (header?.dataset.workspaceVersion !== version) throw new Error();
-        body.replaceChildren(fragment.content);
-        relatedUnits.mount(body);
+        const fragment = await fetchReviewWorkspace(source, version, signal);
+        if (signal.aborted) return;
+        mountReviewWorkspace(body, fragment);
         bindPreviews(body);
-        window.SopUnitAccess?.mount(body);
-        body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
-        body.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
       } catch {
-        if (request.signal.aborted || !detailDialog.open) return;
+        if (signal.aborted) return;
         loading.setAttribute("role", "alert");
-        loading.textContent = "Detail SOP gagal dimuat. Tutup modal dan coba lagi.";
-      } finally {
-        if (pending === request) pending = null;
+        loading.textContent = "Data SOP gagal dimuat. Tutup baris dan coba lagi.";
+        body.replaceChildren(loading);
       }
     }
-    root.querySelectorAll("[data-review-workspace]").forEach(button => {
-      button.onclick = () => loadWorkspace(button.dataset.reviewWorkspace, button.dataset.reviewVersion);
+
+    root.addEventListener("click", event => {
+      const trigger = event.target.closest("[data-review-workspace]");
+      if (!trigger || hasPendingAction()) return;
+      if (trigger === activeTrigger) {
+        closeExpansion({ restoreFocus: true });
+        return;
+      }
+      activeTrigger?.setAttribute("aria-expanded", "false");
+      activeTrigger = trigger;
+      activeTrigger.setAttribute("aria-expanded", "true");
+      trigger.closest("tr").after(expansion);
+      expansion.hidden = false;
+      title.textContent = trigger.textContent.trim();
+      loadExpansion(trigger.dataset.reviewWorkspace);
+      title.focus({ preventScroll: true });
+      title.scrollIntoView({ block: "nearest" });
     });
+    expansion.querySelector("[data-review-expansion-close]").addEventListener("click", () => {
+      if (!hasPendingAction()) closeExpansion({ restoreFocus: true });
+    });
+    body.addEventListener("click", event => {
+      const page = event.target.closest("[data-review-tracking-page]");
+      if (!page) return;
+      event.preventDefault();
+      loadExpansion(page.href);
+    });
+    pageSignal?.addEventListener("abort", clearExpansion, { once: true });
     const requestedWorkspace = new URLSearchParams(window.location.search).get("workspace");
     if (requestedWorkspace) {
       const button = [...root.querySelectorAll("[data-review-workspace]")]
         .find(item => item.dataset.reviewVersion === requestedWorkspace);
       button?.click();
     }
-    body.addEventListener("click", event => {
-      const page = event.target.closest("[data-review-tracking-page]");
-      if (!page) return;
-      event.preventDefault();
-      loadWorkspace(page.href, body.querySelector("[data-workspace-version]").dataset.workspaceVersion);
-    });
-    detailDialog.addEventListener("close", () => {
-      if (detailDialog.open) return;
-      pending?.abort();
-      relatedUnits.destroy(body);
-      body.replaceChildren();
-    });
   }
 
   const expandBtn = get("expand");
@@ -1966,5 +1987,403 @@
     renderNeedsRevisionTable();
   } else if (pageMode === "library") {
     renderCatalog();
+  }
+  async function fetchReviewWorkspace(source, version, signal) {
+    const url = new URL(source, window.location.href);
+    if (url.origin !== window.location.origin) throw new Error();
+    const response = await fetch(url, { cache: "no-store", redirect: "error", signal });
+    if (!response.ok) throw new Error();
+    const fragment = document.createElement("template");
+    fragment.innerHTML = await response.text();
+    const header = fragment.content.querySelector("[data-workspace-version]");
+    if (header?.dataset.workspaceVersion !== version) throw new Error();
+    return fragment.content;
+  }
+
+  function mountReviewWorkspace(body, fragment) {
+    body.replaceChildren(fragment);
+    window.sopRelatedUnits?.mount(body);
+    window.SopUnitAccess?.mount(body);
+    body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler.Tab.getOrCreateInstance(tab));
+    body.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  }
+
+  function clearReviewWorkspace(body) {
+    body.querySelectorAll('[role="tab"]').forEach(tab => window.tabler?.Tab.getInstance(tab)?.dispose());
+    window.sopRelatedUnits?.destroy(body);
+    body.replaceChildren();
+  }
+
+  function mountPartinjau(root, pageSignal) {
+    const find = (name) => root.querySelector(`[data-partinjau-${name}]`);
+    const search = find("search");
+    const searchInput = search.elements.q;
+    const list = find("list");
+    const preview = find("preview");
+    const previewPane = find("preview-pane");
+    const detailsPane = find("details-pane");
+    const detailsBody = find("details-body");
+    const detailsTitle = find("details-title");
+    const previewMessage = find("preview-message");
+    const pdfLink = find("pdf-link");
+    const timeline = find("timeline");
+    const edit = find("edit");
+    const editor = find("editor");
+    const save = find("save");
+    const approve = find("approval");
+    const approvalPanel = root.querySelector("[data-approval-inline]");
+    let inlineApproval;
+    const saveFeedback = find("save-feedback");
+    const listFeedback = find("list-feedback");
+    const reviewStatus = find("status");
+    let selection;
+    let listRequest;
+    let documentRequest;
+    let detailsRequest;
+    let detailsTrigger;
+    let searchTimer;
+    let editForm;
+    let approvalPreview;
+    let pdfUrl;
+    let saving = false;
+    let visibleUrl = new URL(window.location.href);
+
+    function feedback(element, message, isError = false) {
+      element.textContent = message;
+      element.hidden = !message;
+      element.toggleAttribute("data-error", isError);
+    }
+
+    function markSelection() {
+      for (const card of list.querySelectorAll("[data-partinjau-document]")) {
+        card.setAttribute("aria-pressed", String(card.dataset.partinjauDocument === selection?.id));
+      }
+    }
+
+    function updateTracking(stages = []) {
+      for (const [index, step] of [...timeline.children].entries()) {
+        const stage = stages[index];
+        const current = stage?.state === "current";
+        const label = step.querySelector("[data-stage-label]");
+        step.dataset.stage = stage?.state ?? "pending";
+        if (current) step.setAttribute("aria-current", "step");
+        else step.removeAttribute("aria-current");
+        label.textContent = (stage?.label ?? label.textContent.replace(" (berjalan)", "")) + (current ? " (berjalan)" : "");
+        step.querySelector("[data-stage-detail]").textContent = stage?.detail ?? "Menunggu";
+      }
+    }
+
+    function clearPdf() {
+      preview.querySelector("iframe")?.remove();
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+      pdfUrl = undefined;
+      pdfLink.hidden = true;
+      pdfLink.removeAttribute("href");
+      approvalPreview = null;
+      approve.hidden = true;
+    }
+
+    function closeEditor() {
+      window.sopRelatedUnits?.destroy(editor);
+      editor.replaceChildren();
+      editor.hidden = true;
+      edit.textContent = "Edit";
+      save.disabled = true;
+      edit.disabled = !editForm;
+      approve.disabled = false;
+      updatePreviewVisibility();
+    }
+
+    function updatePreviewVisibility() {
+      preview.hidden = !editor.hidden || !approvalPanel.hidden;
+    }
+
+    function updateApprovalButton() {
+      approve.hidden = !approvalPreview || previewPane.hidden;
+    }
+
+    function resetDocument() {
+      editForm = null;
+      inlineApproval?.close();
+      closeEditor();
+      clearPdf();
+      updateTracking();
+    }
+
+    async function loadDocument() {
+      documentRequest?.abort();
+      documentRequest = new AbortController();
+      const { signal } = documentRequest;
+      resetDocument();
+      feedback(previewMessage, "Memuat preview PDF…");
+      try {
+        const response = await fetch(selection.url, { headers: { Accept: "application/json" }, signal });
+        if (!response.ok) throw new Error();
+        const { pdf, tracking, edit_form, approval } = await response.json();
+        if (signal.aborted) return;
+        editForm = edit_form;
+        edit.disabled = !editForm;
+        updateTracking(tracking);
+        const snapshot = {
+          ...pdf,
+          organization: typeof FIXED_ORGANIZATION === "string" ? FIXED_ORGANIZATION : "PT Krakatau Medika",
+          revision: String(pdf.revision),
+        };
+        const blob = await generatePDF(createLayout(snapshot), snapshot);
+        if (signal.aborted) return;
+        pdfUrl = URL.createObjectURL(blob);
+        approvalPreview = approval ? { context: approval, snapshot } : null;
+        updateApprovalButton();
+        if (navigator.pdfViewerEnabled === false) {
+          feedback(previewMessage, "Browser ini membuka PDF di tab baru.");
+          pdfLink.href = pdfUrl;
+          pdfLink.hidden = false;
+          return;
+        }
+        const frame = document.createElement("iframe");
+        frame.title = `PDF ${pdf.title}`;
+        frame.src = `${pdfUrl}#view=FitH&navpanes=0`;
+        frame.addEventListener("error", () => {
+          clearPdf();
+          feedback(previewMessage, "PDF gagal dimuat. Pilih dokumen lagi untuk mencoba ulang.", true);
+        }, { once: true, signal });
+        preview.append(frame);
+        feedback(previewMessage, "");
+      } catch {
+        if (!signal.aborted) feedback(previewMessage, "PDF gagal dimuat. Pilih dokumen lagi untuk mencoba ulang.", true);
+      }
+    }
+
+    function searchUrl() {
+      const url = new URL(search.action);
+      if (root.dataset.partinjauInitialId) url.searchParams.set("workspace", root.dataset.partinjauInitialId);
+      if (searchInput.value.trim()) url.searchParams.set("q", searchInput.value.trim());
+      return url;
+    }
+
+    async function loadCards(url) {
+      listRequest?.abort();
+      listRequest = new AbortController();
+      const { signal } = listRequest;
+      const fragmentUrl = new URL(url);
+      fragmentUrl.searchParams.set("cards", "1");
+      list.setAttribute("aria-busy", "true");
+      feedback(listFeedback, "Mencari dokumen…");
+      try {
+        const response = await fetch(fragmentUrl, { headers: { Accept: "text/html" }, signal });
+        if (!response.ok) throw new Error();
+        const template = document.createElement("template");
+        template.innerHTML = await response.text();
+        if (signal.aborted) return;
+        const results = template.content.querySelector("[data-partinjau-results]");
+        if (!results) throw new Error();
+        list.replaceChildren(results);
+        markSelection();
+        visibleUrl = url;
+        history.replaceState(history.state, "", url);
+        feedback(listFeedback, "");
+      } catch {
+        if (!signal.aborted) feedback(listFeedback, "Daftar dokumen gagal dimuat. Coba cari kembali.", true);
+      } finally {
+        if (!signal.aborted) list.removeAttribute("aria-busy");
+      }
+    }
+
+    function refreshCards() {
+      const freshSearch = searchUrl();
+      loadCards(visibleUrl.searchParams.get("q") === freshSearch.searchParams.get("q") ? visibleUrl : freshSearch);
+    }
+
+    function selectDocument(id, url) {
+      closeDetails();
+      selection = { id, url };
+      markSelection();
+      feedback(saveFeedback, "");
+      loadDocument();
+    }
+
+    function closeDetails(restoreFocus = false) {
+      if (!detailsPane || detailsPane.hidden) return;
+      detailsRequest?.abort();
+      clearReviewWorkspace(detailsBody);
+      detailsPane.hidden = true;
+      previewPane.hidden = false;
+      updateApprovalButton();
+      if (restoreFocus) detailsTrigger?.focus();
+      detailsTrigger = null;
+    }
+
+    async function loadDetails(url, id) {
+      detailsRequest?.abort();
+      detailsRequest = new AbortController();
+      const { signal } = detailsRequest;
+      clearReviewWorkspace(detailsBody);
+      const status = document.createElement("p");
+      status.className = "mb-0";
+      status.setAttribute("role", "status");
+      status.textContent = "Memuat detail SOP…";
+      detailsBody.append(status);
+      try {
+        const fragment = await fetchReviewWorkspace(url, id, signal);
+        if (!signal.aborted) mountReviewWorkspace(detailsBody, fragment);
+      } catch {
+        if (!signal.aborted) feedback(status, "Detail SOP gagal dimuat. Coba buka kembali.", true);
+      }
+    }
+
+    function openDetails(card, action) {
+      const { partinjauDocument: id, workspaceUrl } = card.dataset;
+      if (selection?.id !== id) selectDocument(id, workspaceUrl);
+      detailsTrigger = action;
+      detailsTitle.textContent = action.textContent.trim();
+      inlineApproval?.close();
+      closeEditor();
+      previewPane.hidden = true;
+      detailsPane.hidden = false;
+      updateApprovalButton();
+      loadDetails(action.dataset.partinjauDetails, id);
+      detailsTitle.focus({ preventScroll: true });
+      detailsTitle.scrollIntoView({ block: "nearest" });
+    }
+
+    function finishReview({ message }) {
+      documentRequest?.abort();
+      selection = null;
+      markSelection();
+      resetDocument();
+      feedback(previewMessage, "Pilih dokumen dari daftar");
+      feedback(saveFeedback, "");
+      feedback(reviewStatus, message || "Persetujuan disimpan.");
+      delete root.dataset.partinjauInitialId;
+      search.elements.workspace?.remove();
+      visibleUrl.searchParams.delete("workspace");
+      refreshCards();
+    }
+
+    search.addEventListener("input", () => {
+      listRequest?.abort();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadCards(searchUrl()), 250);
+    });
+    search.addEventListener("submit", (event) => {
+      event.preventDefault();
+      clearTimeout(searchTimer);
+      loadCards(searchUrl());
+    });
+    list.addEventListener("click", (event) => {
+      const action = event.target.closest("[data-partinjau-review], [data-partinjau-details]");
+      const card = action?.closest(".partinjau-document").querySelector("[data-partinjau-document]")
+        ?? event.target.closest("[data-partinjau-document]");
+      const link = event.target.closest("a[href]");
+      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        loadCards(new URL(link.href));
+      }
+      if (!card || saving || inlineApproval?.isBusy() || detailsBody?.querySelector('form[aria-busy="true"]')) return;
+      if (action?.hasAttribute("data-partinjau-details")) {
+        openDetails(card, action);
+        return;
+      }
+      if (!editor.hidden && selection?.id === card.dataset.partinjauDocument && !previewPane.hidden) return;
+      selectDocument(card.dataset.partinjauDocument, card.dataset.workspaceUrl);
+      if (action) {
+        const heading = previewPane.querySelector("h2");
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: "nearest" });
+      }
+    });
+    find("details-close")?.addEventListener("click", () => {
+      if (!detailsBody.querySelector('form[aria-busy="true"]')) closeDetails(true);
+    });
+    detailsBody?.addEventListener("click", (event) => {
+      const page = event.target.closest("[data-review-tracking-page]");
+      if (!page) return;
+      event.preventDefault();
+      loadDetails(page.href, selection.id);
+    });
+    edit.addEventListener("click", () => {
+      if (inlineApproval?.isBusy()) return;
+      inlineApproval?.close();
+      if (!editor.hidden) {
+        closeEditor();
+        return;
+      }
+      editor.innerHTML = editForm;
+      editor.hidden = false;
+      updatePreviewVisibility();
+      window.sopRelatedUnits?.mount(editor);
+      editor.querySelector("input:not([type=hidden])")?.focus();
+      feedback(saveFeedback, "");
+      edit.textContent = "Batal";
+      save.disabled = false;
+      approve.disabled = true;
+    });
+    approve.addEventListener("click", () => {
+      inlineApproval ??= window.SopPreviewApproval?.mountInline(approvalPanel, reviewStatus ? finishReview : null);
+      if (!approvalPreview || !inlineApproval) return;
+      const { context, snapshot } = approvalPreview;
+      inlineApproval.open(context, snapshot);
+      approve.setAttribute("aria-expanded", "true");
+      approve.disabled = true;
+      updatePreviewVisibility();
+    });
+    approvalPanel.addEventListener("close", (event) => {
+      approve.setAttribute("aria-expanded", "false");
+      approve.disabled = !editor.hidden;
+      updatePreviewVisibility();
+      if (event.detail.returnFocus) approve.focus();
+    });
+    save.addEventListener("click", () => editor.querySelector("form")?.requestSubmit());
+    editor.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (saving) return;
+      const form = event.target;
+      saving = true;
+      editor.inert = true;
+      editor.setAttribute("aria-busy", "true");
+      save.disabled = edit.disabled = true;
+      save.textContent = "Menyimpan…";
+      feedback(saveFeedback, "Menyimpan perubahan…");
+      let saved = false;
+      try {
+        const response = await fetch(form.getAttribute("action"), {
+          method: "POST", body: new FormData(form), headers: { Accept: "application/json" }, signal: pageSignal,
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result) {
+          const validationError = Object.values(result?.errors ?? {}).flat()[0];
+          throw new Error(validationError || result?.message || "Perubahan gagal disimpan.");
+        }
+        saved = true;
+        feedback(saveFeedback, result.message || "Perubahan disimpan.");
+        loadDocument();
+        refreshCards();
+      } catch (error) {
+        if (!pageSignal?.aborted) {
+          feedback(saveFeedback, error instanceof TypeError ? "Perubahan gagal disimpan. Coba lagi." : error.message, true);
+        }
+      } finally {
+        saving = false;
+        editor.inert = false;
+        editor.removeAttribute("aria-busy");
+        save.textContent = "Simpan";
+        if (!saved) save.disabled = edit.disabled = false;
+      }
+    });
+    pageSignal?.addEventListener("abort", () => {
+      clearTimeout(searchTimer);
+      listRequest?.abort();
+      documentRequest?.abort();
+      closeDetails();
+      window.sopRelatedUnits?.destroy(editor);
+      clearPdf();
+    }, { once: true });
+    if (root.dataset.partinjauInitialId) {
+      const card = [...list.querySelectorAll("[data-partinjau-document]")]
+        .find(item => item.dataset.partinjauDocument === root.dataset.partinjauInitialId);
+      const revision = card?.closest(".partinjau-document").querySelector("[data-partinjau-revision]");
+      if (revision) openDetails(card, revision);
+      else selectDocument(root.dataset.partinjauInitialId, root.dataset.partinjauInitialUrl);
+    }
   }
 })();

@@ -1,8 +1,12 @@
 @php
     $usesSimsop = $usesSimsop ?? false;
-    $tabs = ['edit' => 'Edit draf', 'tracking' => 'Tracking', 'approval' => 'Approval'];
+    $progressOnly = request()->query('panel') === 'progress';
+    $tabs = $progressOnly ? ['tracking' => 'Tracking', 'approval' => 'Progres Approval']
+        : ['edit' => 'Edit draf', 'tracking' => 'Tracking', 'approval' => 'Approval'];
     $selectedTab = match (true) {
-        ! $usesSimsop, request()->filled('tracking_page') => 'tracking',
+        $progressOnly, request()->filled('tracking_page') => 'tracking',
+        request()->query('panel') === 'approval' => 'approval',
+        ! $usesSimsop => 'tracking',
         $canEdit => 'edit',
         $detail['can_approve'] || ! empty($simsopApproverOptions) => 'approval',
         default => 'tracking',
@@ -27,6 +31,7 @@
 </div>
 
 <div class="tab-content modal-body overflow-auto">
+    @unless ($progressOnly)
     <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit'])
         role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
         @if ($revision && $document->workflow_status === 'NEEDS_REVISION')
@@ -45,6 +50,7 @@
             <p class="text-secondary mb-0">Belum ada tindakan edit untuk akun Anda pada tahap ini.</p>
         @endif
     </section>
+    @endunless
 
     <section id="workspace-panel-tracking" @class(['tab-pane', 'active' => $selectedTab === 'tracking'])
         role="tabpanel" aria-labelledby="workspace-tab-tracking" tabindex="0">
@@ -54,6 +60,7 @@
     <section id="workspace-panel-approval" @class(['tab-pane', 'active' => $selectedTab === 'approval'])
         role="tabpanel" aria-labelledby="workspace-tab-approval" tabindex="0">
         @include('partials.sop.review.approval-steps', ['document' => $document, 'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'current' => $current])
+        @unless ($progressOnly)
         @unless ($usesSimsop)
             @include('partials.sop.unit-access-status', ['unitAccess' => $detail['unit_access']])
         @endunless
@@ -98,5 +105,6 @@
                 </div>
             </details>
         @endif
+        @endunless
     </section>
 </div>

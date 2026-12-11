@@ -1,4 +1,5 @@
 @php
+    $progressOnly = $progressOnly ?? false;
     $groups = [
         'Reviewer' => [$reviewSteps, 'initialed_at', 'reviewer_id', 'return'],
         'Establisher' => [$establishmentSteps, 'approved_at', 'establisher_id', 'return_establishment'],
@@ -23,7 +24,7 @@
                         $approvedAt = $snapshotVersion === null || $snapshotVersion === $document->id ? $step->{$timeField} : null;
                         $approvedAt = $approvedAt ? \Illuminate\Support\Carbon::parse($approvedAt)->setTimezone('Asia/Jakarta') : null;
                         $paraf = $approvedAt && $snapshotVersion === $document->id && filled($snapshot['name'] ?? null) ? $snapshot : null;
-                        $returned = ! $approvedAt && $document->workflow_status === 'NEEDS_REVISION'
+                        $returned = ! $progressOnly && ! $approvedAt && $document->workflow_status === 'NEEDS_REVISION'
                             && $revision?->version_id === $document->id && $revision?->action === $returnAction
                             && $revision?->actor_id === $step->{$approverField};
                         $isCurrentReviewer = ! $approvedAt && $role === 'Reviewer' && $document->workflow_status === 'IN_REVIEW'
@@ -31,9 +32,9 @@
                         $isCurrentEstablisher = ! $approvedAt && $role === 'Establisher'
                             && ($currentApprover['stage'] ?? null) === 'establisher' && $currentApprover['position'] === $step->position;
                         $status = match (true) {
-                            $approvedAt !== null => 'Disetujui',
+                            $approvedAt !== null => $progressOnly ? 'Sudah disetujui' : 'Disetujui',
                             $returned => 'Dikembalikan untuk revisi',
-                            default => 'Menunggu persetujuan',
+                            default => $progressOnly ? 'Belum disetujui' : 'Menunggu persetujuan',
                         };
                     @endphp
                     <li class="list-group-item" data-approval-step @if ($isCurrentReviewer || $isCurrentEstablisher) aria-current="step" @endif>

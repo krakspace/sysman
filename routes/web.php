@@ -123,7 +123,7 @@ Route::middleware('auth:web')->group(function () {
     });
 
     Route::prefix('pengelolaan/review')->name('sop.review.')->controller(SopReviewController::class)->group(function () {
-        Route::get('/', 'index')->middleware(RetireLegacySopRoute::class.':pengelolaan.dalam-pengajuan')->name('index');
+        Route::get('/', 'index')->name('index');
 
         Route::middleware(RetireLegacySopRoute::class)->group(function () {
             Route::get('/{version}', 'show')->whereUuid('version')->name('show');

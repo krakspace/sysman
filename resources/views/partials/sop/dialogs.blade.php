@@ -1,4 +1,10 @@
+@php
+    $inlineConfirmation = $inlineConfirmation ?? false;
+    $approvalScriptOnly = $approvalScriptOnly ?? false;
+@endphp
+
 {{-- Full PDF Preview Dialog --}}
+@unless ($inlineConfirmation || $approvalScriptOnly)
 <dialog id="large" class="modal-content sop-dialog sop-dialog-lg" aria-label="Pratinjau PDF">
     <div class="modal-header flex-wrap justify-content-between gap-2">
         <h2 id="pdfModalTitle" class="modal-title">Pratinjau Dokumen PDF</h2>
@@ -24,41 +30,54 @@
     @endif
     <iframe id="pdfViewer" class="sop-dialog-pdf-viewer" title="Dokumen SOP dalam format PDF" hidden></iframe>
 </dialog>
+@endunless
 
-@if ($includePreviewApproval ?? false)
-    <dialog id="approvalConfirmDialog" class="modal-content sop-dialog" data-confirmation-dialog aria-labelledby="approvalConfirmTitle" aria-describedby="approvalConfirmDocument">
-        <div class="modal-header">
-            <h2 id="approvalConfirmTitle" class="modal-title">Yakin ingin menyetujui SOP ini?</h2>
+@if (($includePreviewApproval ?? false) && ! $approvalScriptOnly)
+    @php($approvalId = $inlineConfirmation ? 'partinjauApproval' : 'approvalConfirm')
+    @if ($inlineConfirmation)
+        <section id="partinjauApproval" class="card p-3 mb-3" data-approval-inline aria-labelledby="partinjauApprovalTitle" hidden>
+    @else
+        <dialog id="approvalConfirmDialog" class="modal-content sop-dialog" data-confirmation-dialog aria-labelledby="approvalConfirmTitle" aria-describedby="approvalConfirmDocument">
+    @endif
+        <div class="{{ $inlineConfirmation ? 'mb-2' : 'modal-header' }}">
+            <h2 id="{{ $approvalId }}Title" class="{{ $inlineConfirmation ? 'h3 mb-0' : 'modal-title' }}">Yakin ingin menyetujui SOP ini?</h2>
         </div>
-        <form id="approvalConfirmForm" method="post">
+        <form id="{{ $approvalId }}Form" method="post">
             @csrf
-            <div class="modal-body">
-                <p id="approvalConfirmDocument" class="fw-medium text-break"></p>
+            <div class="{{ $inlineConfirmation ? 'mb-3' : 'modal-body' }}">
+                <p id="{{ $approvalId }}Document" class="fw-medium text-break" data-approval-document></p>
                 <div class="mb-3">
-                    <label class="form-label" for="approvalMethod">Metode persetujuan</label>
-                    <select class="form-select" id="approvalMethod" name="approval_method"
-                        @if ($barcodeFromSso ?? false) aria-describedby="approvalMethodHelp" @endif>
+                    <label class="form-label" for="{{ $approvalId }}Method">Metode persetujuan</label>
+                    <select class="form-select" id="{{ $approvalId }}Method" name="approval_method"
+                        @if ($barcodeFromSso ?? false) aria-describedby="{{ $approvalId }}MethodHelp" @endif>
                         <option value="signature">TTD/paraf</option>
                         <option value="qr">QR</option>
                     </select>
                     @if ($barcodeFromSso ?? false)
-                        <p class="form-hint mb-0" id="approvalMethodHelp">Barcode QR disediakan oleh SSO.</p>
+                        <p class="form-hint mb-0" id="{{ $approvalId }}MethodHelp">Barcode QR disediakan oleh SSO.</p>
                     @endif
                 </div>
                 <label class="form-check">
                     <input class="form-check-input" type="checkbox" name="confirmed" value="1" required>
                     <span class="form-check-label">Saya sudah membaca SOP pada pratinjau.</span>
                 </label>
-                <p id="approvalConfirmError" class="text-danger mb-0" role="alert" hidden></p>
+                <p class="text-danger mb-0" data-approval-error role="alert" hidden></p>
             </div>
-            <div class="sop-dialog-actions">
-                <x-button id="cancelPreviewApproval" autofocus>Batal</x-button>
-                <x-button id="submitPreviewApproval" variant="primary" type="submit">Ya, setujui</x-button>
+            <div class="{{ $inlineConfirmation ? 'd-flex flex-wrap gap-2' : 'sop-dialog-actions' }}">
+                <x-button data-approval-cancel :autofocus="! $inlineConfirmation">Batal</x-button>
+                <x-button data-approval-submit variant="primary" type="submit">Ya, setujui</x-button>
             </div>
         </form>
-    </dialog>
+    @if ($inlineConfirmation)
+        </section>
+    @else
+        </dialog>
+    @endif
+@endif
+
+@if (($includePreviewApproval ?? false) && ! $inlineConfirmation)
     @pushOnce('scripts')
-        <script defer src="{{ asset('modul-sop-pdf/preview-approval.js') }}"></script>
+        <script defer src="{{ asset('modul-sop-pdf/preview-approval.js') }}?v={{ filemtime(public_path('modul-sop-pdf/preview-approval.js')) }}"></script>
     @endPushOnce
 @endif
 
@@ -86,4 +105,6 @@
     </dialog>
 @endif
 
-<div id="feedback" role="status" class="sop-toast" hidden></div>
+@unless ($inlineConfirmation)
+    <div id="feedback" role="status" class="sop-toast" hidden></div>
+@endunless

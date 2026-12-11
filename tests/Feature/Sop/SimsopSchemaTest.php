@@ -36,15 +36,16 @@ class SimsopSchemaTest extends TestCase
         $this->assertFalse(Schema::hasTable('sop_versions'));
     }
 
-    public function test_legacy_list_urls_redirect_browsers_to_the_current_simsop_pages(): void
+    public function test_legacy_list_urls_open_the_current_simsop_pages(): void
     {
         $this->migrateNewSchema();
         $this->authenticateSuperAdmin();
 
         $this->followingRedirects()->get(route('sop.versions.drafts'))
             ->assertOk()->assertViewIs('pengelolaan.draf-sop');
-        $this->followingRedirects()->get(route('sop.review.index', ['q' => 'Kalibrasi']))
-            ->assertOk()->assertViewIs('pengelolaan.dalam-pengajuan')->assertViewHas('search', 'Kalibrasi');
+        $this->get(route('sop.review.index', ['q' => 'Kalibrasi']))
+            ->assertOk()->assertViewIs('pengelolaan.review-db')->assertViewHas('search', 'Kalibrasi')
+            ->assertSeeText('Pilih dokumen dari daftar');
 
         $filters = ['q' => 'Kalibrasi', 'organization' => 'ICT'];
         $this->get(route('sop.versions.archives', $filters))->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY_ARCHIVE, $filters));
@@ -400,15 +401,46 @@ class SimsopSchemaTest extends TestCase
         $returnedId = $this->postJson($submit, [...$submission, 'draft_key' => 'draft-returned'])->assertOk()->json('sop_id');
         $decision = route('simsop.decide', $id);
         $workspace = route('sop.submissions.workspace', $id);
+        $partinjau = route('sop.submissions.workspace', ['version' => $id, 'partinjau' => 1]);
+        $partinjauEntry = route('sop.review.index', ['workspace' => $id]);
+        $approvalPanel = route('sop.submissions.workspace', ['version' => $id, 'panel' => 'approval']);
+        $progress = route('sop.submissions.workspace', ['version' => $id, 'panel' => 'progress']);
         $list = route('pengelolaan.dalam-pengajuan');
         $event = DB::table('sop_activities')->where('sop_id', $id)->max('id');
 
         $this->actingAs($director)->get($list)->assertOk()->assertDontSeeText('Tetapkan SOP');
         $this->postJson($decision, ['event_id' => $event])->assertForbidden();
         $this->actingAs($second)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertDontSeeText('Review SOP');
-        $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Review SOP')->assertSee($workspace);
-        $this->get($list)->assertOk()->assertSee('<option value="signature">TTD/paraf</option>', false)
-            ->assertSee('<option value="qr">QR</option>', false);
+        $this->getJson($partinjau)->assertOk()->assertJsonPath('edit_form', null)->assertJsonPath('approval', null);
+        $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Review SOP')
+            ->assertSee('data-partinjau-details="'.$progress.'"', false)->assertSeeText('Dalam pemeriksaan')
+            ->assertDontSee('id="reviewListBody"', false)->assertDontSee('data-submission-preview', false);
+        $this->get(route('pengelolaan.dalam-pengajuan', ['q' => 'ICT', 'cards' => 1]))->assertOk()
+            ->assertSeeTextInOrder(['Alur Review', 'Nomor dibuat saat penetapan', 'Diajukan', 'Dalam pemeriksaan', 'Reviewer '.$first->name, 'Detail SOP'])
+            ->assertSee('data-partinjau-results', false)->assertDontSeeText('Preview PDF');
+        $this->get($partinjauEntry)->assertOk()->assertSee('data-partinjau-initial-id="'.$id.'"', false)
+            ->assertSeeInOrder(['data-partinjau-document="'.$id.'"', 'data-partinjau-document="'.$returnedId.'"'], false)
+            ->assertSee('data-approval-inline', false)->assertSeeText('Kembali');
+        $this->get(route('pengelolaan.dalam-pengajuan', ['workspace' => $id]))->assertOk()
+            ->assertSee('data-partinjau-submissions', false)->assertSee('data-partinjau-initial-id="'.$id.'"', false)
+            ->assertSee('data-approval-inline', false)->assertSee('<option value="signature">TTD/paraf</option>', false)
+            ->assertSee('<option value="qr">QR</option>', false)->assertDontSee('id="approvalConfirmDialog"', false);
+        $this->get($progress)->assertOk()->assertSeeTextInOrder(['Tracking', 'Progres Approval'])
+            ->assertSeeText('Belum disetujui')->assertDontSeeText('Edit draf')
+            ->assertDontSee('data-submission-preview', false)->assertDontSeeText('Kembalikan untuk revisi');
+        $this->get($approvalPanel)->assertOk()->assertSee('id="workspace-panel-approval" class="tab-pane active"', false)
+            ->assertSeeText('Pratinjau PDF dan setujui');
+        $this->get(route('sop.review.index', ['q' => 'alur review', 'cards' => 1]))
+            ->assertOk()->assertSeeText('Alur Review')->assertSeeText('Sedang ditinjau')->assertDontSeeText('Preview PDF');
+        $this->get(route('sop.review.index', ['q' => 'Tidak ada judul ini', 'cards' => 1]))
+            ->assertOk()->assertSeeText('Dokumen tidak ditemukan.')->assertDontSeeText('Alur Review');
+        $partinjauDocument = $this->getJson($partinjau)->assertOk()
+            ->assertJsonPath('pdf.title', 'Alur Review')->assertJsonPath('tracking.0.state', 'done')
+            ->assertJsonPath('tracking.1.state', 'current')->assertJsonPath('tracking.1.detail', $first->name)
+            ->assertJsonPath('tracking.2.state', 'pending')->assertJsonPath('approval.stage', 'reviewer')
+            ->assertJsonPath('approval.url', $decision)->assertJsonStructure(['approval' => ['event_id', 'preview_token']])
+            ->assertJsonMissingPath('return_form');
+        $this->assertStringContainsString('name="action" value="edit"', $partinjauDocument->json('edit_form'));
         $this->get($workspace)->assertOk()->assertSee('role="tablist"', false)
             ->assertSeeInOrder(['data-bs-target="#workspace-panel-edit"', 'data-bs-target="#workspace-panel-tracking"', 'data-bs-target="#workspace-panel-approval"'], false)
             ->assertDontSee('data-workspace-select', false)->assertSee('data-related-units', false)
@@ -426,6 +458,7 @@ class SimsopSchemaTest extends TestCase
         $approval = [...$this->previewApproval((string) $id), 'action' => 'initial'];
         $this->post($decision, $approval + ['approval_method' => 'qr'])->assertRedirect($list);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'IN_REVIEW']);
+        $this->get($progress)->assertOk()->assertSeeText('Sudah disetujui')->assertSeeText('Belum disetujui');
         $firstApproval = DB::table('sop_activities')->where('sop_id', $id)->where('action', 'review_approved')->first();
         $signature = json_decode($firstApproval->changes, true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('qr', $signature['approval_method']);
@@ -442,6 +475,8 @@ class SimsopSchemaTest extends TestCase
         $this->get($oldQr)->assertOk()->assertSeeText('Persetujuan tercatat')->assertSeeText($first->name);
         $unrelated = User::factory()->create(['is_active' => true]);
         $this->actingAs($unrelated)->getJson($oldQr)->assertNotFound();
+        $this->get(route('sop.review.index'))->assertForbidden();
+        $this->getJson($partinjau)->assertForbidden();
         $this->actingAs($first);
         $editEvent = DB::table('sop_activities')->where('sop_id', $id)->max('id');
         $edit = ['action' => 'edit', 'event_id' => $editEvent, 'visibility' => 'Private', 'related_units' => ['Laboratorium'],
@@ -454,15 +489,27 @@ class SimsopSchemaTest extends TestCase
             ->assertDontSeeText('Pratinjau PDF dan setujui');
         $this->actingAs($first)->getJson(route('sop.submissions.preview', $id))->assertOk()
             ->assertJsonPath('definition', 'Definisi baru.')->assertJsonPath('related', 'Laboratorium')->assertJsonCount(0, 'approvals');
+        $this->getJson($partinjau)->assertOk()->assertJsonPath('pdf.title', 'Alur Review Diperbarui');
         $this->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect($list);
         $this->actingAs($second)->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect($list);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'WAITING_ESTABLISHMENT']);
         $this->assertDatabaseHas('sops', ['id' => $id, 'code' => null]);
         $this->assertDatabaseHas('sop_notifications', ['sop_id' => $id, 'recipient_id' => $director->id, 'action' => 'initial']);
-        $this->actingAs($director)->get($list)->assertOk()->assertSeeText('Tetapkan SOP')->assertDontSeeText('Review SOP');
+        $this->actingAs($director)->get($list)->assertOk()->assertSeeText('Tetapkan SOP')->assertDontSeeText('Review SOP')
+            ->assertSeeText('Menunggu penetapan');
+        $this->getJson($partinjau)->assertOk()->assertJsonPath('tracking.1.state', 'done')
+            ->assertJsonPath('tracking.2.state', 'current')->assertJsonPath('tracking.2.detail', $director->name)
+            ->assertJsonPath('approval.stage', 'establisher')->assertJsonPath('approval.url', $decision)
+            ->assertJsonPath('edit_form', null);
         $this->post($decision, $this->previewApproval((string) $id))->assertRedirect($list);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE']);
         $this->assertDatabaseHas('sops', ['id' => $id, 'code' => 'KM_ICT_001', 'establish_by' => $director->name]);
+        $this->get(route('pengelolaan.dalam-pengajuan', ['q' => 'KM_ICT_001', 'cards' => 1]))->assertOk()
+            ->assertSeeText('Dokumen tidak ditemukan.')->assertDontSeeText('Alur Review Diperbarui');
+        $this->get(route('sop.review.index', ['q' => 'KM_ICT_001', 'cards' => 1]))
+            ->assertOk()->assertSeeText('Alur Review Diperbarui')->assertSeeText('Disetujui');
+        $this->getJson($partinjau)->assertOk()->assertJsonPath('tracking.2.state', 'done')
+            ->assertJsonPath('tracking.3.state', 'done')->assertJsonPath('edit_form', null)->assertJsonPath('approval', null);
         $this->getJson(route('pustaka.detail', $id))->assertOk()->assertJsonCount(3, 'approvals')
             ->assertJsonPath('approvals.0.name', $first->name)->assertJsonPath('approvals.2.name', $director->name)
             ->assertJsonMissingPath('approvals.2.verification_url');
