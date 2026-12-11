@@ -2,12 +2,16 @@
 
 <header class="navbar navbar-expand-md sticky-top d-print-none app-navbar">
     <div class="container-xl gap-2 flex-nowrap">
-        <div class="d-flex align-items-center gap-2 overflow-hidden">
-            <button class="btn btn-ghost-secondary btn-icon sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Tutup sidebar" title="Tutup sidebar">
+        <div class="sidebar-heading d-flex align-items-center gap-2">
+            <a class="navbar-brand sidebar-brand gap-2 m-0 p-0 fs-4" href="{{ route('dashboard') }}">
+                <span class="sidebar-logo-frame">
+                    <img class="sidebar-logo" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" alt="" width="198" height="83">
+                </span>
+                <span>Sistem Management SOP</span>
+            </a>
+            <button class="btn btn-ghost-secondary btn-icon sidebar-toggle flex-shrink-0" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Tutup sidebar" title="Tutup sidebar">
                 @include('partials.icon', ['path' => 'M4 6h16M4 12h16M4 18h16'])
             </button>
-            <a class="navbar-brand m-0 d-lg-none fs-3 text-truncate" href="{{ route('dashboard') }}">Sistem Management</a>
-            <span class="d-none d-lg-inline text-secondary fw-medium">Rumah Sakit Krakatau Medika</span>
         </div>
 
         @if ($account)

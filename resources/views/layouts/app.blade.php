@@ -20,8 +20,6 @@
         <div class="page-wrapper">
             @include('partials.header')
 
-            <button class="sidebar-backdrop" type="button" aria-label="Tutup sidebar" tabindex="-1"></button>
-
             <main class="flex-fill" id="app-main" tabindex="-1"
                 data-app-session="{{ csrf_token() }}" data-app-user="{{ Auth::guard('web')->id() }}">
                 @auth('web')

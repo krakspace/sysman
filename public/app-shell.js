@@ -1,108 +1,71 @@
 (() => {
     const root = document.documentElement;
-    const narrowViewport = window.matchMedia('(width < 992px)');
     const openKey = 'sysman.sidebar.open';
-    let desktopOpen = readPreference(openKey) !== 'false';
-    let mobileOpen = false;
-
-    applySidebarState();
+    root.dataset.sidebarOpen = String(readSidebarState());
     root.dataset.sidebarReady = '';
 
-    function applySidebarState() {
-        const isMobile = narrowViewport.matches;
-        const open = isMobile ? mobileOpen : desktopOpen;
-        root.dataset.sidebarOpen = String(open);
-
-        if (!isMobile && !open) {
-            root.dataset.bsSidebar = 'folded-hover';
-        } else {
-            delete root.dataset.bsSidebar;
-        }
-
-        return open;
-    }
-
-    function readPreference(key) {
+    function readSidebarState() {
         try {
-            return localStorage.getItem(key);
+            return sessionStorage.getItem(openKey) === 'true';
         } catch {
-            return null;
-        }
-    }
-
-    function savePreference(key, value) {
-        try {
-            localStorage.setItem(key, value);
-        } catch {
-            return;
+            return root.dataset.sidebarOpen === 'true';
         }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         const sidebar = document.getElementById('app-sidebar');
         const toggle = document.getElementById('sidebar-toggle');
-        const backdrop = document.querySelector('.sidebar-backdrop');
-        const main = document.getElementById('app-main');
 
-        function updateSidebar() {
-            const open = applySidebarState();
-            const toggleText = narrowViewport.matches
-                ? (open ? 'Tutup sidebar' : 'Buka sidebar')
-                : (open ? 'Ciutkan sidebar' : 'Perluas sidebar');
+        function updateSidebar(open) {
+            root.dataset.sidebarOpen = String(open);
+            const toggleText = open ? 'Tutup sidebar' : 'Buka sidebar';
 
             toggle.setAttribute('aria-expanded', String(open));
             toggle.setAttribute('aria-label', toggleText);
             toggle.title = toggleText;
-            main.inert = narrowViewport.matches && open;
         }
 
-        function closeMobileSidebar() {
-            mobileOpen = false;
-            updateSidebar();
-            toggle.focus();
+        function setSidebarOpen(open) {
+            root.toggleAttribute('data-sidebar-animate', open);
+            updateSidebar(open);
+            try {
+                sessionStorage.setItem(openKey, String(open));
+            } catch {
+                // The current page can still toggle the sidebar when storage is unavailable.
+            }
+        }
+
+        function openSidebar() {
+            setSidebarOpen(true);
+            (sidebar.querySelector('[aria-current="page"]:not(.collapse:not(.show) *)')
+                ?? sidebar.querySelector('#sidebar-nav a')).focus({ preventScroll: true });
+        }
+
+        function closeSidebar() {
+            setSidebarOpen(false);
+            toggle.focus({ preventScroll: true });
         }
 
         toggle.addEventListener('click', () => {
-            if (narrowViewport.matches) {
-                mobileOpen = !mobileOpen;
-                updateSidebar();
-
-                if (mobileOpen) {
-                    const activeLink = sidebar.querySelector('[aria-current="page"]');
-                    (activeLink ?? sidebar.querySelector('#sidebar-nav a')).focus();
-                }
-
-                return;
+            if (root.dataset.sidebarOpen === 'true') {
+                closeSidebar();
+            } else {
+                openSidebar();
             }
-
-            desktopOpen = !desktopOpen;
-            savePreference(openKey, String(desktopOpen));
-            updateSidebar();
-        });
-
-        backdrop.addEventListener('click', closeMobileSidebar);
-
-        document.addEventListener('app:page-changed', () => {
-            mobileOpen = false;
-            updateSidebar();
         });
 
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && narrowViewport.matches && mobileOpen) {
-                closeMobileSidebar();
+            if (event.key === 'Escape' && !event.defaultPrevented && root.dataset.sidebarOpen === 'true') {
+                closeSidebar();
             }
         });
 
-        narrowViewport.addEventListener('change', () => {
-            const focusWasInSidebar = sidebar.contains(document.activeElement);
-            mobileOpen = false;
-            updateSidebar();
-
-            if (focusWasInSidebar && root.dataset.sidebarOpen === 'false') {
-                toggle.focus();
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                updateSidebar(readSidebarState());
             }
         });
 
-        updateSidebar();
+        updateSidebar(root.dataset.sidebarOpen === 'true');
     });
 })();
