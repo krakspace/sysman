@@ -7,16 +7,13 @@ use App\Mail\SopRevisionMail;
 use App\Models\User;
 use App\Services\Sop\SopActivity;
 use App\Services\Sop\SopNotifications;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use Tests\TestCase;
+use Tests\LegacySopTestCase;
 
-class SopNotificationTest extends TestCase
+class SopNotificationTest extends LegacySopTestCase
 {
-    use RefreshDatabase;
-
     public function test_retry_of_the_same_event_keeps_one_notification_and_retains_read_and_toast_state(): void
     {
         $recipient = User::factory()->create(['is_active' => true]);

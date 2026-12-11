@@ -6,15 +6,12 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\TestCase;
+use Tests\LegacySopTestCase;
 
-class SopSubmissionTest extends TestCase
+class SopSubmissionTest extends LegacySopTestCase
 {
-    use RefreshDatabase;
-
     public function test_submission_preserves_the_chosen_order_and_is_safe_to_retry(): void
     {
         $drafter = $this->member('Drafter', 'pengelolaan.draf-sop', 'pengelolaan.dalam-pengajuan', EnsurePageAccess::SOP_LIBRARY);

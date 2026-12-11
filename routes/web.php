@@ -36,8 +36,10 @@ Route::middleware('auth:web')->group(function () {
         });
         Route::post('/pengguna/{user}/masuk', [UserImpersonationController::class, 'store'])
             ->whereUuid('user')->name('admin.impersonation.store');
-        Route::get('/rute-persetujuan', [SopApprovalSettingsController::class, 'edit'])->name('administrasi.rute-persetujuan');
-        Route::put('/rute-persetujuan', [SopApprovalSettingsController::class, 'update'])->name('administrasi.rute-persetujuan.update');
+        Route::middleware(RetireLegacySopRoute::class)->group(function () {
+            Route::get('/rute-persetujuan', [SopApprovalSettingsController::class, 'edit'])->name('administrasi.rute-persetujuan');
+            Route::put('/rute-persetujuan', [SopApprovalSettingsController::class, 'update'])->name('administrasi.rute-persetujuan.update');
+        });
         Route::get('/matriks-izin', [RolePagePermissionController::class, 'index'])->name('admin.users.permissions.index');
         Route::put('/matriks-izin/{role}', [RolePagePermissionController::class, 'update'])
             ->whereUuid('role')->name('admin.users.permissions.update');

@@ -6,15 +6,12 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\TestCase;
+use Tests\LegacySopTestCase;
 
-class SopDatabaseWorkflowTest extends TestCase
+class SopDatabaseWorkflowTest extends LegacySopTestCase
 {
-    use RefreshDatabase;
-
     public function test_review_enforces_order_and_archives_the_returned_version(): void
     {
         $drafter = $this->member('LAB', 'pengelolaan.perlu-revisi');

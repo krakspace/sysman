@@ -7,7 +7,7 @@
     @include('partials.tabler')
     <link rel="stylesheet" href="{{ asset('app-shell.css') }}" data-app-shell-style>
     @stack('styles')
-    <script src="{{ asset('app-shell.js') }}"></script>
+    <script src="{{ asset('app-shell.js') }}?v={{ filemtime(public_path('app-shell.js')) }}"></script>
     <script defer src="{{ asset('form-input.js') }}"></script>
     <script defer src="{{ asset('tabler/tabler.min.js') }}"></script>
     <script defer src="{{ asset('app-navigation.js') }}?v={{ filemtime(public_path('app-navigation.js')) }}"></script>

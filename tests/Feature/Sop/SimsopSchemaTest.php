@@ -83,6 +83,8 @@ class SimsopSchemaTest extends TestCase
 
         $this->postJson(route('sop.versions.store'))->assertGone();
         $this->get(route('sop.review.show', $version))->assertGone();
+        $this->get(route('administrasi.rute-persetujuan'))->assertGone();
+        $this->putJson(route('administrasi.rute-persetujuan.update'))->assertGone();
         $this->assertDatabaseCount('sops', 0);
     }
 
