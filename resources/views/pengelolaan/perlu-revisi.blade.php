@@ -33,11 +33,11 @@
                 <table class="table table-hover table-vcenter card-table">
                     <thead>
                         <tr>
-                            <th scope="col" class="ps-3">Dokumen SOP</th>
+                            <th scope="col" class="ps-3">Aksi</th>
+                            <th scope="col">Dokumen SOP</th>
                             <th scope="col">Unit Penyusun</th>
                             <th scope="col">Catatan Pemeriksa</th>
                             <th scope="col">Waktu Dikembalikan</th>
-                            <th scope="col" class="pe-3 text-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody id="revisionListBody"></tbody>

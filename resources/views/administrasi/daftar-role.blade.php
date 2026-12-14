@@ -20,51 +20,40 @@
 @endsection
 
 @section('content')
-    <div class="d-grid gap-3">
+    @php($roleContext = $fromMatrix ? ['from' => 'matrix'] : [])
+
+    <div class="d-grid gap-3" data-role-management>
         @if (session('status'))
             <div class="alert alert-success mb-0" role="status">{{ session('status') }}</div>
         @endif
 
-        <form class="card" method="post" action="{{ route('admin.roles.store', $fromMatrix ? ['from' => 'matrix'] : []) }}">
-            <div class="card-body">
-                @csrf
-                <label for="name" class="form-label">{{ __('Nama peran baru') }}</label>
-                <input class="form-control @error('name') is-invalid @enderror" id="name" name="name"
-                    maxlength="255" value="{{ old('name') }}" required>
-                @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                <x-button variant="primary" icon="plus" type="submit" class="mt-3">{{ __('Daftarkan Role') }}</x-button>
-            </div>
-        </form>
-
         <div class="card">
+            <header class="card-header d-flex justify-content-between gap-2">
+                <h2 class="card-title">{{ __('Peran') }}</h2>
+                <x-button class="btn-sm btn-icon d-none" data-role-open :data-role-action="route('admin.roles.store', $roleContext)"
+                    aria-haspopup="dialog" aria-controls="role-offcanvas" aria-label="{{ __('Tambah peran') }}" title="{{ __('Tambah peran') }}">
+                    @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
+                </x-button>
+            </header>
             <div class="table-responsive">
-                <table class="table table-vcenter card-table" aria-label="Peran terdaftar">
+                <table class="table table-vcenter card-table" aria-label="{{ __('Peran terdaftar') }}">
                     <thead>
                         <tr>
+                            <th scope="col" class="w-1">{{ __('Aksi') }}</th>
                             <th scope="col">{{ __('Peran Terdaftar') }}</th>
-                            <th scope="col" class="text-end">{{ __('Aksi') }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($roles as $role)
                             <tr>
-                                <th scope="row">{{ $role->name }}</th>
-                                <td class="text-end">
+                                <td>
                                     @if (in_array($role->name, \App\Models\User::ADMIN_ROLES, true))
                                         <span class="text-body-secondary">{{ __('Bawaan') }}</span>
                                     @else
-                                        <form method="post" action="{{ route('admin.roles.destroy', ['role' => $role] + ($fromMatrix ? ['from' => 'matrix'] : [])) }}"
-                                            data-confirm-title="{{ __('Hapus') }}"
-                                            data-confirm-detail="{{ __('Hapus peran ini? Pengguna dengan peran ini akan kehilangan izin yang berasal dari peran tersebut.') }}"
-                                            data-confirm-label="{{ __('Hapus') }}"
-                                            data-confirm-variant="danger"
-                                            data-confirm-icon="warning">
-                                            @csrf
-                                            @method('DELETE')
-                                            <x-button variant="danger" icon="trash" type="submit" :aria-label="'Hapus peran '.$role->name">{{ __('Hapus') }}</x-button>
-                                        </form>
+                                        @include('administrasi.aksi-peran')
                                     @endif
                                 </td>
+                                <th scope="row">{{ $role->name }}</th>
                             </tr>
                         @empty
                             <tr><td colspan="2">{{ __('Belum ada peran terdaftar.') }}</td></tr>
@@ -75,6 +64,7 @@
             @if ($roles->hasPages())
                 <div class="card-footer">{{ $roles->links('pagination::bootstrap-5') }}</div>
             @endif
+            @include('administrasi.editor-peran')
         </div>
     </div>
 @endsection

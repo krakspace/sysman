@@ -7,7 +7,7 @@
         <div class="card-body">
             <h2 id="verification-title" class="card-title">{{ $verification['title'] ?? 'SOP tanpa judul' }}</h2>
             <p class="text-secondary">{{ $verification['number'] }} &middot; Revisi {{ $verification['revision'] }}</p>
-            <span class="badge bg-success-lt mb-3">Persetujuan tercatat</span>
+            <x-status-badge tone="success" class="mb-3">Persetujuan tercatat</x-status-badge>
             <dl class="mb-0">
                 <dt>{{ $verification['stage'] === 'reviewer' ? 'Reviewer' : 'Establisher' }}</dt>
                 <dd>{{ $verification['name'] }}</dd>

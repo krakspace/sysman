@@ -1,5 +1,6 @@
 (() => {
     let replayingForm = null;
+    let confirming = false;
 
     function getTheme() {
         return document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
@@ -19,6 +20,7 @@
         }
 
         const result = await window.Swal.fire({
+            target: options.target || document.body,
             title,
             text: text || undefined,
             icon,
@@ -55,21 +57,29 @@
 
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (confirming) return;
 
-        const confirmed = await appConfirm({
-            title: source.confirmTitle,
-            detail: source.confirmDetail || '',
-            label: source.confirmLabel || '',
-            cancelText: source.confirmCancel || '',
-            variant: source.confirmVariant || 'primary',
-            icon: source.confirmIcon || '',
-        });
+        confirming = true;
+        let confirmed;
+        try {
+            confirmed = await appConfirm({
+                title: source.confirmTitle,
+                detail: source.confirmDetail || '',
+                label: source.confirmLabel || '',
+                cancelText: source.confirmCancel || '',
+                variant: source.confirmVariant || 'primary',
+                icon: source.confirmIcon || '',
+                target: form.closest('dialog[open], .modal.show'),
+            });
+        } finally {
+            confirming = false;
+        }
 
         if (!confirmed || !form.isConnected) {
             return;
         }
 
-        if (submitter && (submitter.closest('form') !== form || submitter.disabled)) {
+        if (submitter && (submitter.form !== form || submitter.disabled)) {
             return;
         }
 

@@ -9,7 +9,7 @@
                 return saved;
             }
         } catch {
-            // Storage may be unavailable in restricted contexts.
+            return root.dataset.bsTheme || 'light';
         }
 
         return 'light';
@@ -50,6 +50,14 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         syncButtons(root.getAttribute('data-bs-theme') || initialTheme);
+    });
+
+    window.addEventListener('storage', (event) => {
+        if (event.key === storageKey || event.key === null) syncButtons(applyTheme(readTheme()));
+    });
+
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) syncButtons(applyTheme(readTheme()));
     });
 
     document.addEventListener('click', (event) => {

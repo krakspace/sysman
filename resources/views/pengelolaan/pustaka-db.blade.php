@@ -41,21 +41,33 @@
         </div>
         <div class="table-responsive" tabindex="0" role="region" aria-label="{{ __('Daftar SOP') }}">
             <table class="table card-table">
-                <thead><tr><th scope="col">{{ __('Judul') }}</th><th scope="col">{{ __('Nomor') }}</th><th scope="col">{{ __('Organisasi') }}</th><th scope="col">{{ __('Revisi') }}</th><th scope="col">{{ __('Status') }}</th><th scope="col">{{ __('Aksi') }}</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th scope="col">{{ __('Aksi') }}</th>
+                        <th scope="col">{{ __('Judul') }}</th>
+                        <th scope="col">{{ __('Nomor') }}</th>
+                        <th scope="col">{{ __('Organisasi') }}</th>
+                        <th scope="col">{{ __('Revisi') }}</th>
+                        <th scope="col">{{ __('Status') }}</th>
+                    </tr>
+                </thead>
                 <tbody>
                     @forelse ($versions as $version)
                         <tr>
-                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? 'SOP tanpa judul' }}</a></td>
-                            <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
-                            <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
-                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $version->id)">{{ __('Pratinjau PDF') }}</x-button>
+                                    <x-action-button class="btn-sm" icon="file-type-pdf" label="Pratinjau PDF" aria-haspopup="dialog"
+                                        :data-published-preview="route('pustaka.detail', $version->id)" />
                                     @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
-                                        <x-button class="btn-sm" :href="route('pustaka.detail', $version->id).'#tindak-lanjut'">{{ __('Tindak lanjut SOP') }}</x-button>
+                                        <x-action-button class="btn-sm" icon="file-pencil" label="Tindak lanjut SOP"
+                                            :href="route('pustaka.detail', $version->id).'#tindak-lanjut'" />
                                     @endif
                                 </div>
                             </td>
+                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? 'SOP tanpa judul' }}</a></td>
+                            <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
+                            <td>{{ $version->revision }}</td>
+                            <td><x-status-badge :status="$version->document_status" /></td>
                         </tr>
                     @empty
                         <tr><td colspan="6">Dokumen tidak ditemukan.</td></tr>

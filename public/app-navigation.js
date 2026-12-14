@@ -16,9 +16,17 @@
         let rendering = Promise.resolve();
         let pending;
         let submission;
+        const pageTabs = mountPageTabs(menu, changeTab);
 
-        history.replaceState({ ...history.state, sysmanPage: { documentId, entry: currentEntry } }, '');
+        history.replaceState({ ...history.state, sysmanPage: { documentId, entry: currentEntry, tabId: pageTabs?.activeId } }, '');
         history.scrollRestoration = 'manual';
+
+        function openRequestedModal() {
+            const modal = main.querySelector('[data-app-modal][data-modal-open]');
+            if (modal) window.tabler?.Modal?.getOrCreateInstance(modal).show();
+        }
+
+        openRequestedModal();
 
         async function updateStyles(page, url, signal) {
             const previous = [...document.querySelectorAll(stylesSelector)];
@@ -92,18 +100,18 @@
             if (failed) throw failed.reason;
         }
 
-        function recordNavigation(url, historyEntry) {
+        function recordNavigation(url, historyEntry, tabId = pageTabs?.activeId) {
             if (historyEntry === undefined) {
                 historyEntry = ++nextEntry;
-                history.pushState({ sysmanPage: { documentId, entry: historyEntry } }, '', url);
-            } else if (url.href !== location.href) {
-                history.replaceState(history.state, '', url);
+                history.pushState({ sysmanPage: { documentId, entry: historyEntry, tabId } }, '', url);
+            } else if (url.href !== location.href || history.state?.sysmanPage?.tabId !== tabId) {
+                history.replaceState({ ...history.state, sysmanPage: { documentId, entry: historyEntry, tabId } }, '', url);
             }
             currentEntry = historyEntry;
             currentPath = url.pathname;
         }
 
-        async function showPage(page, url, signal, historyEntry) {
+        async function showPage(page, url, signal, historyEntry, tabChange) {
             signal.throwIfAborted();
             const nextMain = page.getElementById('app-main');
             const nextMenu = page.getElementById('sidebar-nav');
@@ -117,7 +125,7 @@
             await updateStyles(page, url, signal);
             signal.throwIfAborted();
 
-            recordNavigation(url, historyEntry);
+            recordNavigation(url, historyEntry, tabChange?.id);
 
             const sources = [...nextMain.querySelectorAll('script'), ...nextScripts.querySelectorAll('script')];
             sources.forEach(script => script.remove());
@@ -127,12 +135,19 @@
             window.appPageSignal = pageLifetime.signal;
 
             document.title = page.title;
+            pageTabs?.show(url, tabChange);
+            for (const modal of main.querySelectorAll('[data-app-modal]')) {
+                const instance = window.tabler?.Modal?.getInstance(modal);
+                instance?.hide();
+                instance?.dispose();
+            }
             main.replaceChildren(...nextMain.childNodes);
             menu.querySelectorAll('.sidebar-submenu').forEach(item => window.tabler?.Collapse?.getInstance(item)?.dispose());
             menu.replaceChildren(...nextMenu.childNodes);
             pageScripts.replaceChildren(...nextScripts.childNodes);
             document.dispatchEvent(new Event('app:page-changed'));
             await runScripts(sources, url);
+            openRequestedModal();
         }
 
         function responseUrl(response, requestedUrl) {
@@ -142,14 +157,14 @@
             return url;
         }
 
-        async function renderResponse(response, url, signal, historyEntry, submitted = false) {
+        async function renderResponse(response, url, signal, historyEntry, submitted = false, tabChange) {
             if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html') ||
                 response.headers.get('Content-Disposition')?.includes('attachment')) {
                 throw new Error('The response is not a page.');
             }
 
             const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const render = rendering.then(() => showPage(page, url, signal, historyEntry));
+            const render = rendering.then(() => showPage(page, url, signal, historyEntry, tabChange));
             rendering = render.catch(() => {});
             await render;
             signal.throwIfAborted();
@@ -160,7 +175,7 @@
                 return;
             }
 
-            if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
+            if (!tabChange?.focus && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
             const anchor = url.hash && document.getElementById(decodeURIComponent(url.hash.slice(1)));
             if (anchor) {
                 anchor.scrollIntoView();
@@ -170,7 +185,19 @@
             window.scrollTo({ ...scroll, behavior: 'instant' });
         }
 
-        async function navigate(url, historyEntry) {
+        function changeTab(url, tabChange) {
+            if (submission || main.querySelector('[aria-busy="true"]:is(form, [data-partinjau-editor])')) return;
+            if (tabChange.id === pageTabs.activeId && url.href === location.href) {
+                pending?.abort();
+                if (tabChange.focus) pageTabs.focus(tabChange.id);
+                return;
+            }
+            if (!main.dispatchEvent(new Event('app:before-tab-change', { cancelable: true }))) return;
+            navigate(url, undefined, tabChange);
+        }
+
+        async function navigate(url, historyEntry, tabChange) {
+            if (history.state?.sysmanPage?.entry === currentEntry) pageTabs?.remember();
             pending?.abort();
             const request = new AbortController();
             const { signal } = request;
@@ -179,12 +206,13 @@
             try {
                 const navigation = { url, signal, update: null };
                 main.dispatchEvent(new CustomEvent('app:before-navigate', { detail: navigation }));
-                if (navigation.update) {
+                if (navigation.update && (!tabChange || tabChange.id === pageTabs?.activeId)) {
                     const updated = await navigation.update();
                     signal.throwIfAborted();
                     if (updated) {
                         scrollPositions.set(currentEntry, { left: window.scrollX, top: window.scrollY });
-                        recordNavigation(url, historyEntry);
+                        recordNavigation(url, historyEntry, tabChange?.id);
+                        pageTabs?.show(url, tabChange);
                         return;
                     }
                     if (historyEntry === undefined) return;
@@ -196,7 +224,7 @@
                     cache: 'no-store',
                     signal,
                 });
-                await renderResponse(response, responseUrl(response, url), signal, historyEntry);
+                await renderResponse(response, responseUrl(response, url), signal, historyEntry, false, tabChange);
             } catch {
                 if (signal.aborted) return;
                 if (url.href === location.href) location.reload();
@@ -219,6 +247,7 @@
         }
 
         async function submitForm(form, submitter, url, body) {
+            pageTabs?.remember();
             pending?.abort();
             const request = new AbortController();
             const { signal } = request;
@@ -322,6 +351,10 @@
 
             event.preventDefault();
             if (submission) return;
+            if (pageTabs && link.closest('#app-sidebar, .app-navbar')) {
+                pageTabs.open(url);
+                return;
+            }
             if (url.href === location.href && currentEntry === history.state?.sysmanPage?.entry) {
                 pending?.abort();
                 return;
@@ -332,7 +365,8 @@
         window.addEventListener('popstate', (event) => {
             const entry = event.state?.sysmanPage;
             if (entry?.documentId === documentId && entry.entry !== currentEntry) {
-                navigate(new URL(location.href), entry.entry);
+                const tabChange = pageTabs?.has(entry.tabId) ? { id: entry.tabId } : undefined;
+                navigate(new URL(location.href), entry.entry, tabChange);
                 return;
             }
 
@@ -340,4 +374,154 @@
             if (location.pathname !== currentPath) location.reload();
         });
     });
+
+    function mountPageTabs(menu, changeTab) {
+        const bar = document.getElementById('app-page-tabs');
+        if (!bar) return null;
+
+        const list = bar.querySelector('ul');
+        const menuButton = bar.querySelector('.app-page-tabs__add');
+        const homeUrl = new URL(menu.querySelector('a[href]').href);
+        const storageKey = `sysman.page-tabs.${document.getElementById('app-main').dataset.appUser}`;
+        const tabs = readTabs();
+        let activeId;
+
+        function readTabs() {
+            try {
+                const saved = JSON.parse(sessionStorage.getItem(storageKey));
+                if (Array.isArray(saved)) {
+                    return new Map(saved.filter(tab => typeof tab?.id === 'string' && tab.id.startsWith('/') &&
+                        typeof tab.title === 'string' && typeof tab.href === 'string' &&
+                        URL.canParse(tab.href) && new URL(tab.href).origin === location.origin).map(tab => [tab.id, tab]));
+                }
+            } catch {
+                // Tabs still work for the current document when storage is unavailable.
+            }
+            return new Map();
+        }
+
+        function persist() {
+            try {
+                sessionStorage.setItem(storageKey, JSON.stringify([...tabs.values()]));
+            } catch {
+                // Keep the in-memory tabs active.
+            }
+        }
+
+        function focus(id) {
+            const link = [...list.querySelectorAll('a')].find(item => item.dataset.tabId === id);
+            link?.focus({ preventScroll: true });
+            link?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+
+        function render(focusId) {
+            const items = [...tabs.values()].map(tab => {
+                const item = document.createElement('li');
+                const link = document.createElement('a');
+                const close = document.createElement('button');
+                item.className = 'app-page-tabs__item';
+                link.href = tab.href;
+                link.dataset.tabId = tab.id;
+                link.textContent = tab.title;
+                link.title = tab.title;
+                if (tab.id === activeId) link.setAttribute('aria-current', 'page');
+                item.append(link);
+                if (tabs.size > 1 || new URL(tab.href).pathname !== homeUrl.pathname) {
+                    close.type = 'button';
+                    close.dataset.tabId = tab.id;
+                    close.textContent = '×';
+                    close.setAttribute('aria-label', `Tutup tab ${tab.title}`);
+                    item.append(close);
+                }
+                return item;
+            });
+            list.replaceChildren(...items);
+            if (focusId) focus(focusId);
+            else list.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+
+        function remember() {
+            const tab = tabs.get(activeId);
+            if (tab && tab.href !== location.href) {
+                tab.href = location.href;
+                persist();
+            }
+        }
+
+        function show(url, change = { id: activeId }) {
+            const title = document.title.replace(/ \| Sistem Management$/, '').trim();
+            activeId = change.id ?? url.pathname;
+            tabs.set(activeId, { id: activeId, title, href: url.href });
+            if (change.closeId && change.closeId !== activeId) tabs.delete(change.closeId);
+            persist();
+            render(change.focus ? activeId : undefined);
+        }
+
+        function close(id) {
+            const ids = [...tabs.keys()];
+            const index = ids.indexOf(id);
+            const next = tabs.get(ids[index + 1] ?? ids[index - 1]);
+            if (id !== activeId) {
+                tabs.delete(id);
+                persist();
+                render(next?.id);
+            } else if (next || location.pathname !== homeUrl.pathname) {
+                changeTab(next ? new URL(next.href) : homeUrl, { id: next?.id ?? homeUrl.pathname, closeId: id, focus: true });
+            }
+        }
+
+        list.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const control = event.target.closest('[data-tab-id]');
+            const tab = tabs.get(control?.dataset.tabId);
+            if (!tab) return;
+            event.preventDefault();
+            if (control.matches('button')) close(tab.id);
+            else changeTab(tab.id === activeId ? new URL(location.href) : new URL(tab.href), { id: tab.id, focus: true });
+        });
+
+        list.addEventListener('keydown', event => {
+            const link = event.target.closest('a[data-tab-id]');
+            if (!link) return;
+            const ids = [...tabs.keys()];
+            const index = ids.indexOf(link.dataset.tabId);
+            let target;
+            switch (event.key) {
+                case 'ArrowLeft': target = ids[(index - 1 + ids.length) % ids.length]; break;
+                case 'ArrowRight': target = ids[(index + 1) % ids.length]; break;
+                case 'Home': target = ids[0]; break;
+                case 'End': target = ids.at(-1); break;
+                case 'Delete':
+                    event.preventDefault();
+                    close(link.dataset.tabId);
+                    return;
+                default: return;
+            }
+            event.preventDefault();
+            focus(target);
+        });
+
+        menuButton.addEventListener('click', () => {
+            const toggle = document.getElementById('sidebar-toggle');
+            if (toggle.getAttribute('aria-expanded') === 'false') toggle.click();
+            else (menu.querySelector('[aria-current="page"]:not(.collapse:not(.show) *)') ?? menu.querySelector('a[href]')).focus();
+        });
+
+        const url = new URL(location.href);
+        const existing = [...tabs.values()].find(tab => tab.href === url.href);
+        bar.hidden = false;
+        show(url, { id: existing?.id ?? url.pathname });
+        window.addEventListener('pagehide', remember);
+
+        return {
+            get activeId() { return activeId; },
+            focus, remember, show,
+            has: id => tabs.has(id),
+            open(url) {
+                const tab = tabs.get(url.pathname) ?? [...tabs.values()].find(item => new URL(item.href).pathname === url.pathname);
+                const destination = tab?.id === activeId ? new URL(location.href) : (tab ? new URL(tab.href) : url);
+                changeTab(destination, { id: tab?.id ?? url.pathname });
+            },
+        };
+    }
 })();

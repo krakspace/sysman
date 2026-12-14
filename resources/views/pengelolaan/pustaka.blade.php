@@ -43,6 +43,7 @@
             <table class="table table-hover table-vcenter card-table">
                 <thead>
                     <tr>
+                        <th scope="col">Aksi</th>
                         <th scope="col" class="ps-3">Dokumen</th>
                         <th scope="col">Unit</th>
                         <th scope="col">Tanggal efektif</th>
@@ -50,29 +51,28 @@
                         @if ($filter === 'tidak-berlaku')
                             <th scope="col">Catatan</th>
                         @endif
-                        <th scope="col">Aksi</th>
                     </tr>
                 </thead>
                 <tbody id="catalogRows">
                     @foreach ($documents as $id => $document)
                         <tr>
+                            <td>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <x-action-button class="btn-sm" icon="file-description" label="Detail versi" :href="$document['detailUrl']" />
+                                    @if (isset($document['parentId']))
+                                        <x-action-button class="btn-sm" icon="history" label="Versi sebelumnya" :data-catalog-parent="$id" />
+                                    @endif
+                                </div>
+                            </td>
                             <td class="ps-3 py-3"><strong>{{ $document['title'] }}</strong>
                                 <div class="small text-muted">{{ $document['number'] }} · Revisi {{ $document['revision'] }}</div>
                             </td>
                             <td>{{ $document['unit'] }}</td>
                             <td>{{ $document['effective'] }}</td>
-                            <td><span class="badge {{ $filter === 'berlaku' ? 'bg-success-lt' : 'bg-secondary-lt' }}">{{ $document['status'] }}</span></td>
+                            <td><x-status-badge :status="$document['status']" /></td>
                             @if ($filter === 'tidak-berlaku')
                                 <td class="sop-note">{{ $document['statusNote'] ?? '—' }}</td>
                             @endif
-                            <td>
-                                <div class="d-flex flex-wrap gap-2">
-                                    <x-button class="btn-sm" :href="$document['detailUrl']">Detail versi</x-button>
-                                    @if (isset($document['parentId']))
-                                        <x-button class="btn-sm" :data-catalog-parent="$id">Versi sebelumnya</x-button>
-                                    @endif
-                                </div>
-                            </td>
                         </tr>
                     @endforeach
                     <tr id="catalogEmpty" @if ($documents->isNotEmpty()) hidden @endif>

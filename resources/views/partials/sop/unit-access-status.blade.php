@@ -19,18 +19,18 @@
         <ul class="list-group">
             @forelse ($unitAccess['invitations'] as $invitation)
                 @php
-                    [$label, $badge] = match ($invitation['status']) {
-                        'PENDING' => ['Menunggu persetujuan', 'bg-warning-lt'],
-                        'APPROVED' => ['Disetujui · akses aktif', 'bg-success-lt'],
-                        'REJECTED' => ['Ditolak', 'bg-danger-lt'],
-                        'CANCELLED' => ['Dibatalkan', 'bg-secondary-lt'],
-                        default => ['Status belum tersedia', 'bg-secondary-lt'],
+                    [$label, $tone] = match ($invitation['status']) {
+                        'PENDING' => ['Menunggu persetujuan', 'neutral'],
+                        'APPROVED' => ['Disetujui · akses aktif', 'success'],
+                        'REJECTED' => ['Ditolak', 'danger'],
+                        'CANCELLED' => ['Dibatalkan', 'neutral'],
+                        default => ['Status belum tersedia', 'neutral'],
                     };
                 @endphp
                 <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
                         <div class="fw-semibold text-break">{{ $invitation['organization_name'] }}</div>
-                        <span class="badge {{ $badge }}">{{ $label }}</span>
+                        <x-status-badge :tone="$tone">{{ $label }}</x-status-badge>
                     </div>
                     @if ($invitation['status'] === 'PENDING' && ($invitation['can_approve'] ?? false) === true && filled($invitation['approve_url'] ?? null))
                         <form method="post" action="{{ $invitation['approve_url'] }}" data-unit-invitation-approval>

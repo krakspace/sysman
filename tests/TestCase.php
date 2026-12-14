@@ -4,11 +4,20 @@ namespace Tests;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Services\LoginCaptcha;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    /** @return array{email: string, password: string, captcha_id: string, captcha: string} */
+    protected function loginPayloadWithCaptchaStub(string $email, string $password): array
+    {
+        $this->partialMock(LoginCaptcha::class)->shouldReceive('verify')->once()->andReturn(true);
+
+        return ['email' => $email, 'password' => $password, 'captcha_id' => str_repeat('A', 32), 'captcha' => 'H7B3M5'];
+    }
+
     protected function previewApproval(string $version): array
     {
         $response = $this->getJson(route('sop.submissions.preview', $version))->assertOk()

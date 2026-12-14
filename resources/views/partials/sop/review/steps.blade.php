@@ -3,14 +3,14 @@
         <li>
             Reviewer {{ $step->position }} · {{ $step->name }}
             @if ($step->initialed_at)
-                <span class="badge bg-success-lt">{{ $editors->containsStrict($step->reviewer_id) ? 'Diedit dan disetujui' : 'Disetujui' }}</span>
+                <x-status-badge tone="success">{{ $editors->containsStrict($step->reviewer_id) ? 'Diedit dan disetujui' : 'Disetujui' }}</x-status-badge>
             @elseif ($status === 'IN_REVIEW' && $current?->position === $step->position)
-                <span class="badge bg-blue-lt">Sedang memeriksa</span>
+                <x-status-badge tone="info">Sedang memeriksa</x-status-badge>
             @else
-                <span class="badge bg-secondary-lt">Menunggu</span>
+                <x-status-badge>Menunggu</x-status-badge>
             @endif
             @if (! $step->initialed_at && $editors->containsStrict($step->reviewer_id))
-                <span class="badge bg-yellow-lt">Diedit</span>
+                <x-status-badge tone="info">Diedit</x-status-badge>
             @endif
         </li>
     @endforeach
@@ -18,19 +18,19 @@
         <li>
             Establisher {{ $step->position }} · {{ $step->name }}
             @if ($step->approved_at !== null)
-                <span class="badge bg-success-lt">Sudah menyetujui</span>
+                <x-status-badge tone="success">Sudah menyetujui</x-status-badge>
             @else
-                <span class="badge bg-secondary-lt">{{ match ($status) {
+                <x-status-badge :tone="$status === 'NEEDS_REVISION' ? 'warning' : 'neutral'">{{ match ($status) {
                     'WAITING_ESTABLISHMENT' => 'Menunggu penetapan',
                     'NEEDS_REVISION' => 'Menunggu revisi',
                     default => 'Menunggu review',
-                } }}</span>
+                } }}</x-status-badge>
             @endif
         </li>
     @endforeach
 </ol>
 @if ($status === 'NEEDS_REVISION')
-    <span class="badge bg-warning-lt">Perlu revisi oleh Drafter</span>
+    <x-status-badge tone="warning">Perlu revisi oleh Drafter</x-status-badge>
 @elseif ($reviewSteps->isEmpty())
-    <span class="text-secondary">Belum ada Reviewer yang ditetapkan</span>
+    <x-status-badge>Belum ada Reviewer yang ditetapkan</x-status-badge>
 @endif

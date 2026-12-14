@@ -1,5 +1,5 @@
-<nav class="mb-2" aria-label="Breadcrumb">
-    <ol class="breadcrumb breadcrumb-arrows flex-wrap mb-0">
+<nav class="app-breadcrumbs" aria-label="Breadcrumb">
+    <ol class="breadcrumb breadcrumb-arrows justify-content-end flex-wrap mb-0">
         @foreach ($breadcrumbs as $crumb)
             <li @class(['breadcrumb-item', 'active' => $loop->last])>
                 @if ($loop->last)

@@ -4,9 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') | {{ __('Sistem Management') }}</title>
-    @include('partials.tabler')
-    <link rel="stylesheet" href="{{ asset('app-shell.css') }}" data-app-shell-style>
-    @stack('styles')
     @php
         $i18nStrings = [
             'confirmTitle' => __('Apakah Anda yakin?'),
@@ -15,6 +12,8 @@
             'close' => __('Tutup'),
             'lightMode' => __('Mode terang'),
             'darkMode' => __('Mode gelap'),
+            'openSidebar' => __('Buka sidebar'),
+            'closeSidebar' => __('Tutup sidebar'),
         ];
     @endphp
     <script>
@@ -23,6 +22,9 @@
     </script>
     <script src="{{ asset('app-theme.js') }}?v={{ filemtime(public_path('app-theme.js')) }}"></script>
     <script src="{{ asset('app-shell.js') }}?v={{ filemtime(public_path('app-shell.js')) }}"></script>
+    @include('partials.tabler', ['versionTheme' => true])
+    <link rel="stylesheet" href="{{ asset('app-shell.css') }}?v={{ filemtime(public_path('app-shell.css')) }}" data-app-shell-style>
+    @stack('styles')
     <script defer src="{{ asset('vendor/sweetalert2/sweetalert2.all.min.js') }}"></script>
     <script defer src="{{ asset('app-confirm.js') }}?v={{ filemtime(public_path('app-confirm.js')) }}"></script>
     <script defer src="{{ asset('form-input.js') }}"></script>
@@ -36,6 +38,15 @@
 
         <div class="page-wrapper">
             @include('partials.header')
+
+            @auth('web')
+                <nav id="app-page-tabs" class="app-page-tabs d-print-none" aria-label="Tab halaman" hidden>
+                    <ul class="app-page-tabs__list list-unstyled mb-0"></ul>
+                    <button class="app-page-tabs__add" type="button" aria-label="Buka halaman dari menu" title="Buka halaman dari menu">
+                        <span aria-hidden="true">+</span>
+                    </button>
+                </nav>
+            @endauth
 
             <main class="flex-fill" id="app-main" tabindex="-1"
                 data-app-session="{{ csrf_token() }}" data-app-user="{{ Auth::guard('web')->id() }}">
@@ -56,10 +67,9 @@
 
                 <header class="page-header app-page-header">
                     <div class="container-xl">
-                        @yield('breadcrumbs')
-                        @section('page-heading')
-                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                                <div class="text-break">
+                        <div class="app-page-heading">
+                            <div class="app-page-heading__title text-break">
+                                @section('page-heading')
                                     @hasSection('heading')
                                         <h1 class="page-title">@yield('heading')</h1>
                                     @else
@@ -68,12 +78,17 @@
                                     @hasSection('description')
                                         <p class="text-secondary mb-0 mt-1">@yield('description')</p>
                                     @endif
-                                </div>
-                                @hasSection('page-actions')
-                                    <div class="btn-list">@yield('page-actions')</div>
-                                @endif
+                                @show
                             </div>
-                        @show
+                            @if (View::hasSection('breadcrumbs') || View::hasSection('page-actions'))
+                                <div class="app-page-heading__tools">
+                                    @yield('breadcrumbs')
+                                    @hasSection('page-actions')
+                                        <div class="btn-list justify-content-end">@yield('page-actions')</div>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
                     </div>
                 </header>
 

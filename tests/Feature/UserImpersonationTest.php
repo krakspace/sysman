@@ -29,7 +29,7 @@ class UserImpersonationTest extends TestCase
         $target->assignRole($role);
 
         $this->get(route('admin.users.index'))->assertRedirect(route('account.login'));
-        $this->post(route('account.login.store'), ['email' => $admin->email, 'password' => 'password'])
+        $this->post(route('account.login.store'), $this->loginPayloadWithCaptchaStub($admin->email, 'password'))
             ->assertRedirect(route('admin.users.index'));
         Auth::guard('web')->forgetUser();
         $this->get(route('admin.users.index'))->assertOk()->assertSeeText('Target Account');
@@ -90,7 +90,7 @@ class UserImpersonationTest extends TestCase
         $password = 'Test-Password-1234';
         $admin = $this->seedSuperAdminWithPassword($password);
 
-        $this->post(route('account.login.store'), ['email' => $admin->email, 'password' => $password])
+        $this->post(route('account.login.store'), $this->loginPayloadWithCaptchaStub($admin->email, $password))
             ->assertRedirect(route('dashboard'));
         $this->get(route('admin.users.index'))->assertOk();
     }

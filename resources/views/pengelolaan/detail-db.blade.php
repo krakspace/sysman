@@ -16,7 +16,7 @@
             <dt>Nomor SOP</dt><dd>{{ $document->number }}</dd>
             <dt>Revisi</dt><dd>{{ $document->revision }}</dd>
             <dt>Organisasi</dt><dd>{{ ($document->organization_name ?? null) ?: ($organizationNames[$document->organization_code ?? $document->organization_id] ?? $document->organization_code ?? $document->organization_id) }}</dd>
-            <dt>Status</dt><dd>{{ $document->document_status }}</dd>
+            <dt>Status</dt><dd><x-status-badge :status="$document->document_status" /></dd>
             <dt>Tanggal efektif</dt><dd>{{ $document->effective_date }}</dd>
         </dl>
         <h2>Isi SOP</h2>
@@ -36,7 +36,7 @@
                 <ul class="list-group list-group-flush">
                     @foreach ($approvals as $approval)
                         <li class="list-group-item px-0">
-                            <span class="badge bg-green-lt">{{ $approval['action'] }}</span>
+                            <x-status-badge tone="success">{{ $approval['action'] }}</x-status-badge>
                             <strong>{{ $approval['name'] }}</strong>
                             @if (filled($approval['job_title']))
                                 &middot; {{ $approval['job_title'] }}
@@ -88,7 +88,7 @@
         <h2>Riwayat versi</h2>
         <ul>
             @foreach ($history as $version)
-                <li><a href="{{ route('pustaka.detail', $version->id) }}">Revisi {{ $version->revision }} · {{ $version->title }}</a> ({{ $version->document_status }})</li>
+                <li><a href="{{ route('pustaka.detail', $version->id) }}">Revisi {{ $version->revision }} · {{ $version->title }}</a> <x-status-badge :status="$version->document_status" /></li>
             @endforeach
         </ul>
     </div></div>

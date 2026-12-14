@@ -384,11 +384,11 @@
     const rev = normalizeRevision(data.revision);
     if (!activeRecordId && pageMode === "draft") {
       badge.textContent = "Draf Baru · Revisi " + rev;
-      badge.className = "badge bg-success-lt text-success";
+      badge.dataset.statusTone = "neutral";
     } else {
       const prefix = data.number?.trim() ? data.number.trim() + " · " : "";
       badge.textContent = prefix + "Revisi " + rev;
-      badge.className = "badge bg-primary-lt text-primary";
+      badge.dataset.statusTone = "info";
     }
   }
 
@@ -840,10 +840,18 @@
     return row;
   }
 
-  function makeButton(label, handler, variant = "default") {
+  function makeButton(label, handler, variant = "default", iconName = null) {
     const template = get("sop-button-" + variant);
     const button = template.content.firstElementChild.cloneNode(true);
-    button.textContent = label;
+    if (iconName) {
+      const icon = get("sop-action-" + iconName).content.firstElementChild.cloneNode(true);
+      button.classList.add("btn-icon");
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.append(icon);
+    } else {
+      button.textContent = label;
+    }
     button.addEventListener("click", handler);
     return button;
   }
@@ -869,6 +877,14 @@
     return cell;
   }
 
+  function statusBadge(label, tone = "neutral") {
+    const badge = document.createElement("span");
+    badge.className = "badge app-status-badge";
+    badge.dataset.statusTone = tone;
+    badge.textContent = label;
+    return badge;
+  }
+
   function setDraftUrl(id) {
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("edit", id);
@@ -879,9 +895,12 @@
   function showDraftEditor(heading, id) {
     hasUnsavedDraftChanges = false;
     hasDraftConflict = false;
+    get("draftListTitle").hidden = true;
+    get("newDraftBtn").hidden = true;
     get("draftListView").hidden = true;
     get("draftSubmitted").hidden = true;
     get("draftEditorView").hidden = false;
+    get("draftEditorHeading").hidden = false;
     get("draftEditorHeading").textContent = heading;
     get("save").textContent = id ? "Tersimpan di browser" : "Perubahan disimpan otomatis di browser";
     get("save").classList.remove("text-danger");
@@ -893,7 +912,10 @@
     activeRecordId = null;
     hasUnsavedDraftChanges = false;
     hasDraftConflict = false;
+    get("draftEditorHeading").hidden = true;
     get("draftEditorView").hidden = true;
+    get("draftListTitle").hidden = false;
+    get("newDraftBtn").hidden = false;
     get("draftListView").hidden = false;
     setDraftUrl(null);
     renderDraftList();
@@ -1128,16 +1150,19 @@
       const { status, note } = reviewDecision(record, reviewer);
       const item = document.createElement("li");
       const line = document.createElement("div");
-      line.className = "d-flex align-items-start gap-2";
-      const box = document.createElement("span");
-      box.className = "sop-review-status";
-      box.dataset.decision = status;
-      box.setAttribute("role", "img");
+      line.className = "d-flex flex-wrap align-items-center gap-2";
       const stateLabel = status === reviewStatus.Pending && record.status !== sopStatus.in_review
         ? "Belum diperiksa" : reviewLabels[status] ?? "Status " + status;
-      box.setAttribute("aria-label", stateLabel);
+      const tone = {
+        [reviewStatus.Approved]: "success",
+        [reviewStatus.Revision]: "warning",
+        [reviewStatus.Rejected]: "danger"
+      }[status];
+      const box = statusBadge(stateLabel, tone);
+      box.classList.add("sop-review-status");
+      box.dataset.decision = status;
       const glyph = icons.querySelector('[data-status="' + status + '"]');
-      if (glyph) box.append(glyph.cloneNode(true));
+      if (glyph) box.prepend(glyph.cloneNode(true));
       const label = document.createElement("span");
       const name = reviewerDisplayName(reviewer);
       label.textContent = reviewer.role && reviewer.role !== name ? name + " · " + reviewer.role : name;
@@ -1190,18 +1215,18 @@
     for (const item of filtered) {
       const tr = document.createElement("tr");
       const actions = document.createElement("div");
-      actions.className = "d-flex gap-2 flex-wrap justify-content-end";
-      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data)));
+      actions.className = "d-flex gap-2 flex-wrap";
+      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data), "default", "file-type-pdf"));
       if (get("decisionDialog") && decisionReviewer(item)) {
         actions.append(makeButton("Beri keputusan",
-          () => openReviewDecision(item), "primary"));
+          () => openReviewDecision(item), "primary", "shield-check"));
       }
       tr.append(
-        tableCell(documentTitle(item.data), "ps-3 py-3"),
+        tableCell(actions, "ps-3"),
+        tableCell(documentTitle(item.data), "py-3"),
         tableCell(item.data.unit || "—", "small"),
         tableCell(reviewChecklist(item), "py-3"),
-        tableCell(formatTimestamp(item.submittedAt || item.updatedAt), "small text-muted text-nowrap"),
-        tableCell(actions, "pe-3")
+        tableCell(formatTimestamp(item.submittedAt || item.updatedAt), "small text-muted text-nowrap")
       );
       tbody.append(tr);
     }
@@ -1238,13 +1263,13 @@
       reviewer.className = "small text-muted mt-1";
       reviewer.textContent = item.revisionNote?.reviewer || "Pemeriksa";
       notes.append(reviewer);
-      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary");
+      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary", "file-pencil");
       tr.append(
-        tableCell(documentTitle(item.data), "ps-3 py-3"),
+        tableCell(revise, "ps-3"),
+        tableCell(documentTitle(item.data), "py-3"),
         tableCell(item.data.unit || "—", "small"),
         tableCell(notes, "py-3"),
-        tableCell(formatTimestamp(item.revisionNote?.returnedAt || item.updatedAt), "small text-muted text-nowrap"),
-        tableCell(revise, "pe-3 text-end")
+        tableCell(formatTimestamp(item.revisionNote?.returnedAt || item.updatedAt), "small text-muted text-nowrap")
       );
       tbody.append(tr);
     }
@@ -1439,11 +1464,9 @@
       if (![itemData.title, itemData.number, itemData.unit].join(" ").toLowerCase().includes(query)) continue;
       const row = document.createElement("tr");
       row.dataset.localVersion = item.id;
-      const badge = document.createElement("span");
-      badge.className = "badge " + (active ? "bg-success-lt" : "bg-secondary-lt");
-      badge.textContent = status;
+      const badge = statusBadge(status, active ? "success" : item.status === sopStatus.revoked ? "danger" : "neutral");
       row.append(
-        tableCell(documentTitle(itemData), "ps-3 py-3"),
+        tableCell(documentTitle(itemData), "py-3"),
         tableCell(itemData.unit || "—"),
         tableCell(formatTimestamp(item.effectiveAt)),
         tableCell(badge)
@@ -1454,11 +1477,11 @@
       }
       const actions = document.createElement("div");
       actions.className = "d-flex flex-wrap gap-2";
-      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(itemData)));
+      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(itemData), "default", "file-type-pdf"));
       if (item.parentId) {
-        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item)));
+        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item), "default", "history"));
       }
-      row.append(tableCell(actions));
+      row.prepend(tableCell(actions, "ps-3"));
       tbody.insertBefore(row, empty);
     }
     empty.hidden = tbody.rows.length > 1;
@@ -2028,8 +2051,11 @@
     const pdfLink = find("pdf-link");
     const timeline = find("timeline");
     const edit = find("edit");
+    const editLabel = edit.querySelector("[data-action-label]");
+    const editIcon = edit.querySelector("svg");
     const editor = find("editor");
     const save = find("save");
+    const saveLabel = save.querySelector("[data-action-label]");
     const approve = find("approval");
     const approvalPanel = root.querySelector("[data-approval-inline]");
     let inlineApproval;
@@ -2043,6 +2069,7 @@
     let detailsTrigger;
     let searchTimer;
     let editForm;
+    let initialEditValues;
     let approvalPreview;
     let pdfUrl;
     let saving = false;
@@ -2083,11 +2110,36 @@
       approve.hidden = true;
     }
 
+    function editValues() {
+      return JSON.stringify([...new FormData(editor.querySelector("form"))]);
+    }
+
+    function hasUnsavedEdits() {
+      return initialEditValues !== undefined && editValues() !== initialEditValues;
+    }
+
+    function confirmDiscardEdits() {
+      return !hasUnsavedEdits() || window.confirm("Buang perubahan SOP yang belum disimpan?");
+    }
+
+    function warnBeforeUnload(event) {
+      if (!hasUnsavedEdits()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+
+    root.closest("#app-main")?.addEventListener("app:before-tab-change", (event) => {
+      if (inlineApproval?.isBusy() || !confirmDiscardEdits()) event.preventDefault();
+    }, { signal: pageSignal });
+
     function closeEditor() {
+      initialEditValues = undefined;
+      window.removeEventListener("beforeunload", warnBeforeUnload);
       window.sopRelatedUnits?.destroy(editor);
       editor.replaceChildren();
       editor.hidden = true;
-      edit.textContent = "Edit";
+      edit.title = editLabel.textContent = "Edit";
+      editIcon.removeAttribute("hidden");
       save.disabled = true;
       edit.disabled = !editForm;
       approve.disabled = false;
@@ -2132,21 +2184,17 @@
         const blob = await generatePDF(createLayout(snapshot), snapshot);
         if (signal.aborted) return;
         pdfUrl = URL.createObjectURL(blob);
+        pdfLink.href = pdfUrl;
+        pdfLink.hidden = false;
         approvalPreview = approval ? { context: approval, snapshot } : null;
         updateApprovalButton();
         if (navigator.pdfViewerEnabled === false) {
-          feedback(previewMessage, "Browser ini membuka PDF di tab baru.");
-          pdfLink.href = pdfUrl;
-          pdfLink.hidden = false;
+          feedback(previewMessage, "Pratinjau tidak tersedia di browser ini. Buka PDF di tab baru.");
           return;
         }
         const frame = document.createElement("iframe");
         frame.title = `PDF ${pdf.title}`;
         frame.src = `${pdfUrl}#view=FitH&navpanes=0`;
-        frame.addEventListener("error", () => {
-          clearPdf();
-          feedback(previewMessage, "PDF gagal dimuat. Pilih dokumen lagi untuk mencoba ulang.", true);
-        }, { once: true, signal });
         preview.append(frame);
         feedback(previewMessage, "");
       } catch {
@@ -2156,16 +2204,27 @@
 
     function searchUrl() {
       const url = new URL(search.action);
-      if (root.dataset.partinjauInitialId) url.searchParams.set("workspace", root.dataset.partinjauInitialId);
       if (searchInput.value.trim()) url.searchParams.set("q", searchInput.value.trim());
       return url;
+    }
+
+    function withSelection(url) {
+      const target = new URL(url);
+      if (selection) target.searchParams.set("workspace", selection.id);
+      else target.searchParams.delete("workspace");
+      return target;
+    }
+
+    function updateVisibleUrl(url = visibleUrl) {
+      visibleUrl = withSelection(url);
+      if (visibleUrl.href !== window.location.href) history.replaceState(history.state, "", visibleUrl);
     }
 
     async function loadCards(url) {
       listRequest?.abort();
       listRequest = new AbortController();
       const { signal } = listRequest;
-      const fragmentUrl = new URL(url);
+      const fragmentUrl = withSelection(url);
       fragmentUrl.searchParams.set("cards", "1");
       list.setAttribute("aria-busy", "true");
       feedback(listFeedback, "Mencari dokumen…");
@@ -2179,8 +2238,7 @@
         if (!results) throw new Error();
         list.replaceChildren(results);
         markSelection();
-        visibleUrl = url;
-        history.replaceState(history.state, "", url);
+        updateVisibleUrl(url);
         feedback(listFeedback, "");
       } catch {
         if (!signal.aborted) feedback(listFeedback, "Daftar dokumen gagal dimuat. Coba cari kembali.", true);
@@ -2197,6 +2255,7 @@
     function selectDocument(id, url) {
       closeDetails();
       selection = { id, url };
+      updateVisibleUrl();
       markSelection();
       feedback(saveFeedback, "");
       loadDocument();
@@ -2249,14 +2308,13 @@
     function finishReview({ message }) {
       documentRequest?.abort();
       selection = null;
+      updateVisibleUrl();
       markSelection();
       resetDocument();
       feedback(previewMessage, "Pilih dokumen dari daftar");
       feedback(saveFeedback, "");
       feedback(reviewStatus, message || "Persetujuan disimpan.");
-      delete root.dataset.partinjauInitialId;
       search.elements.workspace?.remove();
-      visibleUrl.searchParams.delete("workspace");
       refreshCards();
     }
 
@@ -2280,11 +2338,13 @@
         loadCards(new URL(link.href));
       }
       if (!card || saving || inlineApproval?.isBusy() || detailsBody?.querySelector('form[aria-busy="true"]')) return;
-      if (action?.hasAttribute("data-partinjau-details")) {
+      const showDetails = action?.hasAttribute("data-partinjau-details");
+      if (!showDetails && !editor.hidden && selection?.id === card.dataset.partinjauDocument) return;
+      if (!confirmDiscardEdits()) return;
+      if (showDetails) {
         openDetails(card, action);
         return;
       }
-      if (!editor.hidden && selection?.id === card.dataset.partinjauDocument && !previewPane.hidden) return;
       selectDocument(card.dataset.partinjauDocument, card.dataset.workspaceUrl);
       if (action) {
         const heading = previewPane.querySelector("h2");
@@ -2301,20 +2361,55 @@
       event.preventDefault();
       loadDetails(page.href, selection.id);
     });
+    detailsBody?.addEventListener("submit", async (event) => {
+      const form = event.target;
+      if (!form.matches("[data-partinjau-return]")) return;
+      event.preventDefault();
+      if (form.getAttribute("aria-busy") === "true") return;
+
+      const errorMessage = form.querySelector("[data-partinjau-return-error]");
+      const submit = event.submitter ?? form.querySelector('button[type="submit"]');
+      const body = new FormData(form);
+      form.setAttribute("aria-busy", "true");
+      submit.disabled = true;
+      feedback(errorMessage, "");
+
+      try {
+        const response = await fetch(form.getAttribute("action"), {
+          method: "POST", body, headers: { Accept: "application/json" }, signal: pageSignal,
+        });
+        const result = await response.json().catch(() => null);
+        if (pageSignal?.aborted) return;
+        if (!response.ok || !result?.message) {
+          throw new Error(Object.values(result?.errors ?? {}).flat()[0] || result?.message || "Catatan revisi gagal dikirim.");
+        }
+        closeDetails();
+        finishReview(result);
+        previewPane.querySelector("h2").focus({ preventScroll: true });
+      } catch (error) {
+        if (!pageSignal?.aborted) feedback(errorMessage, error instanceof TypeError ? "Catatan revisi gagal dikirim. Coba lagi." : error.message, true);
+      } finally {
+        form.removeAttribute("aria-busy");
+        submit.disabled = false;
+      }
+    });
     edit.addEventListener("click", () => {
       if (inlineApproval?.isBusy()) return;
       inlineApproval?.close();
       if (!editor.hidden) {
-        closeEditor();
+        if (confirmDiscardEdits()) closeEditor();
         return;
       }
       editor.innerHTML = editForm;
       editor.hidden = false;
       updatePreviewVisibility();
       window.sopRelatedUnits?.mount(editor);
+      initialEditValues = editValues();
+      window.addEventListener("beforeunload", warnBeforeUnload);
       editor.querySelector("input:not([type=hidden])")?.focus();
       feedback(saveFeedback, "");
-      edit.textContent = "Batal";
+      edit.title = editLabel.textContent = "Batal";
+      editIcon.setAttribute("hidden", "");
       save.disabled = false;
       approve.disabled = true;
     });
@@ -2342,7 +2437,7 @@
       editor.inert = true;
       editor.setAttribute("aria-busy", "true");
       save.disabled = edit.disabled = true;
-      save.textContent = "Menyimpan…";
+      saveLabel.textContent = "Menyimpan…";
       feedback(saveFeedback, "Menyimpan perubahan…");
       let saved = false;
       try {
@@ -2366,7 +2461,7 @@
         saving = false;
         editor.inert = false;
         editor.removeAttribute("aria-busy");
-        save.textContent = "Simpan";
+        saveLabel.textContent = "Simpan";
         if (!saved) save.disabled = edit.disabled = false;
       }
     });
@@ -2375,7 +2470,7 @@
       listRequest?.abort();
       documentRequest?.abort();
       closeDetails();
-      window.sopRelatedUnits?.destroy(editor);
+      closeEditor();
       clearPdf();
     }, { once: true });
     if (root.dataset.partinjauInitialId) {

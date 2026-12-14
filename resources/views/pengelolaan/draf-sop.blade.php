@@ -1,7 +1,25 @@
 @extends('layouts.app')
 
 @section('title', __('Draf SOP'))
-@section('page-heading', '')
+@section('page-heading')
+    <div id="draftListTitle">
+        <h1 class="page-title" id="draftListHeading" tabindex="-1">{{ __('Draf SOP') }}</h1>
+        <p class="text-secondary mb-0 mt-1">
+            @if ($usesSimsop)
+                {{ __('Buat, lanjutkan, atau ajukan draf SOP untuk diperiksa.') }}
+            @else
+                {{ __('Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.') }}
+            @endif
+        </p>
+    </div>
+    <h1 class="page-title" id="draftEditorHeading" tabindex="-1" hidden>{{ __('Edit draf SOP') }}</h1>
+@endsection
+
+@section('page-actions')
+    <x-button id="newDraftBtn" variant="primary" icon="plus">
+        {{ __('Buat draf SOP') }}
+    </x-button>
+@endsection
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -32,22 +50,6 @@
             <p class="text-secondary">Drafter organisasi {{ $approvalSettings['drafter'] }}</p>
         @endif
         <div id="draftListView">
-            <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-                <div>
-                    <h1 class="page-title" id="draftListHeading" tabindex="-1">{{ __('Draf SOP') }}</h1>
-                    <p class="text-secondary mb-0 mt-1">
-                        @if ($usesSimsop)
-                            {{ __('Buat, lanjutkan, atau ajukan draf SOP untuk diperiksa.') }}
-                        @else
-                            {{ __('Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.') }}
-                        @endif
-                    </p>
-                </div>
-                <x-button id="newDraftBtn" variant="primary" icon="plus">
-                    {{ __('Buat draf SOP') }}
-                </x-button>
-            </header>
-
             <div id="draftSubmitted" class="alert alert-success" role="status" tabindex="-1" hidden>
                 <span id="draftSubmittedMessage"></span>
                 @if (\App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan'))
@@ -64,7 +66,7 @@
                             <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
                                 <div class="text-break">
                                     <strong>{{ $revision->title }}</strong>
-                                    <span class="badge bg-warning-lt">{{ $isRevisionDraft ? 'Draf revisi' : 'Perlu revisi' }}</span>
+                                    <x-status-badge tone="warning">{{ $isRevisionDraft ? 'Draf revisi' : 'Perlu revisi' }}</x-status-badge>
                                     <div class="text-secondary">{{ $revision->number }} · Revisi {{ $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1 }}</div>
                                     @unless ($isRevisionDraft)
                                         <div class="mt-2"><strong>Catatan revisi</strong></div>
@@ -107,10 +109,6 @@
                 <i data-icon="left"></i>
                 Daftar draf
             </button>
-
-            <header class="mb-3">
-                <h1 class="page-title" id="draftEditorHeading" tabindex="-1">Edit draf SOP</h1>
-            </header>
 
             @if (($unitAccess['can_edit_private'] ?? false) === true || ($unitAccess['can_invite'] ?? false) === true)
                 <template id="draftUnitSettings">

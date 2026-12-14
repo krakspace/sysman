@@ -10,6 +10,9 @@
 @pushOnce('scripts')
     <template id="sop-button-default"><x-button class="btn-sm" /></template>
     <template id="sop-button-primary"><x-button variant="primary" class="btn-sm" /></template>
+    @foreach (['file-type-pdf', 'shield-check', 'file-pencil', 'history'] as $icon)
+        <template id="sop-action-{{ $icon }}"><x-action-icon :name="$icon" /></template>
+    @endforeach
     <script>window.sopStatusCodes = {{ Js::from(\App\Services\Sop\SopStatus::browserCodes()) }};</script>
     <script>window.sopReviewStatus = {{ Js::from(array_column(\App\Services\Sop\SopReviewStatus::cases(), 'value', 'name')) }};</script>
     @unless ($summaryOnly ?? false)

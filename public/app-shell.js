@@ -16,10 +16,11 @@
         const sidebar = document.getElementById('app-sidebar');
         const toggle = document.getElementById('sidebar-toggle');
         const mobileViewport = window.matchMedia('(width < 992px)');
+        const i18n = window.__i18n || {};
 
         function updateSidebar(open) {
             root.dataset.sidebarOpen = String(open);
-            const toggleText = open ? 'Tutup sidebar' : 'Buka sidebar';
+            const toggleText = open ? (i18n.closeSidebar || 'Tutup sidebar') : (i18n.openSidebar || 'Buka sidebar');
 
             toggle.setAttribute('aria-expanded', String(open));
             toggle.setAttribute('aria-label', toggleText);

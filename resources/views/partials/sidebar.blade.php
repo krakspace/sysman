@@ -57,5 +57,14 @@
                 @endforeach
             </ul>
         </nav>
+        @if ($sidebarUser)
+            <form class="app-sidebar-logout" method="post" action="{{ route('account.logout') }}" data-app-native>
+                @csrf
+                <x-button type="submit" class="btn-ghost-danger w-100 justify-content-start">
+                    @include('partials.icon', ['path' => 'M10 4H5v16h5m4-12 4 4-4 4m4-4H9'])
+                    {{ __('Keluar') }}
+                </x-button>
+            </form>
+        @endif
     </div>
 </aside>

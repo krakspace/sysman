@@ -9,6 +9,7 @@
         const groups = panel.querySelectorAll('[data-matrix-group]');
         const empty = panel.querySelector('[data-matrix-empty]');
         const results = panel.querySelector('[data-matrix-results]');
+        if (items.length === 0) return;
 
         function filter() {
             const query = input.value.trim().toLowerCase();
@@ -33,6 +34,7 @@
     });
 
     const editor = matrix.querySelector('[data-matrix-editor]');
+    if (!editor) return;
     const form = editor.querySelector('[data-matrix-form]');
     const permissions = [...form.querySelectorAll('input[name="pages[]"]')];
     const groups = [...form.querySelectorAll('[data-matrix-group]')].map((group) => ({
@@ -151,7 +153,7 @@
 
     matrix.closest('#app-main').addEventListener('app:before-navigate', (event) => {
         const { url, signal } = event.detail;
-        if (url.pathname === matrixPath) {
+        if (url.pathname === matrixPath && roleLinks.some((link) => link.dataset.matrixRole === url.searchParams.get('role'))) {
             event.detail.update = () => selectRole(url, signal);
         }
     }, { signal: pageSignal });
@@ -163,7 +165,7 @@
         notice.hidePopover?.();
         notice.hidden = true;
         announcement.textContent = '';
-        focusTarget.focus({ preventScroll: true });
+        (focusTarget ?? matrix.querySelector('[data-role-open]'))?.focus({ preventScroll: true });
     });
 
     function showFeedback(message, failed) {
@@ -180,6 +182,7 @@
         const submitted = new Set(payload.getAll('pages[]'));
         const failure = 'Penyimpanan izin belum dapat dikonfirmasi. Coba lagi.';
         saving = true;
+        form.setAttribute('aria-busy', 'true');
         feedback.textContent = '';
         updateSummary();
 
@@ -219,6 +222,7 @@
             }
         } finally {
             saving = false;
+            form.removeAttribute('aria-busy');
             updateSummary();
         }
     });

@@ -40,9 +40,9 @@
                     <li class="list-group-item" data-approval-step @if ($isCurrentReviewer || $isCurrentEstablisher) aria-current="step" @endif>
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                             <span class="fw-semibold text-break">{{ $role }} {{ $step->position }} · {{ $paraf['name'] ?? $step->name }}</span>
-                            <span @class(['badge', 'bg-success-lt' => $approvedAt, 'bg-warning-lt' => $returned, 'bg-secondary-lt' => ! $approvedAt && ! $returned])>
+                            <x-status-badge :tone="match (true) { $approvedAt !== null => 'success', $returned => 'warning', $isCurrentReviewer || $isCurrentEstablisher => 'info', default => 'neutral' }">
                                 {{ $status }}
-                            </span>
+                            </x-status-badge>
                         </div>
                         @if ($isCurrentReviewer || $isCurrentEstablisher)
                             <div class="small text-primary mt-1">Giliran saat ini</div>

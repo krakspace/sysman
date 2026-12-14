@@ -60,17 +60,18 @@
                                     $canOpenRevision = isset($version->assigned_drafter_id) && $version->assigned_drafter_id === auth()->id()
                                         && ($version->workflow_status === 'NEEDS_REVISION'
                                             || ($version->workflow_status === 'DRAFT' && $version->reference_id !== null));
-                                    $status = $fromSubmissions ? match ($version->workflow_status) {
-                                        'DRAFT' => __('Draf revisi'),
-                                        'IN_REVIEW' => $reviewerNames ? __('Dalam pemeriksaan') : __('Menunggu penugasan Reviewer'),
-                                        'NEEDS_REVISION' => __('Perlu revisi oleh Drafter'),
-                                        'WAITING_ESTABLISHMENT' => __('Menunggu penetapan'),
-                                        default => $version->workflow_status,
+                                    [$status, $statusTone] = $fromSubmissions ? match ($version->workflow_status) {
+                                        'DRAFT' => ['Draf revisi', 'warning'],
+                                        'IN_REVIEW' => $reviewerNames ? ['Dalam pemeriksaan', 'info'] : ['Menunggu penugasan Reviewer', 'neutral'],
+                                        'NEEDS_REVISION' => ['Perlu revisi oleh Drafter', 'warning'],
+                                        'WAITING_ESTABLISHMENT' => ['Menunggu penetapan', 'neutral'],
+                                        'REJECTED' => [$version->workflow_status, 'danger'],
+                                        default => [$version->workflow_status, 'neutral'],
                                     } : match (true) {
-                                        $version->document_status !== null, $version->workflow_status === 'ESTABLISHED' => __('Disetujui'),
-                                        in_array($version->workflow_status, ['DRAFT', 'NEEDS_REVISION'], true) => __('Revisi'),
-                                        $version->workflow_status === 'IN_REVIEW' => __('Sedang ditinjau'),
-                                        default => __('Menunggu'),
+                                        $version->document_status !== null, $version->workflow_status === 'ESTABLISHED' => ['Disetujui', 'success'],
+                                        in_array($version->workflow_status, ['DRAFT', 'NEEDS_REVISION'], true) => ['Revisi', 'warning'],
+                                        $version->workflow_status === 'IN_REVIEW' => ['Sedang ditinjau', 'info'],
+                                        default => ['Menunggu', 'neutral'],
                                     };
                                     $submittedAt = $version->revision_submitted_at ?? $version->created_at;
                                     $date = $submittedAt && (! $fromSubmissions || $version->workflow_status !== 'DRAFT')
@@ -81,7 +82,9 @@
                                         data-partinjau-document="{{ $version->id }}"
                                         data-workspace-url="{{ route('sop.submissions.workspace', ['version' => $version->id, 'partinjau' => 1]) }}">
                                         <strong>{{ $version->title ?? 'SOP tanpa judul' }}</strong>
-                                        <span class="partinjau-document-info">{{ $version->number ?: ($fromSubmissions ? 'Nomor dibuat saat penetapan' : 'Nomor belum ditetapkan') }}</span>
+                                        @if ($version->number || ! $fromSubmissions)
+                                            <span class="partinjau-document-info">{{ $version->number ?: '' }}</span>
+                                        @endif
                                         @if ($fromSubmissions)
                                             <span class="partinjau-document-info">{{ $version->organization_name ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</span>
                                         @endif
@@ -93,7 +96,7 @@
                                         @elseif ($fromSubmissions)
                                             <span class="partinjau-document-info">Belum diajukan</span>
                                         @endif
-                                        <span class="partinjau-badge">{{ $status }}</span>
+                                        <x-status-badge class="partinjau-badge" :tone="$statusTone">{{ __($status) }}</x-status-badge>
                                         @if ($reviewerNames)
                                             <span class="partinjau-document-info">Reviewer {{ $reviewerNames }}</span>
                                         @endif
@@ -101,13 +104,20 @@
                                     @if ($fromSubmissions)
                                         <div class="partinjau-card-actions d-flex flex-wrap gap-2">
                                             @if ($turn)
-                                                <x-button class="btn-sm" variant="primary" data-partinjau-review>{{ $turn['stage'] === 'reviewer' ? __('Review SOP') : __('Tetapkan SOP') }}</x-button>
+                                                <x-action-button class="btn-sm" variant="primary" icon="shield-check" :icon-only="false"
+                                                    :label="$turn['stage'] === 'reviewer' ? 'Review SOP' : 'Tetapkan SOP'" data-partinjau-review />
+                                                <x-action-button class="btn-sm text-danger" icon="arrow-back-up" label="Revisi" :icon-only="false"
+                                                    aria-label="{{ __('Kembalikan SOP untuk revisi') }}"
+                                                    :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'return'])" />
                                             @elseif ($canOpenRevision)
-                                                <x-button class="btn-sm" data-partinjau-revision :data-partinjau-details="route('sop.submissions.workspace', $version->id)">{{ __('Buka revisi') }}</x-button>
+                                                <x-action-button class="btn-sm" icon="file-pencil" label="Buka revisi" :icon-only="false" data-partinjau-revision
+                                                    :data-partinjau-details="route('sop.submissions.workspace', $version->id)" />
                                             @elseif ($canManageSimsop)
-                                                <x-button class="btn-sm" :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'approval'])">{{ __('Kelola penugasan') }}</x-button>
+                                                <x-action-button class="btn-sm" icon="users-group" label="Kelola penugasan" :icon-only="false"
+                                                    :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'approval'])" />
                                             @endif
-                                            <x-button class="btn-sm" :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'progress'])">{{ __('Detail SOP') }}</x-button>
+                                            <x-action-button class="btn-sm" icon="file-description" label="Detail SOP" :icon-only="false"
+                                                :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'progress'])" />
                                         </div>
                                     @endif
                                 </article>
@@ -126,19 +136,23 @@
                     <header class="partinjau-header flex-wrap">
                         <h2 id="partinjau-preview-title" tabindex="-1">{{ __('Preview PDF') }}</h2>
                         <div class="d-flex flex-wrap gap-2">
-                            <button class="btn partinjau-edit" type="button" data-partinjau-edit disabled>{{ __('Edit') }}</button>
-                            <x-button variant="primary" data-partinjau-approval aria-expanded="false" aria-controls="partinjauApproval" hidden>{{ __('Approval') }}</x-button>
+                            <a class="btn" data-partinjau-pdf-link target="_blank" rel="noopener" hidden>
+                                <x-action-icon name="external-link" />
+                                {{ __('Buka PDF') }}
+                            </a>
+                            <x-action-button class="partinjau-edit" icon="pencil" label="Edit" :icon-only="false" data-partinjau-edit disabled />
+                            <x-action-button variant="primary" icon="shield-check" label="Approval" :icon-only="false"
+                                data-partinjau-approval aria-expanded="false" aria-controls="partinjauApproval" hidden />
                         </div>
                     </header>
                     @include('partials.sop.dialogs', ['includePreviewApproval' => true, 'inlineConfirmation' => true, 'barcodeFromSso' => true])
                     <div class="partinjau-preview" data-partinjau-preview>
                         <p class="partinjau-preview-message" data-partinjau-preview-message role="status">{{ __('Pilih dokumen dari daftar') }}</p>
-                        <a class="btn" data-partinjau-pdf-link target="_blank" rel="noopener" hidden>{{ __('Buka PDF') }}</a>
                     </div>
                     <div class="partinjau-editor" data-partinjau-editor hidden></div>
                     <footer class="partinjau-footer">
                         <p class="partinjau-feedback mb-0" data-partinjau-save-feedback role="status" hidden></p>
-                        <button class="btn partinjau-save" type="button" data-partinjau-save disabled>{{ __('Simpan') }}</button>
+                        <x-action-button class="partinjau-save" icon="device-floppy" label="Simpan" :icon-only="false" data-partinjau-save disabled />
                     </footer>
                 </div>
                 @if ($fromSubmissions)

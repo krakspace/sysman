@@ -183,10 +183,18 @@ class SopReviewController extends Controller
 
             $partinjau = $request->boolean('partinjau') && $request->expectsJson();
             $workspace = $simsop->workspace($request, $document, includeTracking: $partinjau);
+            $simsopAction = route('simsop.decide', $id);
+
+            if (! $partinjau && $request->query('panel') === 'return') {
+                abort_unless($workspace['detail']['can_return'], 403);
+
+                return view('pengelolaan.review-workspace', $workspace + compact('document', 'simsopAction')
+                    + ['usesSimsop' => true, 'returnOnly' => true]);
+            }
+
             $fields = SimsopDocument::preview($document);
             $procedure = implode('', array_column($fields['procedure']['ops'], 'insert'));
             $relatedUnitOptions = $workspace['canEdit'] ? $this->workflow->organizations() : [];
-            $simsopAction = route('simsop.decide', $id);
 
             if ($partinjau) {
                 return response()->json([

@@ -20,6 +20,11 @@
     @endif
 </div>
 
+@if ($returnOnly ?? false)
+    <div class="modal-body">
+        @include('partials.sop.review.return-form', ['partinjauReturn' => true])
+    </div>
+@else
 <div class="nav nav-tabs flex-nowrap overflow-auto px-3 flex-shrink-0" role="tablist" aria-label="Detail SOP">
     @foreach ($tabs as $tab => $label)
         <button type="button" id="workspace-tab-{{ $tab }}" role="tab"
@@ -108,3 +113,4 @@
         @endunless
     </section>
 </div>
+@endif

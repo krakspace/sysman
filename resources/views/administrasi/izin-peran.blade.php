@@ -5,7 +5,7 @@
                 @include('partials.icon', ['path' => 'M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9M9 12l2 2 4-4'])
             </span>
             <div class="text-break">
-                <p class="text-secondary small mb-1">Izin peran</p>
+                <p class="text-secondary small mb-1">Izin Akses</p>
                 <h2 class="card-title" id="permissions-heading">{{ $role->name }}</h2>
             </div>
         </div>
@@ -33,8 +33,8 @@
                 <caption class="visually-hidden">Akses halaman untuk peran {{ $role->name }}</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Halaman</th>
                         <th scope="col">Akses</th>
+                        <th scope="col">Halaman</th>
                     </tr>
                 </thead>
                 @foreach ($groups as $section => $items)
@@ -50,7 +50,6 @@
                         @foreach ($items as $label => $page)
                             @php($id = 'page-'.$loop->parent->index.'-'.$loop->index)
                             <tr data-matrix-item="{{ $label }} {{ $section }} {{ $page }}">
-                                <th scope="row"><label class="permission-matrix__page-label" for="{{ $id }}" id="{{ $id }}-label">{{ $label }}</label></th>
                                 <td>
                                     <label class="permission-matrix__access">
                                         <input class="form-check-input" type="checkbox" name="pages[]" value="{{ $page }}" id="{{ $id }}"
@@ -59,6 +58,7 @@
                                         <span class="permission-matrix__access-off" aria-hidden="true">Tanpa akses</span>
                                     </label>
                                 </td>
+                                <th scope="row"><label class="permission-matrix__page-label" for="{{ $id }}" id="{{ $id }}-label">{{ $label }}</label></th>
                             </tr>
                         @endforeach
                     </tbody>

@@ -18,8 +18,9 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\RetireLegacySopRoute;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'login')->name('login');
-Route::view('/masuk', 'login')->name('account.login');
+Route::get('/', [AccountSessionController::class, 'create'])->name('login');
+Route::get('/masuk', [AccountSessionController::class, 'create'])->name('account.login');
+Route::get('/masuk/captcha', [AccountSessionController::class, 'refreshCaptcha'])->middleware('throttle:30,1,login-captcha')->name('account.login.captcha');
 Route::post('/masuk', [AccountSessionController::class, 'store'])->middleware('throttle:15,1')->name('account.login.store');
 Route::post('/locale', LocaleController::class)->name('locale.update');
 Route::get('/dashboard', [SopCatalogController::class, 'dashboard'])->name('dashboard');
@@ -47,6 +48,8 @@ Route::middleware('auth:web')->group(function () {
             ->whereUuid('role')->name('admin.users.permissions.update');
         Route::get('/peran', [RoleController::class, 'index'])->name('admin.roles.index');
         Route::post('/peran', [RoleController::class, 'store'])->name('admin.roles.store');
+        Route::patch('/peran/{role}', [RoleController::class, 'update'])
+            ->whereUuid('role')->name('admin.roles.update');
         Route::delete('/peran/{role}', [RoleController::class, 'destroy'])
             ->whereUuid('role')->name('admin.roles.destroy');
     });

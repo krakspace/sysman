@@ -10,46 +10,51 @@
     ]])
 @endsection
 
-@section('page-actions')
-    <x-button :href="route('admin.roles.index', ['from' => 'matrix'])" data-app-navigate>
-        @include('partials.icon', ['path' => 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'])
-        Daftar Role
-    </x-button>
-@endsection
-
 @section('content')
-    @if (! $selectedRole && session('status'))
-        <div class="alert alert-success mb-3" role="status">{{ session('status') }}</div>
-    @endif
+    @php($roleContext = ['from' => 'matrix-panel'])
 
-    @if ($selectedRole)
-        <div class="permission-matrix" data-permission-matrix data-matrix-url="{{ route('admin.users.permissions.index') }}">
-            <section class="card permission-matrix__panel" aria-labelledby="matrix-roles-heading" data-matrix-filter>
-                <header class="card-header d-flex flex-wrap justify-content-between gap-2">
-                    <h2 class="card-title" id="matrix-roles-heading">Pilih Peran</h2>
-                    <span class="text-secondary small">{{ $roles->count() }} peran</span>
-                </header>
-                <search class="card-body pb-2 d-none" aria-label="Pencarian peran" data-matrix-search>
-                    <label class="visually-hidden" for="matrix-role-search">Cari peran</label>
-                    <div class="input-icon">
-                        <span class="input-icon-addon">@include('partials.icon', ['path' => 'M21 21l-4.35-4.35M19 11a8 8 0 1 1-16 0a8 8 0 0 1 16 0'])</span>
-                        <input class="form-control" type="search" id="matrix-role-search" placeholder="Cari peran" aria-controls="matrix-role-list">
-                    </div>
-                </search>
-                <ul class="permission-matrix__roles list-unstyled mb-0" id="matrix-role-list">
-                    @foreach ($roles as $role)
-                        <li data-matrix-item="{{ $role->name }}">
-                            <a class="permission-matrix__role d-flex align-items-center gap-2 px-3 py-2 text-break"
-                                href="{{ route('admin.users.permissions.index', ['role' => $role->uuid]) }}" data-app-navigate
-                                data-matrix-role="{{ $role->uuid }}"
-                                @if ($role->is($selectedRole)) aria-current="page" @endif>{{ $role->name }}</a>
-                        </li>
-                    @endforeach
-                </ul>
-                <p class="d-none text-secondary px-3 pb-3 mb-0" data-matrix-empty>Peran tidak ditemukan.</p>
-                <p class="visually-hidden" role="status" data-matrix-results="peran"></p>
-            </section>
+    <div class="permission-matrix" data-role-management data-permission-matrix data-matrix-url="{{ route('admin.users.permissions.index') }}">
+        <section class="card permission-matrix__panel" aria-labelledby="matrix-roles-heading" data-matrix-filter>
+            <header class="card-header d-flex justify-content-between gap-2">
+                <h2 class="card-title" id="matrix-roles-heading">Peran</h2>
+                <x-button class="btn-sm btn-icon d-none" data-role-open :data-role-action="route('admin.roles.store', $roleContext)" aria-haspopup="dialog" aria-controls="role-offcanvas"
+                    aria-label="Tambah peran" title="Tambah peran">
+                    @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
+                </x-button>
+            </header>
 
+            <search class="card-body pb-2 d-none" aria-label="Pencarian peran" data-matrix-search>
+                <label class="visually-hidden" for="matrix-role-search">Cari peran</label>
+                <div class="input-icon">
+                    <span class="input-icon-addon">@include('partials.icon', ['path' => 'M21 21l-4.35-4.35M19 11a8 8 0 1 1-16 0a8 8 0 0 1 16 0'])</span>
+                    <input class="form-control" type="search" id="matrix-role-search" placeholder="Cari peran" aria-controls="matrix-role-list">
+                </div>
+            </search>
+
+            <ul class="permission-matrix__roles list-unstyled mb-0" id="matrix-role-list">
+                @forelse ($roles as $role)
+                    <li class="d-flex align-items-center gap-2" data-matrix-item="{{ $role->name }}">
+                        @include('administrasi.aksi-peran')
+                        <a class="permission-matrix__role d-flex align-items-center gap-2 px-3 py-2 text-break flex-fill"
+                            href="{{ route('admin.users.permissions.index', ['role' => $role->uuid]) }}" data-app-navigate
+                            data-matrix-role="{{ $role->uuid }}"
+                            @if ($role->is($selectedRole)) aria-current="page" @endif>{{ $role->name }}</a>
+                    </li>
+                @empty
+                    <li class="text-secondary">Belum ada peran yang dapat diatur.</li>
+                @endforelse
+            </ul>
+            <p class="d-none text-secondary px-3 pb-3 mb-0" data-matrix-empty>Peran tidak ditemukan.</p>
+            <p class="visually-hidden" role="status" data-matrix-results="peran"></p>
+
+            @include('administrasi.editor-peran')
+
+            @if (session('status') && ! $selectedRole)
+                <p class="alert alert-success mx-3 mb-3" role="status">{{ session('status') }}</p>
+            @endif
+        </section>
+
+        @if ($selectedRole)
             @include('administrasi.izin-peran', ['role' => $selectedRole])
 
             <div class="permission-matrix__notice alert shadow mb-0" id="matrix-role-notice" popover="manual"
@@ -61,14 +66,16 @@
                 </div>
             </div>
             <p class="visually-hidden" role="status" data-matrix-role-announcement></p>
-        </div>
-    @else
-        <div class="card"><p class="card-body mb-0">Belum ada peran yang dapat diatur.</p></div>
-    @endif
+        @else
+            <section class="card permission-matrix__panel" aria-labelledby="matrix-access-heading">
+                <header class="card-header"><h2 class="card-title" id="matrix-access-heading">Izin Akses</h2></header>
+                <p class="card-body text-secondary mb-0">Pilih peran untuk melihat izin akses.</p>
+            </section>
+        @endif
+
+    </div>
 @endsection
 
-@if ($selectedRole)
-    @push('scripts')
-        <script defer src="{{ asset('permission-matrix.js') }}?v={{ filemtime(public_path('permission-matrix.js')) }}"></script>
-    @endpush
-@endif
+@push('scripts')
+    <script defer src="{{ asset('permission-matrix.js') }}?v={{ filemtime(public_path('permission-matrix.js')) }}"></script>
+@endpush

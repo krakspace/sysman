@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\UserSeeder;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
@@ -43,8 +44,13 @@ class UserManagementTest extends TestCase
     public function test_super_admin_can_create_edit_and_delete_a_user(): void
     {
         $this->signInAsSuperAdmin();
-        $this->get(route('admin.users.index'))->assertOk()->assertSeeText('Tambah Pengguna');
-        $this->get(route('admin.users.create'))->assertOk()->assertSeeText('Tambah Pengguna');
+        $users = $this->get(route('admin.users.index'))->assertOk()->assertSeeText('Tambah Pengguna')
+            ->assertDontSee('data-modal-open', false);
+        $page = HTMLDocument::createFromString($users->getContent(), LIBXML_NOERROR);
+        $this->assertSame('Aksi', $page->querySelector('table[aria-label="Daftar pengguna"] thead th:first-child')->textContent);
+        $this->assertNotNull($page->querySelector('[data-bs-toggle="modal"][data-bs-target="#user-create-modal"]'));
+        $this->assertNotNull($page->querySelector('#user-create-modal form[action="'.route('admin.users.store').'"]'));
+        $this->get(route('admin.users.create'))->assertOk()->assertSee('data-modal-open', false);
 
         $details = ['name' => 'Pengguna Baru', 'username' => 'pengguna-baru', 'email' => 'baru@example.com', 'is_active' => '1'];
         $this->post(route('admin.users.store'), $details + [
@@ -74,10 +80,19 @@ class UserManagementTest extends TestCase
     public function test_user_form_rejects_duplicate_identity_and_mismatched_password(): void
     {
         $admin = $this->signInAsSuperAdmin();
-        $this->post(route('admin.users.store'), [
+        $index = route('admin.users.index');
+        $response = $this->from($index)->post(route('admin.users.store'), [
             'name' => 'Duplikat', 'username' => $admin->username, 'email' => $admin->email, 'is_active' => '1',
             'password' => 'KataSandi-123', 'password_confirmation' => 'KataSandi-Lain',
-        ])->assertSessionHasErrors(['username', 'email', 'password']);
+        ])->assertRedirect($index)->assertSessionHasErrors(['username', 'email', 'password']);
+        $sessionCookie = $response->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue());
+        $page = HTMLDocument::createFromString($this->get($index)->assertOk()->getContent(), LIBXML_NOERROR);
+        $modal = $page->querySelector('#user-create-modal[data-modal-open]');
+        $this->assertNotNull($modal);
+        $this->assertSame('Duplikat', $modal->querySelector('input[name="name"]')->getAttribute('value'));
+        $this->assertSame('email-error', $modal->querySelector('input[name="email"]')->getAttribute('aria-describedby'));
+        $this->assertNotNull($modal->querySelector('#email-error.invalid-feedback'));
         $this->assertDatabaseCount('users', 1);
     }
 
@@ -179,7 +194,8 @@ class UserManagementTest extends TestCase
         $this->get(route('admin.users.index'))->assertOk()
             ->assertDontSeeText('Izin Akses')
             ->assertDontSee('name="pages[]"', false);
-        $this->get($matrix)->assertOk()->assertSeeText('Pilih Peran')->assertSeeText($role->name)
+        $this->get($matrix)->assertOk()->assertSeeHtml('id="matrix-roles-heading">Peran</h2>')
+            ->assertSeeText('Izin Akses')->assertSeeText($role->name)
             ->assertDontSeeText($user->email)->assertDontSeeText($colleague->email);
         $this->put($update, ['pages' => ['admin.users.index']])->assertSessionHasErrors('pages.0');
         $this->put($update, ['pages' => ['audit.log-aktivitas']])->assertSessionHasErrors('pages.0');
@@ -251,7 +267,6 @@ class UserManagementTest extends TestCase
 
         $this->signInAsSuperAdmin();
         $this->get(route('admin.users.index'))->assertDontSeeText('Tambah Role')->assertDontSeeText('Daftar Role');
-        $this->get(route('admin.users.permissions.index'))->assertSeeText('Daftar Role');
         $this->post($store, ['name' => 'Koordinator'])->assertRedirect($index);
         $this->assertDatabaseHas('roles', ['name' => 'Koordinator', 'guard_name' => 'web']);
         $this->get($index)->assertOk()->assertSeeText('Koordinator');
@@ -259,6 +274,52 @@ class UserManagementTest extends TestCase
         $this->post($store, ['name' => 'Administrator'])->assertSessionHasErrors('name');
         $this->get(route('admin.users.edit', $user))->assertOk()->assertSeeText('Koordinator')
             ->assertDontSeeText('Tambah Role')->assertDontSeeText('Daftar Role');
+    }
+
+    public function test_matrix_opens_a_role_name_form_and_saves_the_role_from_the_panel(): void
+    {
+        $this->signInAsSuperAdmin();
+        $matrix = route('admin.users.permissions.index');
+        $this->get($matrix)->assertOk()->assertSeeHtmlInOrder([
+            'aria-label="Tambah peran"', 'data-role-draft', 'Simpan Peran',
+            'offcanvas offcanvas-end', 'id="role-offcanvas"', 'id="role-name"',
+        ])->assertDontSeeHtml('id="matrix-users-heading"');
+
+        $store = route('admin.roles.store', ['from' => 'matrix-panel']);
+        $response = $this->post($store, ['name' => 'Koordinator Matriks']);
+        $role = Role::where('name', 'Koordinator Matriks')->where('guard_name', 'web')->sole();
+        $response->assertRedirect(route('admin.users.permissions.index', ['role' => $role->uuid]));
+        $this->from($matrix)->post($store, ['name' => $role->name])->assertSessionHasErrors('name');
+        $this->get($matrix)->assertSeeHtmlInOrder(['>Akses</th>', '>Halaman</th>']);
+        $this->get(route('admin.roles.index'))->assertSeeHtmlInOrder(['>Aksi</th>', '>Peran Terdaftar</th>', 'aria-label="Edit peran Koordinator Matriks"']);
+
+        $this->delete(route('admin.roles.destroy', ['role' => $role, 'from' => 'matrix-panel']))->assertRedirect($matrix);
+        $this->assertModelMissing($role);
+    }
+
+    public function test_matrix_can_rename_custom_roles_without_changing_assignments_or_permissions(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::findOrCreate('Pemeriksa Internal', 'web');
+        $role->givePermissionTo(Permission::findOrCreate('akses.pengelolaan.draf-sop', 'web'));
+        $user->assignRole($role);
+        $update = route('admin.roles.update', ['role' => $role, 'from' => 'matrix-panel']);
+
+        $this->actingAs($user, 'web')->patch($update, ['name' => 'Pemeriksa Unit'])->assertForbidden();
+        $admin = $this->signInAsSuperAdmin();
+        $drafter = Role::findOrCreate('Drafter', 'web');
+        $secondary = Role::findOrCreate('Pemeriksa Sekunder', 'secondary');
+        foreach ([$admin->roles->sole(), $drafter, $secondary] as $protectedRole) {
+            $this->patch(route('admin.roles.update', $protectedRole), ['name' => 'Peran Baru'])->assertForbidden();
+        }
+        $this->patch($update, ['name' => $drafter->name])->assertSessionHasErrors('name');
+        $other = Role::findOrCreate('Pemeriksa Lain', 'web');
+        $this->patch($update, ['name' => $other->name])->assertSessionHasErrors('name');
+        $this->patch($update, ['name' => 'Pemeriksa Unit'])->assertRedirect(route('admin.users.permissions.index', ['role' => $role->uuid]));
+
+        $this->assertDatabaseHas('roles', ['uuid' => $role->uuid, 'name' => 'Pemeriksa Unit']);
+        $this->assertTrue($user->fresh()->hasRole('Pemeriksa Unit', 'web'));
+        $this->actingAs($user->fresh(), 'web')->get(route('pengelolaan.draf-sop'))->assertOk();
     }
 
     public function test_only_admin_can_delete_a_regular_role_and_its_assignments(): void
