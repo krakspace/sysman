@@ -13,7 +13,7 @@
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         <div class="card-body">
             @if (filled($archiveUrl ?? null) && in_array('tidak-berlaku', $filters, true))
-                <x-button :href="$archiveUrl" class="mb-3">Arsip SOP per unit</x-button>
+                <x-button :href="$archiveUrl" class="mb-3" data-app-navigate>Arsip SOP per unit</x-button>
             @endif
             <form method="get" class="row g-2">
                 <div class="col-md">

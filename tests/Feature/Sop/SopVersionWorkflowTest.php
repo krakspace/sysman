@@ -7,16 +7,13 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Tests\TestCase;
+use Tests\LegacySopTestCase;
 
-class SopVersionWorkflowTest extends TestCase
+class SopVersionWorkflowTest extends LegacySopTestCase
 {
-    use RefreshDatabase;
-
     public function test_rejected_sop_is_revised_and_shared_with_new_units_before_fresh_approvals(): void
     {
         Event::fake([SopActivityRecorded::class]);

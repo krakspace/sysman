@@ -16,7 +16,7 @@
 @endsection
 
 @section('page-actions')
-    <x-button :href="route($fromMatrix ? 'admin.users.permissions.index' : 'admin.users.index')">Kembali</x-button>
+    <x-button :href="route($fromMatrix ? 'admin.users.permissions.index' : 'admin.users.index')" data-app-navigate>Kembali</x-button>
 @endsection
 
 @section('content')

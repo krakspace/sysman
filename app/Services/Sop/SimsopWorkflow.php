@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,7 +54,7 @@ final class SimsopWorkflow
         return $this->preview->payload($request, $document, $turn['stage'], $turn['event_id'], route('simsop.decide', $document->id));
     }
 
-    public function workspace(Request $request, stdClass $document): array
+    public function workspace(Request $request, stdClass $document, bool $includeTracking = false): array
     {
         $events = $this->events(collect([$document->id]));
         [$reviewers, $establishers] = $this->assignments($events);
@@ -97,7 +98,7 @@ final class SimsopWorkflow
             ? $this->missingApproverOptions($document, $events, $reviewers, $establishers)
             : [];
 
-        return [
+        $workspace = [
             'reviewSteps' => $reviewSteps, 'establishmentSteps' => $establishmentSteps, 'revision' => $revision,
             'current' => $reviewSteps->firstWhere('initialed_at', null), 'currentApprover' => $currentApprover,
             'canEdit' => $canResubmit || ($canAct && $turn['stage'] === 'reviewer'), 'canResubmit' => $canResubmit,
@@ -105,6 +106,44 @@ final class SimsopWorkflow
             'simsopApproverOptions' => $approverOptions,
             'detail' => ['can_manage_approvers' => false, 'can_revise' => false, 'can_approve' => $canAct, 'can_return' => $canAct,
                 'actions' => ['preview_url' => route('sop.submissions.preview', $document->id)]],
+        ];
+
+        if ($includeTracking) {
+            $workspace['partinjauTracking'] = $this->partinjauTracking($document, $events, $approved, $names->get($turn['actor'] ?? ''));
+        }
+
+        return $workspace;
+    }
+
+    /** @return list<array{label: string, state: string, detail: string}> */
+    private function partinjauTracking(stdClass $document, Collection $events, Collection $approved, ?string $currentName): array
+    {
+        $submitted = $events->whereIn('action', ['submitted', 'revision_submitted', 'resubmitted'])->last();
+        $reviewed = $approved->where('action', 'review_approved')->last();
+        $established = $approved->where('action', 'establishment_approved')->last();
+        $returned = $events->where('action', 'returned')->last();
+        $draft = $document->workflow_status === 'DRAFT';
+        $published = $document->document_status !== null || $document->workflow_status === 'ESTABLISHED';
+        $awaitingEstablishment = $document->workflow_status === 'WAITING_ESTABLISHMENT';
+        $needsRevision = $document->workflow_status === 'NEEDS_REVISION';
+
+        $stage = static function (string $label, string $state, ?string $person = null, ?string $date = null, ?string $fallback = null): array {
+            $date = $date ? Carbon::parse($date)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : null;
+            $detail = implode(' · ', array_filter([$person, $date]));
+
+            return ['label' => $label, 'state' => $state, 'detail' => $detail ?: ($fallback ?? ($state === 'done' ? 'Tercatat' : 'Menunggu'))];
+        };
+
+        return [
+            $stage('Diajukan', $draft ? 'current' : 'done', $submitted?->actor_name, $submitted?->created_at ?? ($draft ? null : $document->created_at)),
+            $stage('Ditinjau', ($published || $awaitingEstablishment) ? 'done' : ($draft ? 'pending' : 'current'),
+                ($published || $awaitingEstablishment) ? $reviewed?->actor_name : ($needsRevision ? $returned?->actor_name : $currentName),
+                ($published || $awaitingEstablishment) ? $reviewed?->created_at : ($needsRevision ? $returned?->created_at : null),
+                $needsRevision ? 'Menunggu revisi' : null),
+            $stage('Disetujui', $published ? 'done' : ($awaitingEstablishment ? 'current' : 'pending'),
+                $published ? ($established?->actor_name ?? $document->establish_by) : ($awaitingEstablishment ? $currentName : null),
+                $published ? ($established?->created_at ?? $document->establish_at) : null),
+            $stage('Selesai', $published ? 'done' : 'pending', null, $published ? ($document->published_at ?? $document->establish_at) : null),
         ];
     }
 
@@ -244,7 +283,7 @@ final class SimsopWorkflow
     private function events(Collection $ids): Collection
     {
         return DB::table('sop_activities')->whereIn('sop_id', $ids)->orderBy('id')
-            ->get(['id', 'sop_id', 'actor_id', 'action', 'changes', 'note', 'created_at']);
+            ->get(['id', 'sop_id', 'actor_id', 'actor_name', 'action', 'changes', 'note', 'created_at']);
     }
 
     /** @return array{stage: string, actor: string, remaining: list<string>, reviewers: list<string>, establishers: list<string>, event_id: int}|null */

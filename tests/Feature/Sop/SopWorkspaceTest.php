@@ -51,25 +51,32 @@ class SopWorkspaceTest extends TestCase
         $this->assertNotNull($document->querySelector('#submissionForm input[data-private-visibility][type="checkbox"]:not([checked])'));
     }
 
-    public function test_dalam_pengajuan_renders_reviewer_statuses_and_pdf_preview_without_a_draft_shortcut(): void
+    public function test_dalam_pengajuan_starts_in_the_partinjau_workspace(): void
     {
         $response = $this->get(route('pengelolaan.dalam-pengajuan'));
 
         $response->assertOk()
-            ->assertSee('data-page-mode="submissions"', false)
+            ->assertSee('data-page-mode="partinjau"', false)
             ->assertDontSee('id="fields"', false)
             ->assertDontSee('id="paper"', false)
+            ->assertDontSee('id="large"', false)
+            ->assertDontSee('id="approvalConfirmDialog"', false)
+            ->assertDontSee('id="reviewListBody"', false)
+            ->assertDontSeeText('Kembalikan untuk revisi')
             ->assertDontSeeText('Buka Draf SOP')
             ->assertSeeHtmlInOrder([
-                '>Dalam Pengajuan</h1>',
-                'Daftar SOP Dalam Pengajuan',
-                'id="reviewSearchInput"',
-                'id="reviewListBody"',
-                'id="large"',
-                'id="modalDownloadPdfBtn"',
-                'id="pdfViewer"',
-                'id="sopActionConfirmation"',
+                'Dalam Pengajuan</h1>',
+                'Partinjau</h2>',
+                'id="partinjau-search"',
+                'id="partinjau-list"',
+                'Preview PDF</h2>',
+                'Tracking</h2>',
             ]);
+
+        $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $this->assertNotNull($document->querySelector('#partinjau-list [data-partinjau-results]'));
+        $this->assertSame(1, $document->querySelectorAll('[data-partinjau-preview]')->length);
+        $this->assertNotNull($document->querySelector('[data-partinjau-preview-pane] [data-partinjau-approval]'));
     }
 
     public function test_old_revision_page_redirects_to_submissions(): void

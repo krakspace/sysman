@@ -3,7 +3,7 @@
     @pushOnce('styles')
         <link rel="stylesheet" href="{{ asset('modul-sop-pdf/assets/quill/quill.snow.css') }}">
         <link rel="stylesheet" href="{{ asset('modul-sop-pdf/assets/select2/select2.min.css') }}">
-        <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}">
+        <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}?v={{ filemtime(public_path('modul-sop-pdf/blade-sop.css')) }}">
     @endPushOnce
 @endunless
 

@@ -13,7 +13,7 @@
 
 @section('content')
     @isset($folder)
-        <a class="btn btn-link p-0 mb-3" href="{{ route('sop.versions.archives') }}">Semua folder unit</a>
+        <a class="btn btn-link p-0 mb-3" href="{{ route('sop.versions.archives') }}" data-app-navigate>Semua folder unit</a>
         <h1 class="page-title mb-3">Arsip SOP {{ $folder['name'] }}</h1>
         <div class="card">
             @if ($versions->isEmpty())
@@ -48,7 +48,7 @@
             <ul class="list-group list-group-flush">
                 @forelse ($folders as $unit)
                     <li class="list-group-item">
-                        <a class="fw-semibold text-break" href="{{ route('sop.versions.archives', ['organization' => $unit['id'], 'folder' => '1']) }}">
+                        <a class="fw-semibold text-break" href="{{ route('sop.versions.archives', ['organization' => $unit['id'], 'folder' => '1']) }}" data-app-navigate>
                             <svg aria-hidden="true" class="icon me-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
                             </svg>

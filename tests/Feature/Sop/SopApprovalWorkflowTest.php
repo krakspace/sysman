@@ -6,13 +6,10 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use Tests\LegacySopTestCase;
 
-class SopApprovalWorkflowTest extends TestCase
+class SopApprovalWorkflowTest extends LegacySopTestCase
 {
-    use RefreshDatabase;
-
     public function test_only_admin_can_configure_approval_and_settings_are_scoped_by_organization(): void
     {
         $drafter = $this->createDrafter('ICT');

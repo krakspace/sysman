@@ -11,6 +11,7 @@ use App\Http\Requests\SopSubmission\StoreSopSubmissionRequest;
 use App\Http\Requests\SopSubmission\SubmitSopDocumentRequest;
 use App\Models\User;
 use App\Services\Sop\SimsopDocument;
+use App\Services\Sop\SimsopDrafters;
 use App\Services\Sop\SimsopSubmission;
 use App\Services\Sop\SimsopWorkflow;
 use App\Services\Sop\SopActivity;
@@ -25,6 +26,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -131,20 +133,34 @@ class SopSubmissionController extends Controller
         return response()->json($number);
     }
 
-    public function index(Request $request, SopQueries $queries, SimsopWorkflow $simsop): View
+    public function index(Request $request, SopQueries $queries, SimsopWorkflow $simsop): View|Response
     {
         $search = $request->string('q')->trim()->limit(180, '')->toString();
         if (SopQueries::usesSimsop()) {
+            $workspaceId = filter_var($request->query('workspace'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+            $canDraft = SimsopDrafters::canDraft($request->user('web'));
             $versions = $queries->searchSimsop($queries->simsopPending($request), $search)
                 ->select(SimsopDocument::LIST_COLUMNS)
+                ->when($canDraft, fn (Builder $documents) => $documents->addSelect('s.reference_id')
+                    ->selectSub(SimsopDrafters::assignedDrafter(), 'assigned_drafter_id'))
                 ->selectSub(DB::table('sop_activities')->whereColumn('sop_id', 's.id')->where('action', 'revision_submitted')
                     ->oldest('id')->limit(1)->select('created_at'), 'revision_submitted_at')
-                ->orderByDesc('s.created_at')->orderBy('s.id')->paginate(25)->withQueryString();
+                ->when($workspaceId !== null, fn (Builder $documents) => $documents->orderByRaw('case when s.id = ? then 0 else 1 end', [$workspaceId]))
+                ->orderByDesc('s.created_at')->orderBy('s.id')->simplePaginate(25)->appends(['q' => $search, 'workspace' => $workspaceId]);
             $simsopReviewers = DB::table('sop_reviewers')->whereNull('deleted_at')->whereIn('sop_id', $versions->pluck('id'))
                 ->whereNotNull('employee_name')->orderBy('sort')->orderBy('id')->get(['sop_id', 'employee_name'])->groupBy('sop_id');
             $simsopTurns = $simsop->turns($request, $versions->getCollection());
 
-            return view('pengelolaan.dalam-pengajuan', compact('versions', 'search', 'simsopReviewers', 'simsopTurns'));
+            $view = view('pengelolaan.review-db', compact('versions', 'search', 'workspaceId', 'simsopReviewers', 'simsopTurns') + [
+                'usesPartinjau' => true,
+                'fromSubmissions' => true,
+                'canManageSimsop' => EnsureSuperAdmin::allows($request),
+                'organizationNames' => SopQueries::organizationNames(),
+            ]);
+
+            return $request->boolean('cards')
+                ? response($view->fragment('partinjau-cards'))->header('Cache-Control', 'private, no-store')
+                : $view;
         }
 
         $query = $this->visible($request);

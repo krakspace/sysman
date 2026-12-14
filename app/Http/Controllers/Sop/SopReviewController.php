@@ -19,6 +19,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -31,9 +32,32 @@ class SopReviewController extends Controller
 {
     public function __construct(private SopVersionWorkflow $workflow, private SopActivity $activity, private SopApprovalPreview $approvalPreview) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, SopQueries $queries): View|Response
     {
         abort_unless($request->user()->is_active, 403);
+
+        if (SopQueries::usesSimsop()) {
+            abort_if($request->expectsJson(), 410, 'Gunakan Partinjau untuk membuka daftar dokumen SOP.');
+            abort_unless(EnsurePageAccess::allows($request, 'pengelolaan.dalam-pengajuan'), 403);
+
+            $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');
+            $workspaceId = filter_var($request->query('workspace'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+            $pending = $queries->simsopPending($request)->select(SimsopDocument::LIST_COLUMNS);
+            $published = $queries->simsopLibrary($request, [true, false])->select(SimsopDocument::LIST_COLUMNS);
+            $versions = DB::query()->fromSub($pending->unionAll($published), 'documents')
+                ->when($search !== '', fn ($documents) => $documents->where(fn ($fields) => $fields
+                    ->whereLike('title', "%{$search}%")->orWhereLike('number', "%{$search}%")))
+                ->when($workspaceId !== null, fn ($documents) => $documents->orderByRaw('case when id = ? then 0 else 1 end', [$workspaceId]))
+                ->orderByRaw("case when document_status is null and workflow_status <> 'ESTABLISHED' then 0 else 1 end")
+                ->orderByDesc('created_at')->orderByDesc('id')->simplePaginate(25)->appends(['q' => $search, 'workspace' => $workspaceId]);
+
+            $view = view('pengelolaan.review-db', compact('versions', 'search', 'workspaceId') + ['usesPartinjau' => true]);
+
+            return $request->boolean('cards')
+                ? response($view->fragment('partinjau-cards'))->header('Cache-Control', 'private, no-store')
+                : $view;
+        }
+
         $actor = $request->user()->id;
         $reviewer = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_REVIEW);
         $draft = SopVersionWorkflow::isDrafter($request->user());
@@ -147,21 +171,37 @@ class SopReviewController extends Controller
         return view('pengelolaan.review-db', compact('document', 'step', 'history', 'fields', 'procedure', 'relatedUnitOptions', 'detail', 'unitAccess'));
     }
 
-    public function workspace(Request $request, SopQueries $queries, SimsopWorkflow $simsop, string $version): View
+    public function workspace(Request $request, SopQueries $queries, SimsopWorkflow $simsop, string $version): View|JsonResponse
     {
         if (SopQueries::usesSimsop()) {
             $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             abort_if($id === false, 404);
-            $document = $queries->simsopPending($request)->where('s.id', $id)->first(SimsopDocument::DETAIL_COLUMNS)
-                ?? $queries->simsopLibrary($request, [true, false])->where('s.id', $id)->first(SimsopDocument::DETAIL_COLUMNS);
+            $columns = [...SimsopDocument::DETAIL_COLUMNS, 'state.published_at'];
+            $document = $queries->simsopPending($request)->where('s.id', $id)->first($columns)
+                ?? $queries->simsopLibrary($request, [true, false])->where('s.id', $id)->first($columns);
             abort_unless($document, 404);
 
-            $workspace = $simsop->workspace($request, $document);
+            $partinjau = $request->boolean('partinjau') && $request->expectsJson();
+            $workspace = $simsop->workspace($request, $document, includeTracking: $partinjau);
             $fields = SimsopDocument::preview($document);
             $procedure = implode('', array_column($fields['procedure']['ops'], 'insert'));
             $relatedUnitOptions = $workspace['canEdit'] ? $this->workflow->organizations() : [];
+            $simsopAction = route('simsop.decide', $id);
+
+            if ($partinjau) {
+                return response()->json([
+                    'pdf' => $fields,
+                    'tracking' => $workspace['partinjauTracking'],
+                    'approval' => $workspace['detail']['can_approve'] ? $simsop->offer($request, $document, $fields) : null,
+                    'edit_form' => $workspace['canEdit'] ? view('partials.sop.review.edit-form', $workspace + compact(
+                        'document', 'fields', 'procedure', 'relatedUnitOptions', 'simsopAction',
+                    ) + ['inModal' => false, 'partinjau' => true])->render() : null,
+                ], headers: ['Cache-Control' => 'private, no-store']);
+            }
+
             $tracking = DB::table('sop_activities')->where('sop_id', $id)->orderByDesc('created_at')->orderByDesc('id')
-                ->simplePaginate(25, ['action', 'actor_name', 'note', 'created_at', 'changes'], 'tracking_page');
+                ->simplePaginate(25, ['action', 'actor_name', 'note', 'created_at', 'changes'], 'tracking_page')
+                ->appends($request->only('panel'));
             $history = $tracking->getCollection()->map(fn (stdClass $event) => [
                 'action' => $event->action, 'actor_name' => $event->actor_name, 'note' => $event->note,
                 'created_at' => $event->created_at, 'changes' => json_decode($event->changes ?? '', true),
@@ -169,7 +209,7 @@ class SopReviewController extends Controller
             $timeline = $this->workspaceTimeline($history, collect(), $tracking->onFirstPage());
 
             return view('pengelolaan.review-workspace', $workspace + compact('document', 'fields', 'procedure', 'relatedUnitOptions', 'timeline', 'tracking')
-                + ['usesSimsop' => true, 'simsopAction' => route('simsop.decide', $id)]);
+                + ['usesSimsop' => true, 'simsopAction' => $simsopAction]);
         }
 
         abort_unless(Str::isUuid($version), 404);
@@ -189,7 +229,8 @@ class SopReviewController extends Controller
         $fields = array_filter(is_array($detail['document']) ? $detail['document'] : [], is_string(...));
         $procedure = $this->procedureText(is_array($detail['document']) ? $detail['document'] : []);
         $relatedUnitOptions = $canEdit ? $this->workflow->organizations() : [];
-        $tracking = $this->activity->history($version, includeViews: false, pageName: 'tracking_page');
+        $tracking = $this->activity->history($version, includeViews: false, pageName: 'tracking_page')
+            ->appends($request->only('panel'));
         $timeline = $this->workspaceTimeline(collect($tracking->items()), $history, $tracking->onFirstPage());
 
         return view('pengelolaan.review-workspace', compact(

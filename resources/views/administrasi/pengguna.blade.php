@@ -11,7 +11,7 @@
 @endsection
 
 @section('page-actions')
-    <x-button variant="primary" :href="route('admin.users.create')">
+    <x-button variant="primary" :href="route('admin.users.create')" data-app-navigate>
         @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
         Tambah Pengguna
     </x-button>
@@ -49,7 +49,7 @@
                                         <x-button :href="route('admin.users.edit', $account)">Edit</x-button>
                                         @unless ($account->is(Auth::guard('web')->user()))
                                             @if ($account->is_active)
-                                                <form method="post" action="{{ route('admin.impersonation.store', $account) }}">
+                                            <form method="post" action="{{ route('admin.impersonation.store', $account) }}" data-app-native>
                                                     @csrf
                                                     <x-button type="submit">Masuk sebagai</x-button>
                                                 </form>

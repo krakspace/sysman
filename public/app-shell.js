@@ -15,6 +15,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         const sidebar = document.getElementById('app-sidebar');
         const toggle = document.getElementById('sidebar-toggle');
+        const mobileViewport = window.matchMedia('(width < 992px)');
 
         function updateSidebar(open) {
             root.dataset.sidebarOpen = String(open);
@@ -51,6 +52,15 @@
                 closeSidebar();
             } else {
                 openSidebar();
+            }
+        });
+
+        sidebar.addEventListener('click', (event) => {
+            if (!mobileViewport.matches || event.defaultPrevented || event.button !== 0
+                || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+            if (event.target instanceof Element && event.target.closest('#sidebar-nav a[href]')) {
+                closeSidebar();
             }
         });
 
