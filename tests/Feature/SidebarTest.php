@@ -22,6 +22,7 @@ class SidebarTest extends TestCase
             ->assertDontSeeText('Antrean Supervisor')
             ->assertDontSeeText('Pemeriksaan SOP')
             ->assertDontSeeText('Log Aktivitas')
+            ->assertDontSee('action="'.route('account.logout').'"', false)
             ->assertSeeTextInOrder([
                 'Beranda',
                 'Pengelolaan SOP',
@@ -58,6 +59,9 @@ class SidebarTest extends TestCase
             'id="sidebar-toggle"',
             'aria-controls="app-sidebar"',
             'aria-expanded="true"',
+            'id="app-theme-toggle"',
+            'id="theme-moon"',
+            'id="theme-sun"',
             '</header>',
             '<main ',
             'id="app-main"',
@@ -97,6 +101,15 @@ class SidebarTest extends TestCase
         $response = $this->get(route('pengelolaan.draf-sop'));
 
         $response->assertOk()->assertSeeHtmlInOrder([
+            'id="sidebar-nav"',
+            '</nav>',
+            'class="app-sidebar-logout"',
+            'method="post" action="'.route('account.logout').'"',
+            'name="_token"',
+            'Keluar',
+            '</aside>',
+            '<header class="page-header app-page-header">',
+            'id="draftListHeading"',
             'aria-label="Breadcrumb"',
             '<a href="'.route('dashboard').'">Beranda</a>',
             '<span>Pengelolaan SOP</span>',
@@ -121,10 +134,10 @@ class SidebarTest extends TestCase
                 $this->get(route($name))->assertOk()->assertSeeHtmlInOrder([
                     'href="'.route($name).'"',
                     'aria-current="page"',
+                    '>'.e($label).'</h1>',
                     'aria-label="Breadcrumb"',
                     '<span>'.e($section).'</span>',
                     '<span aria-current="page">'.e($label).'</span>',
-                    '>'.e($label).'</h1>',
                 ]);
             }
         }

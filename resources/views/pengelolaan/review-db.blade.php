@@ -81,7 +81,9 @@
                                         data-partinjau-document="{{ $version->id }}"
                                         data-workspace-url="{{ route('sop.submissions.workspace', ['version' => $version->id, 'partinjau' => 1]) }}">
                                         <strong>{{ $version->title ?? 'SOP tanpa judul' }}</strong>
-                                        <span class="partinjau-document-info">{{ $version->number ?: ($fromSubmissions ? 'Nomor dibuat saat penetapan' : 'Nomor belum ditetapkan') }}</span>
+                                        @if ($version->number || ! $fromSubmissions)
+                                            <span class="partinjau-document-info">{{ $version->number ?: '' }}</span>
+                                        @endif
                                         @if ($fromSubmissions)
                                             <span class="partinjau-document-info">{{ $version->organization_name ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</span>
                                         @endif
@@ -102,6 +104,8 @@
                                         <div class="partinjau-card-actions d-flex flex-wrap gap-2">
                                             @if ($turn)
                                                 <x-button class="btn-sm" variant="primary" data-partinjau-review>{{ $turn['stage'] === 'reviewer' ? 'Review SOP' : 'Tetapkan SOP' }}</x-button>
+                                                <x-button class="btn-sm text-danger" aria-label="Kembalikan SOP untuk revisi"
+                                                    :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'return'])">Revisi</x-button>
                                             @elseif ($canOpenRevision)
                                                 <x-button class="btn-sm" data-partinjau-revision :data-partinjau-details="route('sop.submissions.workspace', $version->id)">Buka revisi</x-button>
                                             @elseif ($canManageSimsop)
@@ -126,6 +130,7 @@
                     <header class="partinjau-header flex-wrap">
                         <h2 id="partinjau-preview-title" tabindex="-1">Preview PDF</h2>
                         <div class="d-flex flex-wrap gap-2">
+                            <a class="btn" data-partinjau-pdf-link target="_blank" rel="noopener" hidden>Buka PDF di tab baru</a>
                             <button class="btn partinjau-edit" type="button" data-partinjau-edit disabled>Edit</button>
                             <x-button variant="primary" data-partinjau-approval aria-expanded="false" aria-controls="partinjauApproval" hidden>Approval</x-button>
                         </div>
@@ -133,7 +138,6 @@
                     @include('partials.sop.dialogs', ['includePreviewApproval' => true, 'inlineConfirmation' => true, 'barcodeFromSso' => true])
                     <div class="partinjau-preview" data-partinjau-preview>
                         <p class="partinjau-preview-message" data-partinjau-preview-message role="status">Pilih dokumen dari daftar</p>
-                        <a class="btn" data-partinjau-pdf-link target="_blank" rel="noopener" hidden>Buka PDF</a>
                     </div>
                     <div class="partinjau-editor" data-partinjau-editor hidden></div>
                     <footer class="partinjau-footer">

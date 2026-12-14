@@ -1,8 +1,18 @@
 (() => {
     const root = document.documentElement;
     const openKey = 'sysman.sidebar.open';
+    const themeKey = 'sysman.theme';
+    root.dataset.bsTheme = readTheme();
     root.dataset.sidebarOpen = String(readSidebarState());
     root.dataset.sidebarReady = '';
+
+    function readTheme() {
+        try {
+            return localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light';
+        } catch {
+            return root.dataset.bsTheme ?? 'light';
+        }
+    }
 
     function readSidebarState() {
         try {
@@ -16,6 +26,35 @@
         const sidebar = document.getElementById('app-sidebar');
         const toggle = document.getElementById('sidebar-toggle');
         const mobileViewport = window.matchMedia('(width < 992px)');
+        const themeToggle = document.getElementById('app-theme-toggle');
+        const moon = document.getElementById('theme-moon');
+        const sun = document.getElementById('theme-sun');
+
+        function updateTheme(theme) {
+            const dark = theme === 'dark';
+            root.dataset.bsTheme = theme;
+            themeToggle.setAttribute('aria-pressed', String(dark));
+            themeToggle.title = dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap';
+            moon.toggleAttribute('hidden', dark);
+            sun.toggleAttribute('hidden', !dark);
+        }
+
+        themeToggle.addEventListener('click', () => {
+            const theme = root.dataset.bsTheme === 'dark' ? 'light' : 'dark';
+            updateTheme(theme);
+            try {
+                localStorage.setItem(themeKey, theme);
+            } catch {
+                // The current page can still change theme when storage is unavailable.
+            }
+        });
+
+        window.addEventListener('storage', (event) => {
+            if (event.key === themeKey || event.key === null) updateTheme(readTheme());
+        });
+
+        updateTheme(root.dataset.bsTheme);
+        themeToggle.hidden = false;
 
         function updateSidebar(open) {
             root.dataset.sidebarOpen = String(open);
@@ -73,6 +112,7 @@
         window.addEventListener('pageshow', (event) => {
             if (event.persisted) {
                 updateSidebar(readSidebarState());
+                updateTheme(readTheme());
             }
         });
 

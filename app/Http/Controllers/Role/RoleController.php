@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,8 +35,34 @@ class RoleController extends Controller
             throw ValidationException::withMessages(['name' => 'Peran dengan nama ini sudah ada.']);
         }
 
-        return redirect()->route('admin.roles.index', $request->query('from') === 'matrix' ? ['from' => 'matrix'] : [])
+        return $this->returnToList($request, $role)
             ->with('status', 'Peran berhasil didaftarkan.');
+    }
+
+    public function update(Request $request, Role $role): RedirectResponse
+    {
+        abort_unless($role->canBeRenamed(), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::notIn(Role::BUILT_IN_NAMES),
+                Rule::unique(Role::class, 'name')->where('guard_name', 'web')->ignore($role)],
+        ], [
+            'name.not_in' => 'Nama ini digunakan untuk peran bawaan.',
+            'name.unique' => 'Peran dengan nama ini sudah ada.',
+        ]);
+
+        try {
+            DB::transaction(function () use ($role, $validated): void {
+                $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
+                abort_unless($role->canBeRenamed(), 403);
+                $role->update(['name' => $validated['name']]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['name' => 'Peran dengan nama ini sudah ada.']);
+        }
+
+        return $this->returnToList($request, $role)
+            ->with('status', 'Nama peran berhasil diperbarui.');
     }
 
     public function destroy(Request $request, Role $role): RedirectResponse
@@ -47,7 +74,16 @@ class RoleController extends Controller
             $role->delete();
         });
 
-        return redirect()->route('admin.roles.index', $request->query('from') === 'matrix' ? ['from' => 'matrix'] : [])
+        return $this->returnToList($request)
             ->with('status', 'Peran berhasil dihapus.');
+    }
+
+    private function returnToList(Request $request, ?Role $selectedRole = null): RedirectResponse
+    {
+        if ($request->query('from') === 'matrix-panel') {
+            return to_route('admin.users.permissions.index', ['role' => $selectedRole?->uuid]);
+        }
+
+        return to_route('admin.roles.index', $request->query('from') === 'matrix' ? ['from' => 'matrix'] : []);
     }
 }

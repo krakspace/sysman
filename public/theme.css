@@ -11,6 +11,10 @@
     --green: #216a45;
     --green-dark: #175235;
     --green-soft: #edf7ef;
+    --accent-ink: var(--blue-dark);
+    --success-ink: var(--green-dark);
+    --table-heading-bg: #f6f8fc;
+    --control-line: #b7c5d5;
 
     --tblr-primary: var(--blue);
     --tblr-primary-rgb: 29, 85, 162;
@@ -23,6 +27,34 @@
     --tblr-link-hover-color: var(--blue-dark);
 }
 
+:root[data-bs-theme="dark"] {
+    color-scheme: dark;
+    --surface: #202936;
+    --canvas: #151c27;
+    --ink: #e7edf5;
+    --muted: #acbbce;
+    --line: #3a485b;
+    --blue-soft: #263952;
+    --blue-ring: #84b6fa;
+    --green-soft: #1d3c32;
+    --accent-ink: #a9cbfa;
+    --success-ink: #97dfb3;
+    --table-heading-bg: #263344;
+    --control-line: #596c83;
+
+    --tblr-body-color-rgb: 231, 237, 245;
+    --tblr-body-bg-rgb: 21, 28, 39;
+    --tblr-bg-surface: var(--surface);
+    --tblr-bg-surface-secondary: var(--canvas);
+    --tblr-primary: #8ab9f8;
+    --tblr-primary-rgb: 138, 185, 248;
+    --tblr-primary-fg: #14233a;
+    --tblr-success: #78dba2;
+    --tblr-success-fg: #14233a;
+    --tblr-link-color: var(--accent-ink);
+    --tblr-link-hover-color: #d0e3ff;
+}
+
 .card {
     --tblr-card-border-radius: .75rem;
 }
@@ -33,7 +65,7 @@
 
 .table thead th {
     color: var(--muted);
-    background: #f6f8fc;
+    background: var(--table-heading-bg);
 }
 
 .btn-danger {
@@ -42,12 +74,12 @@
 }
 
 :is(.btn, .nav-link, .card-link, .form-control, .form-select, .form-check-input, .app-skip-link, summary):focus-visible {
-    outline: 2px solid var(--blue);
+    outline: 2px solid var(--blue-ring);
     outline-offset: 2px;
 }
 
 :is(.form-control, .form-select):not(.is-invalid, .is-valid, :disabled) {
-    --tblr-control-border-color: #b7c5d5;
+    --tblr-control-border-color: var(--control-line);
 }
 
 .form-label {
@@ -64,10 +96,11 @@
 }
 
 .auth-page {
-    background: radial-gradient(ellipse at top, #e2edfc, var(--canvas) 34rem);
+    background: #f5f5f5;
 }
 
-.auth-card {
-    border-block-start: 4px solid var(--blue);
-    box-shadow: 0 12px 32px #17324e12;
+.auth-brand-mark {
+    block-size: 60px;
+    object-position: left;
+    mix-blend-mode: multiply;
 }

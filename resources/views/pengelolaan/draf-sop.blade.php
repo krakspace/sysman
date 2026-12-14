@@ -1,7 +1,26 @@
 @extends('layouts.app')
 
 @section('title', 'Draf SOP')
-@section('page-heading', '')
+@section('page-heading')
+    <div id="draftListTitle">
+        <h1 class="page-title" id="draftListHeading" tabindex="-1">Draf SOP</h1>
+        <p class="text-secondary mb-0 mt-1">
+            @if ($usesSimsop)
+                Buat, lanjutkan, atau ajukan draf SOP untuk diperiksa.
+            @else
+                Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.
+            @endif
+        </p>
+    </div>
+    <h1 class="page-title" id="draftEditorHeading" tabindex="-1" hidden>Edit draf SOP</h1>
+@endsection
+
+@section('page-actions')
+    <x-button id="newDraftBtn" variant="primary" class="d-inline-flex align-items-center gap-2">
+        @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
+        Buat draf SOP
+    </x-button>
+@endsection
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -32,23 +51,6 @@
             <p class="text-secondary">Drafter organisasi {{ $approvalSettings['drafter'] }}</p>
         @endif
         <div id="draftListView">
-            <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-                <div>
-                    <h1 class="page-title" id="draftListHeading" tabindex="-1">Draf SOP</h1>
-                    <p class="text-secondary mb-0 mt-1">
-                        @if ($usesSimsop)
-                            Buat, lanjutkan, atau ajukan draf SOP untuk diperiksa.
-                        @else
-                            Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.
-                        @endif
-                    </p>
-                </div>
-                <x-button id="newDraftBtn" variant="primary" class="d-inline-flex align-items-center gap-2">
-                    <i data-icon="plus"></i>
-                    Buat draf SOP
-                </x-button>
-            </header>
-
             <div id="draftSubmitted" class="alert alert-success" role="status" tabindex="-1" hidden>
                 <span id="draftSubmittedMessage"></span>
                 @if (\App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan'))
@@ -108,10 +110,6 @@
                 <i data-icon="left"></i>
                 Daftar draf
             </button>
-
-            <header class="mb-3">
-                <h1 class="page-title" id="draftEditorHeading" tabindex="-1">Edit draf SOP</h1>
-            </header>
 
             @if (($unitAccess['can_edit_private'] ?? false) === true || ($unitAccess['can_invite'] ?? false) === true)
                 <template id="draftUnitSettings">

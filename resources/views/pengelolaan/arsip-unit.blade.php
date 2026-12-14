@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Arsip SOP per unit')
-@section('page-heading', '')
+@section('heading', isset($folder) ? 'Arsip SOP '.$folder['name'] : 'Arsip SOP per unit')
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -14,7 +14,6 @@
 @section('content')
     @isset($folder)
         <a class="btn btn-link p-0 mb-3" href="{{ route('sop.versions.archives') }}" data-app-navigate>Semua folder unit</a>
-        <h1 class="page-title mb-3">Arsip SOP {{ $folder['name'] }}</h1>
         <div class="card">
             @if ($versions->isEmpty())
                 <p class="card-body text-secondary mb-0">Belum ada versi SOP yang diarsipkan di folder ini.</p>
@@ -43,7 +42,6 @@
             @endif
         </div>
     @else
-        <h1 class="page-title mb-3">Arsip SOP per unit</h1>
         <div class="card">
             <ul class="list-group list-group-flush">
                 @forelse ($folders as $unit)

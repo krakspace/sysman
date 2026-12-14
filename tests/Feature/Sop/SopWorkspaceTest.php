@@ -23,9 +23,12 @@ class SopWorkspaceTest extends TestCase
         $response->assertOk()
             ->assertSee('data-page-mode="draft"', false)
             ->assertSeeHtmlInOrder([
-                'id="draftListView"',
+                '<header class="page-header app-page-header">',
                 'Draf SOP</h1>',
+                'aria-label="Breadcrumb"',
                 'id="newDraftBtn"',
+                '</header>',
+                'id="draftListView"',
                 'Draf tersimpan',
                 'id="draftList"',
                 'id="draftEditorView" hidden',

@@ -110,7 +110,7 @@ class SimsopSchemaTest extends TestCase
         $password = 'Test-Password-1234';
         $admin = $this->seedSuperAdminWithPassword($password);
 
-        $this->post(route('account.login.store'), ['email' => $admin->email, 'password' => $password])
+        $this->post(route('account.login.store'), $this->loginPayloadWithCaptchaStub($admin->email, $password))
             ->assertRedirect(route('dashboard'));
         $this->get(route('dashboard'))->assertOk()->assertViewHas('metrics', fn (array $metrics): bool => $metrics['Total SOP'] === 0);
         foreach (array_merge(...array_values(config('sidebar'))) as $page) {
@@ -405,18 +405,25 @@ class SimsopSchemaTest extends TestCase
         $partinjauEntry = route('sop.review.index', ['workspace' => $id]);
         $approvalPanel = route('sop.submissions.workspace', ['version' => $id, 'panel' => 'approval']);
         $progress = route('sop.submissions.workspace', ['version' => $id, 'panel' => 'progress']);
+        $returnPanel = route('sop.submissions.workspace', ['version' => $returnedId, 'panel' => 'return']);
         $list = route('pengelolaan.dalam-pengajuan');
         $event = DB::table('sop_activities')->where('sop_id', $id)->max('id');
 
         $this->actingAs($director)->get($list)->assertOk()->assertDontSeeText('Tetapkan SOP');
         $this->postJson($decision, ['event_id' => $event])->assertForbidden();
-        $this->actingAs($second)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertDontSeeText('Review SOP');
+        $this->actingAs($second)->get($list)->assertOk()->assertDontSeeText('Review SOP')->assertDontSee($returnPanel);
+        $this->get($returnPanel)->assertForbidden();
         $this->getJson($partinjau)->assertOk()->assertJsonPath('edit_form', null)->assertJsonPath('approval', null);
         $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Review SOP')
             ->assertSee('data-partinjau-details="'.$progress.'"', false)->assertSeeText('Dalam pemeriksaan')
+            ->assertSee('data-partinjau-details="'.$returnPanel.'"', false)
             ->assertDontSee('id="reviewListBody"', false)->assertDontSee('data-submission-preview', false);
+        $this->get($returnPanel)->assertOk()->assertSeeText('Catatan revisi (wajib)')
+            ->assertSee('action="'.route('simsop.decide', $returnedId).'"', false)
+            ->assertDontSeeText('Pratinjau PDF dan setujui');
         $this->get(route('pengelolaan.dalam-pengajuan', ['q' => 'ICT', 'cards' => 1]))->assertOk()
-            ->assertSeeTextInOrder(['Alur Review', 'Nomor dibuat saat penetapan', 'Diajukan', 'Dalam pemeriksaan', 'Reviewer '.$first->name, 'Detail SOP'])
+            ->assertSeeTextInOrder(['Alur Review', 'Diajukan', 'Dalam pemeriksaan', 'Reviewer '.$first->name, 'Detail SOP'])
+            ->assertDontSeeText('Nomor dibuat saat penetapan')
             ->assertSee('data-partinjau-results', false)->assertDontSeeText('Preview PDF');
         $this->get($partinjauEntry)->assertOk()->assertSee('data-partinjau-initial-id="'.$id.'"', false)
             ->assertSeeInOrder(['data-partinjau-document="'.$id.'"', 'data-partinjau-document="'.$returnedId.'"'], false)
@@ -543,7 +550,9 @@ class SimsopSchemaTest extends TestCase
         $decision = route('simsop.decide', $id);
         $this->actingAs($reviewer)->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect();
         $event = DB::table('sop_activities')->where('sop_id', $id)->max('id');
-        $this->actingAs($establisher)->postJson($decision, ['action' => 'return', 'event_id' => $event, 'note' => 'Lengkapi prosedurnya.'])->assertOk();
+        $this->actingAs($establisher)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()
+            ->assertSee('data-partinjau-details="'.route('sop.submissions.workspace', ['version' => $id, 'panel' => 'return']).'"', false);
+        $this->postJson($decision, ['action' => 'return', 'event_id' => $event, 'note' => 'Lengkapi prosedurnya.'])->assertOk();
         $returned = DB::table('sop_activities')->where('sop_id', $id)->where('action', 'returned')->first();
         $notification = ['event_id' => (string) $returned->id, 'sop_id' => $id, 'action' => 'return_establishment'];
         $this->assertDatabaseHas('sop_notifications', $notification + ['recipient_id' => $drafter->id]);
