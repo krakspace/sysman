@@ -26,7 +26,7 @@
                             @endforeach
                         </select>
                     </label>
-                    <x-button data-remove-approval-row type="button">Hapus</x-button>
+                    <x-button data-remove-approval-row icon="trash" type="button">{{ __('Hapus') }}</x-button>
                 </div>
             @endforeach
         </div>
@@ -44,6 +44,6 @@
                 <x-button data-remove-approval-row type="button">Hapus</x-button>
             </div>
         </template>
-        <x-button class="btn-sm" data-add-approval-row type="button">Tambah {{ $label }}</x-button>
+        <x-button class="btn-sm" data-add-approval-row icon="plus" type="button">{{ __('Tambah') }} {{ $label }}</x-button>
     </fieldset>
 @endforeach

@@ -71,3 +71,52 @@
     border-block-start: 4px solid var(--blue);
     box-shadow: 0 12px 32px #17324e12;
 }
+
+:root[data-bs-theme="dark"] {
+    --surface: #151f2e;
+    --canvas: #0f1723;
+    --ink: #e6edf7;
+    --muted: #98a7bd;
+    --line: #273449;
+    --blue: #5a9cf8;
+    --blue-dark: #7cb2ff;
+    --blue-soft: #1b2c45;
+    --blue-ring: #5a9cf8;
+    --green: #3fb97a;
+    --green-dark: #5dd195;
+    --green-soft: #172e25;
+
+    --tblr-primary: var(--blue);
+    --tblr-primary-rgb: 90, 156, 248;
+    --tblr-body-bg: var(--canvas);
+    --tblr-body-color: var(--ink);
+    --tblr-secondary-color: var(--muted);
+    --tblr-border-color: var(--line);
+    --tblr-card-bg: var(--surface);
+    --tblr-link-color: var(--blue);
+    --tblr-link-hover-color: var(--blue-dark);
+}
+
+:root[data-bs-theme="dark"] .table thead th {
+    color: var(--muted);
+    background: #1a2638;
+}
+
+:root[data-bs-theme="dark"] :is(.form-control, .form-select):not(.is-invalid, .is-valid, :disabled) {
+    --tblr-control-border-color: #34445c;
+}
+
+:root[data-bs-theme="dark"] .auth-page {
+    background: radial-gradient(ellipse at top, #182942, var(--canvas) 34rem);
+}
+
+:root[data-bs-theme="dark"] .app-navbar,
+:root[data-bs-theme="dark"] .app-sidebar {
+    background-color: var(--surface);
+    border-color: var(--line);
+}
+
+:root[data-bs-theme="dark"] .sop-dialog {
+    background-color: var(--surface);
+    color: var(--ink);
+}

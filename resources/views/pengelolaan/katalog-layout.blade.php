@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $label)
+@section('title', __($label))
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}">

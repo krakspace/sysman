@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DraftBackup\DraftBackupController;
+use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Role\RoleController;
 use App\Http\Controllers\Role\RolePagePermissionController;
 use App\Http\Controllers\Sop\SopApprovalSettingsController;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 Route::view('/', 'login')->name('login');
 Route::view('/masuk', 'login')->name('account.login');
 Route::post('/masuk', [AccountSessionController::class, 'store'])->middleware('throttle:15,1')->name('account.login.store');
+Route::post('/locale', LocaleController::class)->name('locale.update');
 Route::get('/dashboard', [SopCatalogController::class, 'dashboard'])->name('dashboard');
 
 Route::middleware('auth:web')->group(function () {

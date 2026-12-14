@@ -3,8 +3,8 @@
 @use('App\Http\Middleware\EnsurePageAccess')
 @use('App\Http\Middleware\EnsureSuperAdmin')
 
-@section('title', 'Beranda')
-@section('description', 'Pantau status dan kelengkapan SOP.')
+@section('title', __('Beranda'))
+@section('description', __('Pantau status dan kelengkapan SOP.'))
 
 @section('content')
     @php
@@ -34,18 +34,18 @@
                 data-can-view-reviews="{{ (int) ($canViewLocalSubmissions && $canOpenSubmissions) }}"
                 data-can-view-revisions="{{ (int) ($canViewLocalSubmissions && EnsurePageAccess::allows(request(), 'pengelolaan.perlu-revisi')) }}"
             @endif
-            aria-label="Ringkasan SOP"
+            aria-label="{{ __('Ringkasan SOP') }}"
             role="list"
         >
             @foreach ($metrics as $label => $count)
                 <li><div class="card dashboard-metric h-100"><div class="card-body">
                     <h2 class="card-title">
                         @if (isset($links[$label]))
-                            <a href="{{ $links[$label][1] }}">{{ $label }}</a>
+                            <a href="{{ $links[$label][1] }}">{{ __($label) }}</a>
                         @elseif ($label === 'Dalam proses' && $canOpenSubmissions)
-                            <a href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ $label }}</a>
+                            <a href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ __($label) }}</a>
                         @else
-                            {{ $label }}
+                            {{ __($label) }}
                         @endif
                     </h2>
                     <div class="dashboard-metric-count"
@@ -59,14 +59,14 @@
             @endforeach
         </ul>
     @elseif (auth('web')->guest())
-        <x-button variant="primary" :href="route('account.login')">Masuk untuk melihat ringkasan SOP</x-button>
+        <x-button variant="primary" :href="route('account.login')">{{ __('Masuk untuk melihat ringkasan SOP') }}</x-button>
     @endif
     @if ($completion->isNotEmpty())
         <div class="card"><div class="card-body">
-            <h2>Kelengkapan SOP per organisasi</h2>
+            <h2>{{ __('Kelengkapan SOP per organisasi') }}</h2>
             <div class="table-responsive">
                 <table class="table mb-0">
-                    <thead><tr><th>Organisasi</th><th>Tersedia</th><th>Target</th><th>Kelengkapan</th></tr></thead>
+                    <thead><tr><th>{{ __('Organisasi') }}</th><th>{{ __('Tersedia') }}</th><th>{{ __('Target') }}</th><th>{{ __('Kelengkapan') }}</th></tr></thead>
                     <tbody>
                         @foreach ($completion as $row)
                             <tr><td>{{ $row->organization_id }}</td><td>{{ $row->available }}</td><td>{{ $row->total }}</td><td>{{ round(100 * $row->available / $row->total) }}%</td></tr>

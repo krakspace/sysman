@@ -11,14 +11,14 @@
 
 <aside class="navbar navbar-vertical navbar-expand-lg d-print-none app-sidebar" id="app-sidebar">
     <div class="container-fluid">
-        <nav class="navbar-collapse" id="sidebar-nav" aria-label="Menu utama">
+        <nav class="navbar-collapse" id="sidebar-nav" aria-label="{{ __('Menu utama') }}">
             <ul class="navbar-nav">
                 <li @class(['nav-item', 'active' => $currentRoute === 'dashboard'])>
                     <a class="nav-link" href="{{ route('dashboard') }}" @if ($currentRoute === 'dashboard') aria-current="page" @endif>
                         <span class="nav-link-icon">
                             @include('partials.icon', ['path' => 'M3 10.5 12 3l9 7.5M5 9v12h5v-6h4v6h5V9'])
                         </span>
-                        <span class="nav-link-title">Beranda</span>
+                        <span class="nav-link-title">{{ __('Beranda') }}</span>
                     </a>
                 </li>
 
@@ -41,14 +41,14 @@
                             <span class="nav-link-icon">
                                 @include('partials.icon', ['path' => $sectionIcons[$sectionLabel] ?? 'M5 6h14M5 12h14M5 18h14'])
                             </span>
-                            <span class="nav-link-title">{{ $sectionLabel }}</span>
+                            <span class="nav-link-title">{{ __($sectionLabel) }}</span>
                         </button>
 
                         <ul id="{{ $menuId }}" @class(['collapse', 'list-unstyled', 'sidebar-submenu', 'mb-0', 'show' => $sectionIsActive])>
                             @foreach ($items as $label => $routeName)
                                 <li @class(['nav-item', 'active' => $currentRoute === $routeName])>
                                     <a class="nav-link" href="{{ route($routeName) }}" @if ($currentRoute === $routeName) aria-current="page" @endif>
-                                        {{ $label }}
+                                        {{ __($label) }}
                                     </a>
                                 </li>
                             @endforeach

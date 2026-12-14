@@ -137,7 +137,7 @@
                             <section class="sop-submission-expansion p-3" aria-labelledby="reviewExpansionTitle">
                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
                                     <h3 id="reviewExpansionTitle" class="mb-0" tabindex="-1">Partinjau</h3>
-                                    <x-button class="btn-sm" data-review-expansion-close>Tutup</x-button>
+                                    <x-button class="btn-sm" icon="x" data-review-expansion-close>{{ __('Tutup') }}</x-button>
                                 </div>
                                 <div data-review-expansion-body></div>
                             </section>
@@ -153,7 +153,7 @@
         <dialog id="{{ $modal }}" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="{{ $modal }}Title">
             <div class="modal-header justify-content-between">
                 <h2 class="modal-title" id="{{ $modal }}Title">{{ $title }}</h2>
-                <x-button class="sop-dialog-close">Tutup</x-button>
+                <x-button class="sop-dialog-close" icon="x">{{ __('Tutup') }}</x-button>
             </div>
             <div class="modal-body overflow-auto">
                 <div class="alert alert-danger" data-review-error role="alert" hidden></div>

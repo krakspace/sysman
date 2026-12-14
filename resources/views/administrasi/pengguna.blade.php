@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Pengguna')
+@section('title', __('Pengguna'))
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -11,9 +11,8 @@
 @endsection
 
 @section('page-actions')
-    <x-button variant="primary" :href="route('admin.users.create')" data-app-navigate>
-        @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
-        Tambah Pengguna
+    <x-button variant="primary" icon="plus" :href="route('admin.users.create')" data-app-navigate>
+        {{ __('Tambah Pengguna') }}
     </x-button>
 @endsection
 
@@ -25,15 +24,15 @@
 
         <div class="card">
             <div class="table-responsive">
-                <table class="table table-hover table-vcenter card-table" aria-label="Daftar pengguna">
+                <table class="table table-hover table-vcenter card-table" aria-label="{{ __('Daftar pengguna') }}">
                     <thead>
                         <tr>
-                            <th scope="col">Nama</th>
-                            <th scope="col">Username</th>
-                            <th scope="col">Email</th>
-                            <th scope="col">Peran</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Aksi</th>
+                            <th scope="col">{{ __('Nama') }}</th>
+                            <th scope="col">{{ __('Username') }}</th>
+                            <th scope="col">{{ __('Email') }}</th>
+                            <th scope="col">{{ __('Peran') }}</th>
+                            <th scope="col">{{ __('Status') }}</th>
+                            <th scope="col">{{ __('Aksi') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -43,28 +42,33 @@
                                 <td>{{ $account->username }}</td>
                                 <td>{{ $account->email }}</td>
                                 <td>{{ $account->isAdministrator() ? 'Admin' : ($account->getRoleNames()->implode(', ') ?: 'User') }}</td>
-                                <td><span @class(['badge', 'bg-success-lt' => $account->is_active, 'bg-secondary-lt' => ! $account->is_active])>{{ $account->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
+                                <td><span @class(['badge', 'bg-success-lt' => $account->is_active, 'bg-secondary-lt' => ! $account->is_active])>{{ $account->is_active ? __('Aktif') : __('Nonaktif') }}</span></td>
                                 <td>
                                     <div class="d-flex flex-wrap gap-2">
-                                        <x-button :href="route('admin.users.edit', $account)">Edit</x-button>
+                                        <x-button icon="pencil" :href="route('admin.users.edit', $account)">{{ __('Edit') }}</x-button>
                                         @unless ($account->is(Auth::guard('web')->user()))
                                             @if ($account->is_active)
                                             <form method="post" action="{{ route('admin.impersonation.store', $account) }}" data-app-native>
                                                     @csrf
-                                                    <x-button type="submit">Masuk sebagai</x-button>
+                                                    <x-button type="submit">{{ __('Masuk sebagai') }}</x-button>
                                                 </form>
                                             @endif
-                                            <form method="post" action="{{ route('admin.users.destroy', $account) }}" onsubmit="return confirm('Hapus akun pengguna ini secara permanen?')">
+                                            <form method="post" action="{{ route('admin.users.destroy', $account) }}"
+                                                data-confirm-title="{{ __('Hapus Akun') }}"
+                                                data-confirm-detail="{{ __('Hapus akun pengguna ini secara permanen?') }}"
+                                                data-confirm-label="{{ __('Hapus Akun') }}"
+                                                data-confirm-variant="danger"
+                                                data-confirm-icon="warning">
                                                 @csrf
                                                 @method('DELETE')
-                                                <x-button variant="danger" type="submit">Hapus</x-button>
+                                                <x-button variant="danger" icon="trash" type="submit">{{ __('Hapus') }}</x-button>
                                             </form>
                                         @endunless
                                     </div>
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="6">Belum ada pengguna pada halaman ini.</td></tr>
+                            <tr><td colspan="6">{{ __('Belum ada pengguna pada halaman ini.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

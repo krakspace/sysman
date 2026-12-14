@@ -32,11 +32,11 @@
             @endforeach
         </div>
         <div class="card-footer d-flex justify-content-end gap-2">
-            <x-button id="cancelSubmission">Batal</x-button>
+            <x-button id="cancelSubmission">{{ __('Batal') }}</x-button>
             <x-button variant="primary" type="submit" aria-haspopup="dialog"
-                data-confirm-title="Yakin ingin mengajukan SOP ini?"
-                data-confirm-detail="SOP akan diteruskan ke Reviewer sesuai urutan yang dipilih."
-                data-confirm-label="Ya, ajukan SOP">Ajukan SOP</x-button>
+                data-confirm-title="{{ __('Yakin ingin mengajukan SOP ini?') }}"
+                data-confirm-detail="{{ __('SOP akan diteruskan ke Reviewer sesuai urutan yang dipilih.') }}"
+                data-confirm-label="{{ __('Ajukan Draft') }}">{{ __('Ajukan SOP') }}</x-button>
         </div>
     </form>
 </dialog>

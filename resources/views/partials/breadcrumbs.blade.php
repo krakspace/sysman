@@ -3,11 +3,11 @@
         @foreach ($breadcrumbs as $crumb)
             <li @class(['breadcrumb-item', 'active' => $loop->last])>
                 @if ($loop->last)
-                    <span aria-current="page">{{ $crumb['label'] }}</span>
+                    <span aria-current="page">{{ __($crumb['label']) }}</span>
                 @elseif (isset($crumb['route']))
-                    <a href="{{ route($crumb['route']) }}">{{ $crumb['label'] }}</a>
+                    <a href="{{ route($crumb['route']) }}">{{ __($crumb['label']) }}</a>
                 @else
-                    <span>{{ $crumb['label'] }}</span>
+                    <span>{{ __($crumb['label']) }}</span>
                 @endif
             </li>
         @endforeach

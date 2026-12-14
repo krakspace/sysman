@@ -1,6 +1,6 @@
 @extends('pengelolaan.katalog-layout')
 
-@section('description', 'Verifikasi dokumen SOP berdasarkan identitas revisi dan sidik berkas PDF.')
+@section('description', __('Verifikasi dokumen SOP berdasarkan identitas revisi dan sidik berkas PDF.'))
 
 @section('workspace')
     @php
@@ -11,13 +11,13 @@
     @unless (request()->routeIs('verifikasi.publik'))
         <section class="card mb-4">
             <form class="card-body p-3 p-md-4" method="get">
-                <label class="form-label fw-semibold" for="verifyUuid">UUID dari QR dokumen</label>
+                <label class="form-label fw-semibold" for="verifyUuid">{{ __('UUID dari QR dokumen') }}</label>
                 <div class="input-group">
-                    <input class="form-control" name="uuid" id="verifyUuid" value="{{ $uuid }}" required placeholder="Masukkan UUID dari dokumen">
-                    <x-button variant="primary" type="submit">Pilih dokumen</x-button>
+                    <input class="form-control" name="uuid" id="verifyUuid" value="{{ $uuid }}" required placeholder="{{ __('Masukkan UUID dari dokumen') }}">
+                    <x-button variant="primary" type="submit">{{ __('Pilih dokumen') }}</x-button>
                 </div>
                 @if ($uuid && !$document)
-                    <p class="text-danger mt-2 mb-0" role="status">UUID tidak ditemukan.</p>
+                    <p class="text-danger mt-2 mb-0" role="status">{{ __('UUID tidak ditemukan.') }}</p>
                 @endif
             </form>
         </section>
@@ -30,24 +30,24 @@
             </div>
             <div class="card-body">
                 <p>{{ $document['number'] }} · Revisi {{ $document['revision'] }} · Efektif {{ $document['effective'] }}</p>
-                <h3 class="h6">Riwayat pengesahan</h3>
+                <h3 class="h6">{{ __('Riwayat pengesahan') }}</h3>
                 <div class="table-responsive"><table class="table table-sm small">
-                    <thead><tr><th>Tindakan</th><th>Jabatan</th><th>Waktu</th><th>UUID tindakan</th></tr></thead>
+                    <thead><tr><th>{{ __('Tindakan') }}</th><th>{{ __('Jabatan') }}</th><th>{{ __('Waktu') }}</th><th>{{ __('UUID tindakan') }}</th></tr></thead>
                     <tbody>@foreach ($document['decisions'] as $decision)
                         <tr><td>{{ $decision['action'] }}</td><td>{{ $decision['role'] }}</td><td>{{ $decision['at'] }}</td><td>{{ $decision['uuid'] }}</td></tr>
                     @endforeach</tbody>
                 </table></div>
-                <a href="{{ route('pustaka.sop-berlaku', ['q' => $document['number'], 'status' => $document['status'] === 'Berlaku' ? 'berlaku' : 'tidak-berlaku']) }}">Lihat dokumen di pustaka</a>
+                <a href="{{ route('pustaka.sop-berlaku', ['q' => $document['number'], 'status' => $document['status'] === 'Berlaku' ? 'berlaku' : 'tidak-berlaku']) }}">{{ __('Lihat dokumen di pustaka') }}</a>
             </div>
         </section>
         <section class="card">
-            <div class="card-header"><h2 class="card-title">Periksa integritas PDF</h2></div>
+            <div class="card-header"><h2 class="card-title">{{ __('Periksa integritas PDF') }}</h2></div>
             <div class="card-body">
-                <label for="verifyPdf" class="form-label">Pilih salinan PDF (maksimum 20 MB)</label>
+                <label for="verifyPdf" class="form-label">{{ __('Pilih salinan PDF (maksimum 20 MB)') }}</label>
                 <input id="verifyPdf" type="file" class="form-control" accept=".pdf,application/pdf" data-hash="{{ $document['sha256'] }}">
-                <p id="hashResult" role="status" class="mt-2 mb-0 small">Berkas diperiksa di perangkat ini.</p>
+                <p id="hashResult" role="status" class="mt-2 mb-0 small">{{ __('Berkas diperiksa di perangkat ini.') }}</p>
                 @if (!empty($document['pdfUrl']))
-                    <x-button class="btn-sm mt-3" download="" :href="$document['pdfUrl']">Unduh PDF</x-button>
+                    <x-button class="btn-sm mt-3" download="" :href="$document['pdfUrl']">{{ __('Unduh PDF') }}</x-button>
                 @endif
             </div>
         </section>

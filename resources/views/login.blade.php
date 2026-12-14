@@ -1,29 +1,34 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Masuk | Sistem Management</title>
+    <title>{{ __('Masuk') }} | {{ __('Sistem Management') }}</title>
     @include('partials.tabler')
+    <script src="{{ asset('app-theme.js') }}?v={{ filemtime(public_path('app-theme.js')) }}"></script>
     <script defer src="{{ asset('form-input.js') }}"></script>
 </head>
 <body>
     <main class="page page-center auth-page">
         <div class="container-tight py-4">
+            <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+                @include('partials.theme-toggle')
+                @include('partials.locale-switcher')
+            </div>
             <header class="text-center mb-4">
                 <img src="{{ asset('ihc-login.png') }}" alt="IHC – Indonesia Healthcare Corporation Group" width="144" height="96">
-                <p class="fw-semibold mb-0">Sistem Management</p>
-                <p class="text-secondary mb-0">Rumah Sakit Krakatau Medika</p>
+                <p class="fw-semibold mb-0">{{ __('Sistem Management') }}</p>
+                <p class="text-secondary mb-0">{{ __('Rumah Sakit Krakatau Medika') }}</p>
             </header>
 
             <section class="card card-md auth-card" aria-labelledby="login-title">
                 <div class="card-body">
-                    <h1 id="login-title" class="h2 text-center mb-4">Masuk ke akun</h1>
+                    <h1 id="login-title" class="h2 text-center mb-4">{{ __('Masuk ke akun') }}</h1>
 
                     <form action="{{ route('account.login.store') }}" method="post">
                         @csrf
                         <div class="mb-3">
-                            <label for="email" class="form-label">Email</label>
+                            <label for="email" class="form-label">{{ __('Email') }}</label>
                             <input class="form-control @error('email') is-invalid @enderror" type="email" id="email" name="email"
                                 value="{{ old('email') }}" autocomplete="username" placeholder="nama@perusahaan.com" required
                                 @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
@@ -33,13 +38,13 @@
                         </div>
 
                         <div class="mb-4">
-                            <label for="password" class="form-label">Kata sandi</label>
+                            <label for="password" class="form-label">{{ __('Kata sandi') }}</label>
                             <div class="input-group">
                                 <input class="form-control @error('password') is-invalid @enderror" type="password" id="password" name="password"
-                                    autocomplete="current-password" placeholder="Masukkan kata sandi" required
+                                    autocomplete="current-password" placeholder="{{ __('Masukkan kata sandi') }}" required
                                     @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
                                 <x-button class="btn-icon" id="password-toggle"
-                                    aria-controls="password" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi" hidden>
+                                    aria-controls="password" aria-label="{{ __('Tampilkan kata sandi') }}" title="{{ __('Tampilkan kata sandi') }}" hidden>
                                     @include('partials.icon', [
                                         'iconId' => 'password-show-icon',
                                         'path' => 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7m13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
@@ -57,7 +62,7 @@
                         </div>
 
                         <div class="form-footer">
-                            <x-button variant="primary" type="submit" class="w-100">Masuk</x-button>
+                            <x-button variant="primary" type="submit" class="w-100">{{ __('Masuk') }}</x-button>
                         </div>
                     </form>
                 </div>
@@ -74,7 +79,7 @@
         passwordToggle.hidden = false;
         passwordToggle.addEventListener('click', () => {
             const showPassword = passwordInput.type === 'password';
-            const label = showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi';
+            const label = showPassword ? @json(__('Sembunyikan kata sandi')) : @json(__('Tampilkan kata sandi'));
 
             passwordInput.type = showPassword ? 'text' : 'password';
             passwordToggle.setAttribute('aria-label', label);

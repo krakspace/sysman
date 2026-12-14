@@ -7,20 +7,22 @@
                 <span class="sidebar-logo-frame">
                     <img class="sidebar-logo" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" alt="" width="198" height="83">
                 </span>
-                <span>Sistem Management SOP</span>
+                <span>{{ __('Sistem Management SOP') }}</span>
             </a>
-            <button class="btn btn-ghost-secondary btn-icon sidebar-toggle flex-shrink-0" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Tutup sidebar" title="Tutup sidebar">
+            <button class="btn btn-ghost-secondary btn-icon sidebar-toggle flex-shrink-0" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="{{ __('Tutup sidebar') }}" title="{{ __('Tutup sidebar') }}">
                 @include('partials.icon', ['path' => 'M4 6h16M4 12h16M4 18h16'])
             </button>
         </div>
 
         @if ($account)
-            <div class="navbar-nav flex-row ms-auto app-account">
+            <div class="navbar-nav flex-row align-items-center gap-2 ms-auto app-account">
+                @include('partials.theme-toggle')
+                @include('partials.locale-switcher')
                 @if ($account->is_active && Route::has(['sop.notifications.index', 'sop.notifications.toasts', 'sop.notifications.read']))
                     @include('partials.sop-notifications')
                 @endif
                 <div class="nav-item dropdown">
-                    <button class="nav-link d-flex align-items-center gap-2 p-0 text-start" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu akun {{ $account->name }}">
+                    <button class="nav-link d-flex align-items-center gap-2 p-0 text-start" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Menu akun :name', ['name' => $account->name]) }}">
                         <span class="avatar avatar-sm bg-primary-lt text-primary">
                             @include('partials.icon', ['path' => 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2'])
                         </span>
@@ -33,14 +35,18 @@
                             @csrf
                             <button class="dropdown-item" type="submit">
                                 @include('partials.icon', ['path' => 'M10 4H5v16h5m4-12 4 4-4 4m4-4H9'])
-                                Keluar
+                                {{ __('Keluar') }}
                             </button>
                         </form>
                     </div>
                 </div>
             </div>
         @else
-            <x-button variant="primary" :href="route('account.login')" class="ms-auto flex-shrink-0">Masuk</x-button>
+            <div class="navbar-nav flex-row align-items-center gap-2 ms-auto flex-shrink-0">
+                @include('partials.theme-toggle')
+                @include('partials.locale-switcher')
+                <x-button variant="primary" :href="route('account.login')">{{ __('Masuk') }}</x-button>
+            </div>
         @endif
     </div>
 </header>

@@ -89,8 +89,16 @@
         </div>
         <div class="card-footer app-form-actions">
             <div class="btn-list justify-content-end">
-                <x-button :href="route('admin.users.index')">Batal</x-button>
-                <x-button variant="primary" type="submit">Simpan</x-button>
+                <x-button :href="route('admin.users.index')">{{ __('Batal') }}</x-button>
+                @if (! $user->exists)
+                    <x-button variant="primary" icon="plus" type="submit"
+                        data-confirm-title="{{ __('Buat Akun') }}"
+                        data-confirm-detail="{{ __('Pastikan data akun dan peran pengguna sudah benar.') }}"
+                        data-confirm-label="{{ __('Buat Akun') }}"
+                        data-confirm-icon="question">{{ __('Simpan') }}</x-button>
+                @else
+                    <x-button variant="primary" type="submit">{{ __('Simpan') }}</x-button>
+                @endif
             </div>
         </div>
     </form>

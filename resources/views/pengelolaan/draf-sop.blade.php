@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Draf SOP')
+@section('title', __('Draf SOP'))
 @section('page-heading', '')
 
 @section('breadcrumbs')
@@ -34,18 +34,17 @@
         <div id="draftListView">
             <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>
-                    <h1 class="page-title" id="draftListHeading" tabindex="-1">Draf SOP</h1>
+                    <h1 class="page-title" id="draftListHeading" tabindex="-1">{{ __('Draf SOP') }}</h1>
                     <p class="text-secondary mb-0 mt-1">
                         @if ($usesSimsop)
-                            Buat, lanjutkan, atau ajukan draf SOP untuk diperiksa.
+                            {{ __('Buat, lanjutkan, atau ajukan draf SOP untuk diperiksa.') }}
                         @else
-                            Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.
+                            {{ __('Buat SOP baru, lanjutkan draf, atau perbaiki SOP yang perlu direvisi.') }}
                         @endif
                     </p>
                 </div>
-                <x-button id="newDraftBtn" variant="primary" class="d-inline-flex align-items-center gap-2">
-                    <i data-icon="plus"></i>
-                    Buat draf SOP
+                <x-button id="newDraftBtn" variant="primary" icon="plus">
+                    {{ __('Buat draf SOP') }}
                 </x-button>
             </header>
 
@@ -92,10 +91,10 @@
 
             <section class="card mb-3" aria-labelledby="draftTableTitle">
                 <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <h2 id="draftTableTitle" class="card-title">Draf tersimpan di browser ini</h2>
+                    <h2 id="draftTableTitle" class="card-title">{{ __('Draf tersimpan di browser ini') }}</h2>
                     <div id="draftSearch" class="sop-draft-search" hidden>
-                        <label for="draftSearchInput" class="visually-hidden">Cari draf SOP</label>
-                        <input id="draftSearchInput" type="search" class="form-control form-control-sm" placeholder="Cari judul, nomor, atau unit">
+                        <label for="draftSearchInput" class="visually-hidden">{{ __('Cari draf SOP') }}</label>
+                        <input id="draftSearchInput" type="search" class="form-control form-control-sm" placeholder="{{ __('Cari judul, nomor, atau unit') }}">
                     </div>
                 </div>
                 <p id="draftEmpty" class="empty text-secondary mb-0" role="status" hidden></p>

@@ -44,7 +44,11 @@
                 @include('partials.sop.unit-fields', ['unitAccess' => $detail['unit_access'], 'prefix' => 'revision'])
                 @include('partials.sop.review.approval-editor')
                 <x-button variant="primary" type="submit">Simpan perubahan</x-button>
-                <x-button type="submit" name="submit_after_save" value="1">{{ $document->previous_version_id ? 'Ajukan ulang' : 'Ajukan SOP' }}</x-button>
+                <x-button type="submit" name="submit_after_save" value="1"
+                    data-confirm-title="{{ __('Ajukan Draft') }}"
+                    data-confirm-detail="{{ __('Yakin ingin mengajukan SOP ini?') }}"
+                    data-confirm-label="{{ __('Ajukan Draft') }}"
+                    data-confirm-icon="question">{{ $document->previous_version_id ? __('Ajukan ulang') : __('Ajukan SOP') }}</x-button>
             </form>
         </div>
     </div>

@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Daftar SOP')
+@section('title', __('Daftar SOP'))
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
         ['label' => 'Beranda', 'route' => 'dashboard'],
@@ -13,31 +13,35 @@
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         <div class="card-body">
             @if (filled($archiveUrl ?? null) && in_array('tidak-berlaku', $filters, true))
-                <x-button :href="$archiveUrl" class="mb-3" data-app-navigate>Arsip SOP per unit</x-button>
+                <x-button :href="$archiveUrl" class="mb-3" data-app-navigate>{{ __('Arsip SOP per unit') }}</x-button>
             @endif
             <form method="get" class="row g-2">
                 <div class="col-md">
-                    <label class="form-label" for="q">Cari judul, nomor, organisasi, atau status</label>
+                    <label class="form-label" for="q">{{ __('Cari judul, nomor, organisasi, atau status') }}</label>
                     <input class="form-control" id="q" name="q" value="{{ $search }}" maxlength="180">
                 </div>
                 <div class="col-md">
-                    <label class="form-label" for="organization">ID organisasi</label>
+                    <label class="form-label" for="organization">{{ __('ID organisasi') }}</label>
                     <input class="form-control" id="organization" name="organization" value="{{ request()->query('organization') }}">
                 </div>
                 <div class="col-md">
-                    <label class="form-label" for="status">Keberlakuan</label>
+                    <label class="form-label" for="status">{{ __('Keberlakuan') }}</label>
                     <select class="form-select" id="status" name="status" data-library-filter="{{ $filter }}">
                         @foreach ($filters as $option)
-                            <option value="{{ $option }}" @selected($option === $filter)>{{ ['semua' => 'Semua status', 'berlaku' => 'Berlaku', 'tidak-berlaku' => 'Tidak berlaku'][$option] }}</option>
+                            <option value="{{ $option }}" @selected($option === $filter)>{{ [
+                                'semua' => __('Semua status'),
+                                'berlaku' => __('Berlaku'),
+                                'tidak-berlaku' => __('Tidak berlaku'),
+                            ][$option] }}</option>
                         @endforeach
                     </select>
                 </div>
-                <div class="col-auto align-self-end"><x-button variant="primary" type="submit">Cari</x-button></div>
+                <div class="col-auto align-self-end"><x-button variant="primary" type="submit">{{ __('Cari') }}</x-button></div>
             </form>
         </div>
-        <div class="table-responsive" tabindex="0" role="region" aria-label="Daftar SOP">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="{{ __('Daftar SOP') }}">
             <table class="table card-table">
-                <thead><tr><th scope="col">Judul</th><th scope="col">Nomor</th><th scope="col">Organisasi</th><th scope="col">Revisi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
+                <thead><tr><th scope="col">{{ __('Judul') }}</th><th scope="col">{{ __('Nomor') }}</th><th scope="col">{{ __('Organisasi') }}</th><th scope="col">{{ __('Revisi') }}</th><th scope="col">{{ __('Status') }}</th><th scope="col">{{ __('Aksi') }}</th></tr></thead>
                 <tbody>
                     @forelse ($versions as $version)
                         <tr>
@@ -46,9 +50,9 @@
                             <td>{{ $version->revision }}</td><td>{{ $version->document_status }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-2">
-                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $version->id)">Pratinjau PDF</x-button>
+                                    <x-button class="btn-sm" aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $version->id)">{{ __('Pratinjau PDF') }}</x-button>
                                     @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
-                                        <x-button class="btn-sm" :href="route('pustaka.detail', $version->id).'#tindak-lanjut'">Tindak lanjut SOP</x-button>
+                                        <x-button class="btn-sm" :href="route('pustaka.detail', $version->id).'#tindak-lanjut'">{{ __('Tindak lanjut SOP') }}</x-button>
                                     @endif
                                 </div>
                             </td>

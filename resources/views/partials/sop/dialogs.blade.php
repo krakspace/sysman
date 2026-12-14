@@ -19,9 +19,7 @@
             @if ($includePreviewApproval ?? false)
                 <x-button id="previewApproveBtn" variant="primary" class="btn-sm" aria-haspopup="dialog" hidden>Setujui</x-button>
             @endif
-            <x-button class="btn-sm sop-dialog-close" aria-label="Tutup">
-                <i data-icon="x"></i>
-            </x-button>
+            <x-button class="btn-sm sop-dialog-close" icon="x" aria-label="{{ __('Tutup') }}" />
         </div>
     </div>
     <p id="pdfStatus" class="p-4 mb-0 text-muted" role="status"></p>
@@ -64,8 +62,12 @@
                 <p class="text-danger mb-0" data-approval-error role="alert" hidden></p>
             </div>
             <div class="{{ $inlineConfirmation ? 'd-flex flex-wrap gap-2' : 'sop-dialog-actions' }}">
-                <x-button data-approval-cancel :autofocus="! $inlineConfirmation">Batal</x-button>
-                <x-button data-approval-submit variant="primary" type="submit">Ya, setujui</x-button>
+                <x-button data-approval-cancel :autofocus="! $inlineConfirmation">{{ __('Batal') }}</x-button>
+                <x-button data-approval-submit variant="primary" type="submit"
+                    data-confirm-title="{{ __('Setujui Draft') }}"
+                    data-confirm-detail="{{ __('Yakin ingin menyetujui SOP ini?') }}"
+                    data-confirm-label="{{ __('Ya, setujui') }}"
+                    data-confirm-icon="question">{{ __('Ya, setujui') }}</x-button>
             </div>
         </form>
     @if ($inlineConfirmation)
@@ -85,7 +87,7 @@
     <dialog id="decisionDialog" class="modal-content sop-dialog" aria-labelledby="decisionTitle">
         <div class="modal-header flex-wrap justify-content-between gap-2">
             <h2 id="decisionTitle" class="modal-title">Keputusan pemeriksaan</h2>
-            <x-button class="btn-sm sop-dialog-close">Tutup</x-button>
+            <x-button class="btn-sm sop-dialog-close" icon="x">{{ __('Tutup') }}</x-button>
         </div>
         <div class="modal-body">
             <p id="decisionSummary"></p>

@@ -48,7 +48,7 @@
         <dialog id="revisionEditor" class="modal-content sop-dialog sop-dialog-editor" aria-labelledby="revisionEditorTitle">
             <div class="modal-header flex-wrap justify-content-between gap-2">
                 <h2 id="revisionEditorTitle" class="modal-title" tabindex="-1">Revisi SOP</h2>
-                <x-button id="closeRevisionEditor" class="btn-sm">Tutup</x-button>
+                <x-button id="closeRevisionEditor" class="btn-sm" icon="x">{{ __('Tutup') }}</x-button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-warning">

@@ -22,7 +22,7 @@
                 <label class="col-md form-label">Organisasi (opsional) <input class="form-control" name="organization_id" maxlength="255"></label>
                 <label class="col-md form-label">Judul acuan <input class="form-control" name="title" required maxlength="180"></label>
                 <label class="col-md form-label">ID SOP (opsional) <input class="form-control" name="sop_id" maxlength="36"></label>
-                <div class="col-auto align-self-center"><x-button variant="primary" type="submit">Tambah</x-button></div>
+                <div class="col-auto align-self-center"><x-button variant="primary" icon="plus" type="submit">{{ __('Tambah') }}</x-button></div>
             </form>
         </div></div>
     @endif

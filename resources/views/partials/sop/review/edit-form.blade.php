@@ -40,7 +40,11 @@
     @elseif ($canResubmit ?? false)
         <div class="d-flex flex-wrap gap-2">
             <x-button type="submit" name="action" value="edit">Simpan perubahan</x-button>
-            <x-button variant="primary" type="submit" name="action" value="resubmit">{{ isset($simsopAction) && $document->workflow_status === 'DRAFT' ? 'Ajukan revisi' : 'Ajukan ulang' }}</x-button>
+            <x-button variant="primary" type="submit" name="action" value="resubmit"
+                data-confirm-title="{{ __('Ajukan Draft') }}"
+                data-confirm-detail="{{ __('Yakin ingin mengajukan SOP ini?') }}"
+                data-confirm-label="{{ __('Ajukan Draft') }}"
+                data-confirm-icon="question">{{ isset($simsopAction) && $document->workflow_status === 'DRAFT' ? __('Ajukan revisi') : __('Ajukan ulang') }}</x-button>
         </div>
     @else
         <input type="hidden" name="action" value="edit">

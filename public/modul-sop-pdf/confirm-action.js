@@ -1,4 +1,8 @@
 (() => {
+  if (typeof window.appConfirm === "function") {
+    return;
+  }
+
   const dialog = document.getElementById("sopActionConfirmation");
   const title = document.getElementById("sopActionQuestion");
   const detail = document.getElementById("sopActionDetail");
@@ -27,11 +31,11 @@
     dialog.showModal();
   }, { capture: true, signal: window.appPageSignal });
 
-  dialog.addEventListener("close", () => {
+  dialog?.addEventListener("close", () => {
     if (!dialog.open) pending = null;
   });
 
-  dialog.querySelector("form").addEventListener("submit", event => {
+  dialog?.querySelector("form")?.addEventListener("submit", event => {
     event.preventDefault();
     const action = pending;
     pending = null;

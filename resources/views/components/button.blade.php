@@ -1,4 +1,4 @@
-@props(['variant' => 'default', 'href' => null])
+@props(['variant' => 'default', 'href' => null, 'icon' => null])
 
 @php
     $buttonClass = match ($variant) {
@@ -6,10 +6,24 @@
         'primary' => 'btn btn-primary',
         'danger' => 'btn btn-danger',
     };
+
+    if ($icon !== null) {
+        $buttonClass .= ' d-inline-flex align-items-center gap-1';
+    }
 @endphp
 
 @if ($href !== null)
-    <a {{ $attributes->merge(['class' => $buttonClass, 'href' => $href]) }}>{{ $slot }}</a>
+    <a {{ $attributes->merge(['class' => $buttonClass, 'href' => $href]) }}>
+        @if ($icon !== null)
+            @include('partials.icon', ['name' => $icon])
+        @endif
+        {{ $slot }}
+    </a>
 @else
-    <button {{ $attributes->merge(['class' => $buttonClass, 'type' => 'button']) }}>{{ $slot }}</button>
+    <button {{ $attributes->merge(['class' => $buttonClass, 'type' => 'button']) }}>
+        @if ($icon !== null)
+            @include('partials.icon', ['name' => $icon])
+        @endif
+        {{ $slot }}
+    </button>
 @endif

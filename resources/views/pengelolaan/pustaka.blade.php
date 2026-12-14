@@ -85,7 +85,7 @@
         <dialog id="catalogLineage" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="catalogLineageTitle">
             <div class="modal-header flex-wrap justify-content-between gap-2">
                 <h2 id="catalogLineageTitle" class="modal-title">Versi sebelumnya</h2>
-                <x-button class="btn-sm sop-dialog-close">Tutup</x-button>
+                <x-button class="btn-sm sop-dialog-close" icon="x">{{ __('Tutup') }}</x-button>
             </div>
             <div class="modal-body">
                 <div id="catalogLineageDocument" class="mb-3"></div>
