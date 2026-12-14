@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\UserSeeder;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
@@ -43,8 +44,13 @@ class UserManagementTest extends TestCase
     public function test_super_admin_can_create_edit_and_delete_a_user(): void
     {
         $this->signInAsSuperAdmin();
-        $this->get(route('admin.users.index'))->assertOk()->assertSeeText('Tambah Pengguna');
-        $this->get(route('admin.users.create'))->assertOk()->assertSeeText('Tambah Pengguna');
+        $users = $this->get(route('admin.users.index'))->assertOk()->assertSeeText('Tambah Pengguna')
+            ->assertDontSee('data-modal-open', false);
+        $page = HTMLDocument::createFromString($users->getContent(), LIBXML_NOERROR);
+        $this->assertSame('Aksi', $page->querySelector('table[aria-label="Daftar pengguna"] thead th:first-child')->textContent);
+        $this->assertNotNull($page->querySelector('[data-bs-toggle="modal"][data-bs-target="#user-create-modal"]'));
+        $this->assertNotNull($page->querySelector('#user-create-modal form[action="'.route('admin.users.store').'"]'));
+        $this->get(route('admin.users.create'))->assertOk()->assertSee('data-modal-open', false);
 
         $details = ['name' => 'Pengguna Baru', 'username' => 'pengguna-baru', 'email' => 'baru@example.com', 'is_active' => '1'];
         $this->post(route('admin.users.store'), $details + [
@@ -74,10 +80,19 @@ class UserManagementTest extends TestCase
     public function test_user_form_rejects_duplicate_identity_and_mismatched_password(): void
     {
         $admin = $this->signInAsSuperAdmin();
-        $this->post(route('admin.users.store'), [
+        $index = route('admin.users.index');
+        $response = $this->from($index)->post(route('admin.users.store'), [
             'name' => 'Duplikat', 'username' => $admin->username, 'email' => $admin->email, 'is_active' => '1',
             'password' => 'KataSandi-123', 'password_confirmation' => 'KataSandi-Lain',
-        ])->assertSessionHasErrors(['username', 'email', 'password']);
+        ])->assertRedirect($index)->assertSessionHasErrors(['username', 'email', 'password']);
+        $sessionCookie = $response->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue());
+        $page = HTMLDocument::createFromString($this->get($index)->assertOk()->getContent(), LIBXML_NOERROR);
+        $modal = $page->querySelector('#user-create-modal[data-modal-open]');
+        $this->assertNotNull($modal);
+        $this->assertSame('Duplikat', $modal->querySelector('input[name="name"]')->getAttribute('value'));
+        $this->assertSame('email-error', $modal->querySelector('input[name="email"]')->getAttribute('aria-describedby'));
+        $this->assertNotNull($modal->querySelector('#email-error.invalid-feedback'));
         $this->assertDatabaseCount('users', 1);
     }
 

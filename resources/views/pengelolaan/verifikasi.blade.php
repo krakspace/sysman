@@ -26,7 +26,7 @@
         <section class="card mb-4">
             <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
                 <h2 class="card-title">{{ $document['title'] }}</h2>
-                <span class="badge {{ $document['status'] === 'Berlaku' ? 'bg-success-lt' : 'bg-secondary-lt' }}">{{ $document['status'] }}</span>
+                <x-status-badge :status="$document['status']" />
             </div>
             <div class="card-body">
                 <p>{{ $document['number'] }} · Revisi {{ $document['revision'] }} · Efektif {{ $document['effective'] }}</p>

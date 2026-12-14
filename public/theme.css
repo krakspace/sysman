@@ -68,6 +68,36 @@
     background: var(--table-heading-bg);
 }
 
+.app-status-badge {
+    --status-bg: var(--tblr-secondary-bg-subtle);
+    --status-color: var(--tblr-secondary-text-emphasis);
+    max-inline-size: 100%;
+    background-color: var(--status-bg);
+    color: var(--status-color);
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.app-status-badge[data-status-tone="info"] {
+    --status-bg: var(--tblr-primary-bg-subtle);
+    --status-color: var(--tblr-primary-text-emphasis);
+}
+
+.app-status-badge[data-status-tone="success"] {
+    --status-bg: var(--tblr-success-bg-subtle);
+    --status-color: var(--tblr-success-text-emphasis);
+}
+
+.app-status-badge[data-status-tone="warning"] {
+    --status-bg: var(--tblr-warning-bg-subtle);
+    --status-color: var(--tblr-warning-text-emphasis);
+}
+
+.app-status-badge[data-status-tone="danger"] {
+    --status-bg: var(--tblr-danger-bg-subtle);
+    --status-color: var(--tblr-danger-text-emphasis);
+}
+
 .btn-danger {
     /* Keep light labels legible over Tabler's button gradient. */
     --tblr-btn-variant: color-mix(in oklab, var(--tblr-danger), var(--tblr-black) 7%);

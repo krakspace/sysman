@@ -7,9 +7,9 @@
                         <i data-icon="edit"></i>
                     </span>
                     <h2 id="editorTitle" class="card-title">{{ $editorTitle ?? 'Editor Formulir SOP' }}</h2>
-                    <span id="activeDocBadge" class="badge bg-primary-lt text-primary">
+                    <x-status-badge id="activeDocBadge" tone="info">
                         Sedang Diedit
-                    </span>
+                    </x-status-badge>
                 </div>
                 <span id="save" class="sop-save-status" role="status"></span>
             </div>

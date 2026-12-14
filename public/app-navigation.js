@@ -21,6 +21,13 @@
         history.replaceState({ ...history.state, sysmanPage: { documentId, entry: currentEntry, tabId: pageTabs?.activeId } }, '');
         history.scrollRestoration = 'manual';
 
+        function openRequestedModal() {
+            const modal = main.querySelector('[data-app-modal][data-modal-open]');
+            if (modal) window.tabler?.Modal?.getOrCreateInstance(modal).show();
+        }
+
+        openRequestedModal();
+
         async function updateStyles(page, url, signal) {
             const previous = [...document.querySelectorAll(stylesSelector)];
             const existing = new Set(previous.map(link => link.href));
@@ -129,12 +136,18 @@
 
             document.title = page.title;
             pageTabs?.show(url, tabChange);
+            for (const modal of main.querySelectorAll('[data-app-modal]')) {
+                const instance = window.tabler?.Modal?.getInstance(modal);
+                instance?.hide();
+                instance?.dispose();
+            }
             main.replaceChildren(...nextMain.childNodes);
             menu.querySelectorAll('.sidebar-submenu').forEach(item => window.tabler?.Collapse?.getInstance(item)?.dispose());
             menu.replaceChildren(...nextMenu.childNodes);
             pageScripts.replaceChildren(...nextScripts.childNodes);
             document.dispatchEvent(new Event('app:page-changed'));
             await runScripts(sources, url);
+            openRequestedModal();
         }
 
         function responseUrl(response, requestedUrl) {

@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -639,7 +640,12 @@ class SimsopSchemaTest extends TestCase
         $this->actingAs($establisher)->post($decision, $this->previewApproval((string) $revision->id))->assertRedirect();
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $revision->id, 'document_status' => 'ACTIVE']);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'document_status' => 'ARCHIVED']);
-        $this->actingAs($drafter)->get(route('pustaka.detail', $revision->id))->assertOk()->assertSeeText('Kalibrasi Revisi Dua')->assertSeeText('(ARCHIVED)');
+        $response = $this->actingAs($drafter)->get(route('pustaka.detail', $revision->id))->assertOk()
+            ->assertSeeText('Kalibrasi Revisi Dua');
+        $page = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $oldVersion = $page->querySelector('a[href="'.route('pustaka.detail', $id).'"]');
+        $badge = $oldVersion?->parentElement?->querySelector('.badge[data-status-tone="neutral"]');
+        $this->assertSame('ARCHIVED', trim($badge?->textContent ?? ''));
         $this->travelBack();
     }
 

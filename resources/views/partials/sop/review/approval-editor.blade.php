@@ -26,7 +26,7 @@
                             @endforeach
                         </select>
                     </label>
-                    <x-button data-remove-approval-row type="button">Hapus</x-button>
+                    <x-action-button icon="trash" label="Hapus" :aria-label="'Hapus '.$label" data-remove-approval-row />
                 </div>
             @endforeach
         </div>
@@ -41,9 +41,9 @@
                         @endforeach
                     </select>
                 </label>
-                <x-button data-remove-approval-row type="button">Hapus</x-button>
+                <x-action-button icon="trash" label="Hapus" :aria-label="'Hapus '.$label" data-remove-approval-row />
             </div>
         </template>
-        <x-button class="btn-sm" data-add-approval-row type="button">Tambah {{ $label }}</x-button>
+        <x-action-button class="btn-sm" icon="plus" :label="'Tambah '.$label" :icon-only="false" data-add-approval-row />
     </fieldset>
 @endforeach

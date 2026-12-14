@@ -67,7 +67,7 @@
                             <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
                                 <div class="text-break">
                                     <strong>{{ $revision->title }}</strong>
-                                    <span class="badge bg-warning-lt">{{ $isRevisionDraft ? 'Draf revisi' : 'Perlu revisi' }}</span>
+                                    <x-status-badge tone="warning">{{ $isRevisionDraft ? 'Draf revisi' : 'Perlu revisi' }}</x-status-badge>
                                     <div class="text-secondary">{{ $revision->number }} · Revisi {{ $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1 }}</div>
                                     @unless ($isRevisionDraft)
                                         <div class="mt-2"><strong>Catatan revisi</strong></div>

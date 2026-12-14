@@ -17,13 +17,14 @@ class UserController extends Controller
     public function index(): View
     {
         return view('administrasi.pengguna', [
-            'users' => User::with('roles')->orderBy('name')->orderBy('id')->paginate(12),
+            'users' => User::with('roles')->orderBy('name')->orderBy('id')->paginate(12)->withPath(route('admin.users.index')),
+            'newUser' => new User(['is_active' => true]),
         ]);
     }
 
     public function create(): View
     {
-        return view('administrasi.form-pengguna', ['user' => new User(['is_active' => true])]);
+        return $this->index()->with('showCreateUser', true);
     }
 
     public function store(SaveUserRequest $request): RedirectResponse

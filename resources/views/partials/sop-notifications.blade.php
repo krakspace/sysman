@@ -28,7 +28,7 @@
         <li class="list-group-item">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                 <div class="fw-semibold text-break" data-notification-title></div>
-                <span class="badge bg-blue-lt" data-notification-unread>Belum dibaca</span>
+                <x-status-badge tone="info" data-notification-unread>Belum dibaca</x-status-badge>
             </div>
             <p class="small mb-1 text-break" data-notification-description></p>
             <p class="small text-secondary mb-2" data-notification-date></p>

@@ -1,16 +1,16 @@
 @php
     $activities = [
-        'submit' => ['Diajukan', 'SOP diajukan untuk pemeriksaan', 'blue'],
-        'edit' => ['Diperbarui', 'Mengedit SOP', 'yellow'],
-        'initial' => ['Disetujui', 'Memberi paraf', 'green'],
-        'return' => ['Perlu revisi', 'Mengembalikan SOP dari review', 'red'],
-        'return_establishment' => ['Perlu revisi', 'Mengembalikan SOP dari penetapan', 'red'],
-        'establishment_approved' => ['Disetujui', 'Menyetujui penetapan', 'green'],
-        'resubmit' => ['Diajukan ulang', 'Mengajukan ulang', 'blue'],
-        'establish' => ['Ditetapkan', 'Menetapkan SOP', 'green'],
-        'archive' => ['Diarsipkan', 'Mengarsipkan versi SOP', 'secondary'],
-        'approver_changed' => ['Approver diperbarui', 'Mengubah Reviewer atau Establisher', 'yellow'],
-        'visibility_changed' => ['Visibilitas diperbarui', 'Mengubah visibilitas SOP', 'blue'],
+        'submit' => ['Diajukan', 'SOP diajukan untuk pemeriksaan', 'info'],
+        'edit' => ['Diperbarui', 'Mengedit SOP', 'info'],
+        'initial' => ['Disetujui', 'Memberi paraf', 'success'],
+        'return' => ['Perlu revisi', 'Mengembalikan SOP dari review', 'warning'],
+        'return_establishment' => ['Perlu revisi', 'Mengembalikan SOP dari penetapan', 'warning'],
+        'establishment_approved' => ['Disetujui', 'Menyetujui penetapan', 'success'],
+        'resubmit' => ['Diajukan ulang', 'Mengajukan ulang', 'info'],
+        'establish' => ['Ditetapkan', 'Menetapkan SOP', 'success'],
+        'archive' => ['Diarsipkan', 'Mengarsipkan versi SOP', 'neutral'],
+        'approver_changed' => ['Approver diperbarui', 'Mengubah Reviewer atau Establisher', 'info'],
+        'visibility_changed' => ['Visibilitas diperbarui', 'Mengubah visibilitas SOP', 'info'],
     ];
     $activities += [
         'submitted' => $activities['submit'],
@@ -18,23 +18,23 @@
         'draft_edited' => $activities['edit'],
         'review_edited' => $activities['edit'],
         'review_approved' => $activities['initial'],
-        'returned' => ['Perlu revisi', 'Mengembalikan SOP untuk revisi', 'red'],
-        'rejected' => ['Ditolak', 'Mengembalikan SOP untuk revisi', 'red'],
+        'returned' => ['Perlu revisi', 'Mengembalikan SOP untuk revisi', 'warning'],
+        'rejected' => ['Ditolak', 'Mengembalikan SOP untuk revisi', 'danger'],
         'resubmitted' => $activities['resubmit'],
         'established' => $activities['establish'],
         'archived' => $activities['archive'],
         'approvers_changed' => $activities['approver_changed'],
-        'revision_created' => ['Revisi dibuat', 'Membuat versi revisi', 'blue'],
-        'revision_started' => ['Revisi dimulai', 'Memulai revisi SOP', 'blue'],
-        'revision_requested' => ['Revisi diminta', 'Meminta revisi SOP', 'red'],
-        'draft_created' => ['Draf dibuat', 'Membuat draf SOP', 'blue'],
-        'draft_saved' => ['Draf disimpan', 'Menyimpan perubahan draf SOP', 'yellow'],
-        'drafter_assigned' => ['Drafter ditugaskan', 'Menugaskan Drafter untuk mengerjakan revisi', 'blue'],
-        'shared_units_changed' => ['Akses unit diperbarui', 'Mengubah unit yang diberi akses', 'yellow'],
-        'shared_access_approved' => ['Akses disetujui', 'Menyetujui akses unit', 'green'],
-        'unit_access_changed' => ['Akses dan undangan diperbarui', 'Memperbarui akses privat atau undangan unit', 'yellow'],
-        'unit_invitation_approved' => ['Undangan disetujui', 'Mengaktifkan akses unit undangan', 'green'],
-        'approvals_invalidated' => ['Persetujuan diulang', 'Mengatur ulang persetujuan', 'yellow'],
+        'revision_created' => ['Revisi dibuat', 'Membuat versi revisi', 'info'],
+        'revision_started' => ['Revisi dimulai', 'Memulai revisi SOP', 'info'],
+        'revision_requested' => ['Revisi diminta', 'Meminta revisi SOP', 'warning'],
+        'draft_created' => ['Draf dibuat', 'Membuat draf SOP', 'info'],
+        'draft_saved' => ['Draf disimpan', 'Menyimpan perubahan draf SOP', 'info'],
+        'drafter_assigned' => ['Drafter ditugaskan', 'Menugaskan Drafter untuk mengerjakan revisi', 'info'],
+        'shared_units_changed' => ['Akses unit diperbarui', 'Mengubah unit yang diberi akses', 'info'],
+        'shared_access_approved' => ['Akses disetujui', 'Menyetujui akses unit', 'success'],
+        'unit_access_changed' => ['Akses dan undangan diperbarui', 'Memperbarui akses privat atau undangan unit', 'info'],
+        'unit_invitation_approved' => ['Undangan disetujui', 'Mengaktifkan akses unit undangan', 'success'],
+        'approvals_invalidated' => ['Persetujuan diulang', 'Mengatur ulang persetujuan', 'info'],
     ];
     $visibilityLabels = ['private' => 'Privat', 'public' => 'Publik', 'shared' => 'Dibagikan'];
     $loggedTimeline = ($timeline ?? collect())
@@ -51,7 +51,7 @@
     <ol class="timeline sop-tracking-timeline mb-4 ms-2" role="list">
         @foreach ($events as $event)
             @php
-                [$label, $title, $color] = $activities[$event['action']] ?? ['Aktivitas', $event['action'], 'secondary'];
+                [$label, $title, $tone] = $activities[$event['action']] ?? ['Aktivitas', $event['action'], 'neutral'];
                 $visibility = $event['visibility_change'] ?? [];
                 $hasVisibilityChange = isset($visibility['before'], $visibility['after']);
                 $approverChanges = $event['approver_changes'] ?? [];
@@ -60,9 +60,9 @@
                 $note = filled($event['note'] ?? null) ? $event['note'] : ($event['rejection_reason'] ?? null);
             @endphp
             <li class="timeline-event">
-                <span class="timeline-event-icon bg-{{ $color }}-lt rounded-circle" aria-hidden="true"></span>
+                <span class="timeline-event-icon app-status-badge rounded-circle" data-status-tone="{{ $tone }}" aria-hidden="true"></span>
                 <div class="timeline-event-card">
-                    <span class="badge bg-{{ $color }}-lt"><span class="text-body">{{ $label }}</span></span>
+                    <x-status-badge :tone="$tone">{{ $label }}</x-status-badge>
                     <div class="fw-semibold mt-1">{{ $title }}</div>
                     <div class="text-secondary small">
                         <time datetime="{{ $event['time']->toAtomString() }}">{{ $event['time']->format('H:i') }} WIB</time>

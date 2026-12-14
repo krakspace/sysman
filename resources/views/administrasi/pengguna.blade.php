@@ -11,8 +11,9 @@
 @endsection
 
 @section('page-actions')
-    <x-button variant="primary" :href="route('admin.users.create')" data-app-navigate>
-        @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
+    <x-button variant="primary" :href="route('admin.users.create')" data-bs-toggle="modal" data-bs-target="#user-create-modal"
+        aria-haspopup="dialog" aria-controls="user-create-modal">
+        <x-action-icon name="user-plus" />
         Tambah Pengguna
     </x-button>
 @endsection
@@ -28,40 +29,43 @@
                 <table class="table table-hover table-vcenter card-table" aria-label="Daftar pengguna">
                     <thead>
                         <tr>
+                            <th scope="col">Aksi</th>
                             <th scope="col">Nama</th>
                             <th scope="col">Username</th>
                             <th scope="col">Email</th>
                             <th scope="col">Peran</th>
                             <th scope="col">Status</th>
-                            <th scope="col">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($users as $account)
                             <tr>
-                                <th scope="row">{{ $account->name }}</th>
-                                <td>{{ $account->username }}</td>
-                                <td>{{ $account->email }}</td>
-                                <td>{{ $account->isAdministrator() ? 'Admin' : ($account->getRoleNames()->implode(', ') ?: 'User') }}</td>
-                                <td><span @class(['badge', 'bg-success-lt' => $account->is_active, 'bg-secondary-lt' => ! $account->is_active])>{{ $account->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
                                 <td>
-                                    <div class="d-flex flex-wrap gap-2">
-                                        <x-button :href="route('admin.users.edit', $account)">Edit</x-button>
+                                    <div class="d-flex align-items-center flex-wrap gap-1">
+                                        <x-action-button class="btn-sm" icon="pencil" label="Edit" :aria-label="'Edit pengguna '.$account->name"
+                                            :href="route('admin.users.edit', $account)" />
                                         @unless ($account->is(Auth::guard('web')->user()))
                                             @if ($account->is_active)
-                                            <form method="post" action="{{ route('admin.impersonation.store', $account) }}" data-app-native>
+                                                <form method="post" action="{{ route('admin.impersonation.store', $account) }}" data-app-native>
                                                     @csrf
-                                                    <x-button type="submit">Masuk sebagai</x-button>
+                                                    <x-action-button class="btn-sm" icon="user-share" label="Masuk sebagai"
+                                                        :aria-label="'Masuk sebagai '.$account->name" type="submit" />
                                                 </form>
                                             @endif
                                             <form method="post" action="{{ route('admin.users.destroy', $account) }}" onsubmit="return confirm('Hapus akun pengguna ini secara permanen?')">
                                                 @csrf
                                                 @method('DELETE')
-                                                <x-button variant="danger" type="submit">Hapus</x-button>
+                                                <x-action-button class="btn-sm text-danger" icon="trash" label="Hapus"
+                                                    :aria-label="'Hapus pengguna '.$account->name" type="submit" />
                                             </form>
                                         @endunless
                                     </div>
                                 </td>
+                                <th scope="row">{{ $account->name }}</th>
+                                <td>{{ $account->username }}</td>
+                                <td>{{ $account->email }}</td>
+                                <td>{{ $account->isAdministrator() ? 'Admin' : ($account->getRoleNames()->implode(', ') ?: 'User') }}</td>
+                                <td><x-status-badge :tone="$account->is_active ? 'success' : 'neutral'">{{ $account->is_active ? 'Aktif' : 'Nonaktif' }}</x-status-badge></td>
                             </tr>
                         @empty
                             <tr><td colspan="6">Belum ada pengguna pada halaman ini.</td></tr>
@@ -75,4 +79,15 @@
         </div>
 
     </div>
+
+    <x-modal id="user-create-modal" title="Tambah Pengguna"
+        :open="($showCreateUser ?? false) || $errors->hasAny(['name', 'username', 'email', 'is_active', 'password'])">
+        <form id="user-create-form" method="post" action="{{ route('admin.users.store') }}">
+            @include('administrasi.field-pengguna', ['user' => $newUser])
+        </form>
+        <x-slot:footer>
+            <x-button data-bs-dismiss="modal">Batal</x-button>
+            <x-button variant="primary" type="submit" form="user-create-form">Simpan</x-button>
+        </x-slot:footer>
+    </x-modal>
 @endsection

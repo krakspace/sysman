@@ -137,14 +137,7 @@
 }
 
 .sop-module .sop-review-status {
-    display: inline-grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 1.25rem;
-    height: 1.25rem;
-    border: 1px solid currentColor;
-    border-radius: 0.25rem;
-    color: var(--muted, #52627a);
+    gap: .25rem;
 }
 
 .sop-module .sop-review-status svg {
@@ -152,9 +145,6 @@
     height: 0.9rem;
 }
 
-.sop-module .sop-review-status[data-decision="20"] { color: #146c43; }
-.sop-module .sop-review-status[data-decision="30"] { color: #846100; }
-.sop-module .sop-review-status[data-decision="40"] { color: #b02a37; }
 
 .sop-dialog.sop-dialog-editor {
     width: min(96vw, 1160px);
@@ -384,10 +374,6 @@
 
 .partinjau-badge {
   justify-self: start;
-  padding: 1px 8px;
-  border: 1px solid #a6a6a6;
-  border-radius: 999px;
-  font-size: .75rem;
 }
 
 .partinjau-preview {

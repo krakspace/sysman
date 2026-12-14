@@ -384,11 +384,11 @@
     const rev = normalizeRevision(data.revision);
     if (!activeRecordId && pageMode === "draft") {
       badge.textContent = "Draf Baru · Revisi " + rev;
-      badge.className = "badge bg-success-lt text-success";
+      badge.dataset.statusTone = "neutral";
     } else {
       const prefix = data.number?.trim() ? data.number.trim() + " · " : "";
       badge.textContent = prefix + "Revisi " + rev;
-      badge.className = "badge bg-primary-lt text-primary";
+      badge.dataset.statusTone = "info";
     }
   }
 
@@ -840,10 +840,18 @@
     return row;
   }
 
-  function makeButton(label, handler, variant = "default") {
+  function makeButton(label, handler, variant = "default", iconName = null) {
     const template = get("sop-button-" + variant);
     const button = template.content.firstElementChild.cloneNode(true);
-    button.textContent = label;
+    if (iconName) {
+      const icon = get("sop-action-" + iconName).content.firstElementChild.cloneNode(true);
+      button.classList.add("btn-icon");
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.append(icon);
+    } else {
+      button.textContent = label;
+    }
     button.addEventListener("click", handler);
     return button;
   }
@@ -867,6 +875,14 @@
     if (typeof content === "string") cell.textContent = content;
     else cell.append(content);
     return cell;
+  }
+
+  function statusBadge(label, tone = "neutral") {
+    const badge = document.createElement("span");
+    badge.className = "badge app-status-badge";
+    badge.dataset.statusTone = tone;
+    badge.textContent = label;
+    return badge;
   }
 
   function setDraftUrl(id) {
@@ -1134,16 +1150,19 @@
       const { status, note } = reviewDecision(record, reviewer);
       const item = document.createElement("li");
       const line = document.createElement("div");
-      line.className = "d-flex align-items-start gap-2";
-      const box = document.createElement("span");
-      box.className = "sop-review-status";
-      box.dataset.decision = status;
-      box.setAttribute("role", "img");
+      line.className = "d-flex flex-wrap align-items-center gap-2";
       const stateLabel = status === reviewStatus.Pending && record.status !== sopStatus.in_review
         ? "Belum diperiksa" : reviewLabels[status] ?? "Status " + status;
-      box.setAttribute("aria-label", stateLabel);
+      const tone = {
+        [reviewStatus.Approved]: "success",
+        [reviewStatus.Revision]: "warning",
+        [reviewStatus.Rejected]: "danger"
+      }[status];
+      const box = statusBadge(stateLabel, tone);
+      box.classList.add("sop-review-status");
+      box.dataset.decision = status;
       const glyph = icons.querySelector('[data-status="' + status + '"]');
-      if (glyph) box.append(glyph.cloneNode(true));
+      if (glyph) box.prepend(glyph.cloneNode(true));
       const label = document.createElement("span");
       const name = reviewerDisplayName(reviewer);
       label.textContent = reviewer.role && reviewer.role !== name ? name + " · " + reviewer.role : name;
@@ -1196,18 +1215,18 @@
     for (const item of filtered) {
       const tr = document.createElement("tr");
       const actions = document.createElement("div");
-      actions.className = "d-flex gap-2 flex-wrap justify-content-end";
-      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data)));
+      actions.className = "d-flex gap-2 flex-wrap";
+      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(item.data), "default", "file-type-pdf"));
       if (get("decisionDialog") && decisionReviewer(item)) {
         actions.append(makeButton("Beri keputusan",
-          () => openReviewDecision(item), "primary"));
+          () => openReviewDecision(item), "primary", "shield-check"));
       }
       tr.append(
-        tableCell(documentTitle(item.data), "ps-3 py-3"),
+        tableCell(actions, "ps-3"),
+        tableCell(documentTitle(item.data), "py-3"),
         tableCell(item.data.unit || "—", "small"),
         tableCell(reviewChecklist(item), "py-3"),
-        tableCell(formatTimestamp(item.submittedAt || item.updatedAt), "small text-muted text-nowrap"),
-        tableCell(actions, "pe-3")
+        tableCell(formatTimestamp(item.submittedAt || item.updatedAt), "small text-muted text-nowrap")
       );
       tbody.append(tr);
     }
@@ -1244,13 +1263,13 @@
       reviewer.className = "small text-muted mt-1";
       reviewer.textContent = item.revisionNote?.reviewer || "Pemeriksa";
       notes.append(reviewer);
-      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary");
+      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary", "file-pencil");
       tr.append(
-        tableCell(documentTitle(item.data), "ps-3 py-3"),
+        tableCell(revise, "ps-3"),
+        tableCell(documentTitle(item.data), "py-3"),
         tableCell(item.data.unit || "—", "small"),
         tableCell(notes, "py-3"),
-        tableCell(formatTimestamp(item.revisionNote?.returnedAt || item.updatedAt), "small text-muted text-nowrap"),
-        tableCell(revise, "pe-3 text-end")
+        tableCell(formatTimestamp(item.revisionNote?.returnedAt || item.updatedAt), "small text-muted text-nowrap")
       );
       tbody.append(tr);
     }
@@ -1445,11 +1464,9 @@
       if (![itemData.title, itemData.number, itemData.unit].join(" ").toLowerCase().includes(query)) continue;
       const row = document.createElement("tr");
       row.dataset.localVersion = item.id;
-      const badge = document.createElement("span");
-      badge.className = "badge " + (active ? "bg-success-lt" : "bg-secondary-lt");
-      badge.textContent = status;
+      const badge = statusBadge(status, active ? "success" : item.status === sopStatus.revoked ? "danger" : "neutral");
       row.append(
-        tableCell(documentTitle(itemData), "ps-3 py-3"),
+        tableCell(documentTitle(itemData), "py-3"),
         tableCell(itemData.unit || "—"),
         tableCell(formatTimestamp(item.effectiveAt)),
         tableCell(badge)
@@ -1460,11 +1477,11 @@
       }
       const actions = document.createElement("div");
       actions.className = "d-flex flex-wrap gap-2";
-      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(itemData)));
+      actions.append(makeButton("Pratinjau PDF", () => openPdfModalForData(itemData), "default", "file-type-pdf"));
       if (item.parentId) {
-        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item)));
+        actions.append(makeButton("Versi sebelumnya", () => displayLineage(item), "default", "history"));
       }
-      row.append(tableCell(actions));
+      row.prepend(tableCell(actions, "ps-3"));
       tbody.insertBefore(row, empty);
     }
     empty.hidden = tbody.rows.length > 1;
@@ -2034,8 +2051,11 @@
     const pdfLink = find("pdf-link");
     const timeline = find("timeline");
     const edit = find("edit");
+    const editLabel = edit.querySelector("[data-action-label]");
+    const editIcon = edit.querySelector("svg");
     const editor = find("editor");
     const save = find("save");
+    const saveLabel = save.querySelector("[data-action-label]");
     const approve = find("approval");
     const approvalPanel = root.querySelector("[data-approval-inline]");
     let inlineApproval;
@@ -2118,7 +2138,8 @@
       window.sopRelatedUnits?.destroy(editor);
       editor.replaceChildren();
       editor.hidden = true;
-      edit.textContent = "Edit";
+      edit.title = editLabel.textContent = "Edit";
+      editIcon.removeAttribute("hidden");
       save.disabled = true;
       edit.disabled = !editForm;
       approve.disabled = false;
@@ -2387,7 +2408,8 @@
       window.addEventListener("beforeunload", warnBeforeUnload);
       editor.querySelector("input:not([type=hidden])")?.focus();
       feedback(saveFeedback, "");
-      edit.textContent = "Batal";
+      edit.title = editLabel.textContent = "Batal";
+      editIcon.setAttribute("hidden", "");
       save.disabled = false;
       approve.disabled = true;
     });
@@ -2415,7 +2437,7 @@
       editor.inert = true;
       editor.setAttribute("aria-busy", "true");
       save.disabled = edit.disabled = true;
-      save.textContent = "Menyimpan…";
+      saveLabel.textContent = "Menyimpan…";
       feedback(saveFeedback, "Menyimpan perubahan…");
       let saved = false;
       try {
@@ -2439,7 +2461,7 @@
         saving = false;
         editor.inert = false;
         editor.removeAttribute("aria-busy");
-        save.textContent = "Simpan";
+        saveLabel.textContent = "Simpan";
         if (!saved) save.disabled = edit.disabled = false;
       }
     });
