@@ -13,11 +13,22 @@
     const announcement = root.querySelector('[data-notification-announcement]');
     const itemTemplate = root.querySelector('[data-notification-item]');
     const toastTemplate = root.querySelector('[data-notification-toast]');
+    const dismissedKey = `sysman.sop-notifications.dismissed.${root.dataset.recipientId}.`;
+    const dismissed = new Set();
     let page = 1;
     let loading = false;
     let markingRead = false;
     let readSequence = 0;
     let pendingToasts = [];
+
+    function isDismissed(id) {
+        if (dismissed.has(id)) return true;
+        try {
+            return localStorage.getItem(dismissedKey + id) === '1';
+        } catch {
+            return false;
+        }
+    }
 
     async function request(url, method = 'GET') {
         const response = await fetch(url, {
@@ -32,24 +43,24 @@
     function setUnread(count) {
         badge.textContent = count > 99 ? '99+' : count;
         badge.classList.toggle('d-none', count === 0);
-        toggle.setAttribute('aria-label', count ? 'Notifikasi SOP, ' + count + ' belum dibaca' : 'Notifikasi SOP');
+        toggle.setAttribute('aria-label', window.appText(count ? 'Notifikasi SOP, :count belum dibaca' : 'Notifikasi SOP', { count }));
     }
 
     function describe(element, item) {
-        const versionLabel = item.revision === 1 ? 'Versi 1' : 'Revisi ' + item.revision;
-        const description = versionLabel + ' · ' + item.action;
+        const versionLabel = window.appText(item.revision === 1 ? 'Versi 1' : 'Revisi :revision', { revision: item.revision });
+        const description = versionLabel + ' · ' + window.appText(item.action);
         element.querySelector('[data-notification-title]').textContent = item.title;
         element.querySelector('[data-notification-description]').textContent = description;
         return item.title + '. ' + description;
     }
 
     function setStatus(message) {
-        status.textContent = message;
+        status.textContent = window.appText(message);
         status.classList.toggle('d-none', !message);
     }
 
     async function markRead(button, unread, item) {
-        if (markingRead) return;
+        if (markingRead) return false;
         const hadFocus = document.activeElement === button;
         markingRead = button.disabled = true;
         readSequence++;
@@ -62,39 +73,71 @@
             }
             unread.classList.add('d-none');
             button.classList.add('d-none');
+            item.read = true;
             setStatus('');
+            return true;
         } catch {
             setStatus('Status baca gagal disimpan. Coba lagi.');
+            return false;
         } finally {
             markingRead = button.disabled = false;
         }
     }
 
+    function updateEmptyStatus() {
+        const emptyMessage = page > 1 || !next.disabled
+            ? 'Tidak ada notifikasi pada halaman ini.'
+            : 'Belum ada notifikasi SOP.';
+        setStatus(list.childElementCount ? '' : emptyMessage);
+    }
+
     function renderInbox(data) {
-        const rows = data.items.map(item => {
+        const rows = data.items.filter(item => !isDismissed(item.id)).map(item => {
             const row = itemTemplate.content.firstElementChild.cloneNode(true);
             describe(row, item);
             row.querySelector('[data-notification-date]').textContent = item.date;
             const unread = row.querySelector('[data-notification-unread]');
             const mark = row.querySelector('[data-notification-read]');
+            const close = row.querySelector('[data-notification-close]');
+            const link = row.querySelector('[data-notification-document]');
             unread.classList.toggle('d-none', item.read);
             mark.classList.toggle('d-none', item.read);
-            mark.setAttribute('aria-label', 'Tandai sudah dibaca: ' + item.title);
+            mark.setAttribute('aria-label', window.appText('Tandai sudah dibaca: :title', { title: item.title }));
             mark.addEventListener('click', () => markRead(mark, unread, item));
-            if (item.document_url) {
-                const link = row.querySelector('[data-notification-document]');
-                link.href = item.document_url;
-                link.classList.remove('d-none');
-            }
+            close.setAttribute('aria-label', window.appText('Tutup notifikasi: :title', { title: item.title }));
+            close.addEventListener('click', async () => {
+                if (!item.read && !(await markRead(mark, unread, item))) return;
+                dismissed.add(item.id);
+                try {
+                    localStorage.setItem(dismissedKey + item.id, '1');
+                } catch {
+                    // The current inbox still keeps the item out of view.
+                }
+                if (document.activeElement === close) {
+                    const nearby = row.nextElementSibling ?? row.previousElementSibling;
+                    (nearby?.querySelector('[data-notification-close]') ?? toggle).focus();
+                }
+                row.remove();
+                updateEmptyStatus();
+            });
+            link.href = item.document_url;
+            link.addEventListener('click', event => {
+                if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                window.tabler?.Dropdown?.getInstance(toggle)?.hide();
+                if (window.appNavigate) {
+                    event.preventDefault();
+                    window.appNavigate(link.href);
+                }
+            });
             return row;
         });
         list.replaceChildren(...rows);
-        setStatus(rows.length ? '' : 'Belum ada notifikasi SOP.');
         page = data.page;
         prev.disabled = page <= 1;
         next.disabled = !data.has_more;
         pages.classList.toggle('d-flex', page > 1 || data.has_more);
         pages.classList.toggle('d-none', page <= 1 && !data.has_more);
+        updateEmptyStatus();
     }
 
     function canShowToasts() {

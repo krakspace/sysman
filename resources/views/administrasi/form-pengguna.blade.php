@@ -1,28 +1,21 @@
-@extends('layouts.app')
+@php
+    $editing = $user->exists;
+    $mode = $editing ? 'edit' : 'create';
+    $formId = 'user-'.$mode.'-form';
+    $errorBag = $editing ? 'default' : 'userCreate';
+    $userErrors = $errors->getBag($errorBag);
+@endphp
 
-@php($title = __('Edit Pengguna'))
-
-@section('title', $title)
-
-@section('breadcrumbs')
-    @include('partials.breadcrumbs', ['breadcrumbs' => [
-        ['label' => 'Beranda', 'route' => 'dashboard'],
-        ['label' => 'Administrasi'],
-        ['label' => 'Pengguna', 'route' => 'admin.users.index'],
-        ['label' => $title],
-    ]])
-@endsection
-
-@section('content')
-    <form class="card" method="post" action="{{ route('admin.users.update', $user) }}">
-        <div class="card-body">
-            @include('administrasi.field-pengguna')
-        </div>
-        <div class="card-footer app-form-actions">
-            <div class="btn-list justify-content-end">
-                <x-button :href="route('admin.users.index')">{{ __('Batal') }}</x-button>
-                <x-button variant="primary" type="submit">{{ __('Simpan') }}</x-button>
-            </div>
-        </div>
+<x-modal :id="'user-'.$mode.'-modal'" :title="$editing ? __('Edit Pengguna') : __('Tambah Pengguna')" :open="$open">
+    <form id="{{ $formId }}" method="post" action="{{ $editing ? route('admin.users.update', $user) : route('admin.users.store') }}">
+        @include('administrasi.field-pengguna')
     </form>
-@endsection
+    <x-slot:footer>
+        <x-button data-bs-dismiss="modal">{{ __('Batal') }}</x-button>
+        <x-button variant="primary" type="submit" :form="$formId"
+            :data-confirm-title="$editing ? null : __('Buat Akun')"
+            :data-confirm-detail="$editing ? null : __('Pastikan data akun dan peran pengguna sudah benar.')"
+            :data-confirm-label="$editing ? null : __('Buat Akun')"
+            :data-confirm-icon="$editing ? null : 'question'">{{ __('Simpan') }}</x-button>
+    </x-slot:footer>
+</x-modal>

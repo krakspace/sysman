@@ -34,7 +34,7 @@
         width: "100%",
         closeOnSelect: false,
         dropdownParent: select.closest("dialog") || document.body,
-        language: "id"
+        language: window.__locale ?? "id"
       }).on("change.sopRelatedUnits", update);
     } else {
       select.addEventListener("change", update);

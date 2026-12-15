@@ -25,7 +25,7 @@
         @include('partials.sop.review.return-form', ['partinjauReturn' => true])
     </div>
 @else
-<div class="nav nav-tabs flex-nowrap overflow-auto px-3 flex-shrink-0" role="tablist" aria-label="Detail SOP">
+<div class="nav nav-tabs flex-nowrap overflow-auto px-3 flex-shrink-0" role="tablist" aria-label="{{ __('Detail SOP') }}">
     @foreach ($tabs as $tab => $label)
         <button type="button" id="workspace-tab-{{ $tab }}" role="tab"
             @class(['nav-link text-nowrap flex-shrink-0', 'active' => $selectedTab === $tab])
@@ -46,13 +46,13 @@
             </div>
         @endif
         @if ($detail['can_manage_approvers'])
-            <x-button :href="route('sop.review.show', $document->id)">Buka draf revisi</x-button>
+            <x-button :href="route('sop.review.show', $document->id)">{{ __('Buka draf revisi') }}</x-button>
         @elseif ($canEdit)
             @include('partials.sop.review.edit-form', ['inModal' => true])
         @elseif ($detail['can_revise'])
             @include('partials.sop.open-revision', ['versionId' => $document->id])
         @else
-            <p class="text-secondary mb-0">Belum ada tindakan edit untuk akun Anda pada tahap ini.</p>
+            <p class="text-secondary mb-0">{{ __('Belum ada tindakan edit untuk akun Anda pada tahap ini.') }}</p>
         @endif
     </section>
     @endunless
@@ -72,7 +72,7 @@
         @if (! empty($simsopApproverOptions))
             <form method="post" action="{{ $simsopAction }}" class="border rounded p-3 mb-3" aria-labelledby="assignMissingApproversTitle">
                 @csrf
-                <h3 id="assignMissingApproversTitle">Lengkapi penugasan SOP</h3>
+                <h3 id="assignMissingApproversTitle">{{ __('Lengkapi penugasan SOP') }}</h3>
                 <input type="hidden" name="action" value="assign_approvers">
                 <input type="hidden" name="event_id" value="{{ $simsopEventId }}">
                 @foreach ($simsopApproverOptions as $field => $candidates)
@@ -85,7 +85,7 @@
                         @endforeach
                     </select>
                 @endforeach
-                <x-button variant="primary" type="submit">Simpan penugasan</x-button>
+                <x-button variant="primary" type="submit">{{ __('Simpan penugasan') }}</x-button>
             </form>
         @endif
         @if ($detail['can_manage_approvers'])
@@ -94,17 +94,17 @@
                 @method('PATCH')
                 <input type="hidden" name="lock_version" value="{{ $detail['lock_version'] }}">
                 @include('partials.sop.review.approval-editor')
-                <x-button variant="primary" type="submit">Simpan approver</x-button>
+                <x-button variant="primary" type="submit">{{ __('Simpan approver') }}</x-button>
             </form>
         @endif
         @if ($detail['can_approve'])
-            <x-button variant="primary" aria-haspopup="dialog" :data-submission-preview="$detail['actions']['preview_url']">Pratinjau PDF dan setujui</x-button>
+            <x-button variant="primary" aria-haspopup="dialog" :data-submission-preview="$detail['actions']['preview_url']">{{ __('Pratinjau PDF dan setujui') }}</x-button>
         @elseif (empty($simsopApproverOptions))
-            <p class="text-secondary mb-0">Belum ada tindakan persetujuan untuk akun Anda pada tahap ini.</p>
+            <p class="text-secondary mb-0">{{ __('Belum ada tindakan persetujuan untuk akun Anda pada tahap ini.') }}</p>
         @endif
         @if ($detail['can_return'])
             <details class="mt-3">
-                <summary class="text-danger">Kembalikan untuk revisi</summary>
+                <summary class="text-danger">{{ __('Kembalikan untuk revisi') }}</summary>
                 <div class="mt-3">
                     @include('partials.sop.review.return-form')
                 </div>

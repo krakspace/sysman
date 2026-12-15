@@ -120,6 +120,32 @@
     min-block-size: 2.75rem;
 }
 
+.app-theme-toggle {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+}
+
+.app-theme-toggle [data-theme-icon] {
+    display: grid;
+    place-items: center;
+    line-height: 0;
+}
+
+:root:not([data-bs-theme="dark"]) .app-theme-toggle [data-theme-icon="light"],
+:root[data-bs-theme="dark"] .app-theme-toggle [data-theme-icon="dark"] {
+    display: none;
+}
+
+.app-theme-toggle .icon {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: 0;
+}
+
 .sop-section-text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

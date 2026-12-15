@@ -34,17 +34,17 @@ class AccountSessionController extends Controller
             'captcha_id' => ['required', 'string', 'size:32', 'alpha_num:ascii'],
             'captcha' => ['required', 'string', 'size:6', 'alpha_num:ascii'],
         ], [
-            'email.required' => 'Masukkan alamat email.',
-            'email.email' => 'Masukkan alamat email yang valid.',
-            'password.required' => 'Masukkan kata sandi.',
-            'captcha_id.*' => 'Muat kode CAPTCHA baru, lalu coba lagi.',
-            'captcha.required' => 'Masukkan kode CAPTCHA pada gambar.',
-            'captcha.size' => 'Kode CAPTCHA harus berisi 6 karakter.',
-            'captcha.alpha_num' => 'Gunakan huruf dan angka sesuai gambar CAPTCHA.',
+            'email.required' => __('Masukkan alamat email.'),
+            'email.email' => __('Masukkan alamat email yang valid.'),
+            'password.required' => __('Masukkan kata sandi.'),
+            'captcha_id.*' => __('Muat kode CAPTCHA baru, lalu coba lagi.'),
+            'captcha.required' => __('Masukkan kode CAPTCHA pada gambar.'),
+            'captcha.size' => __('Kode CAPTCHA harus berisi 6 karakter.'),
+            'captcha.alpha_num' => __('Gunakan huruf dan angka sesuai gambar CAPTCHA.'),
         ]);
 
         if (! $captcha->verify($request->session(), $validated['captcha_id'], $validated['captcha'])) {
-            throw ValidationException::withMessages(['captcha' => 'Kode CAPTCHA salah atau sudah kedaluwarsa. Masukkan kode pada gambar baru.']);
+            throw ValidationException::withMessages(['captcha' => __('Kode CAPTCHA salah atau sudah kedaluwarsa. Masukkan kode pada gambar baru.')]);
         }
 
         $credentials = Arr::only($validated, ['email', 'password']) + ['is_active' => true];
@@ -55,7 +55,7 @@ class AccountSessionController extends Controller
             return redirect()->intended(route('dashboard'));
         }
 
-        throw ValidationException::withMessages(['email' => 'Email atau kata sandi tidak cocok dengan akun aktif.']);
+        throw ValidationException::withMessages(['email' => __('Email atau kata sandi tidak cocok dengan akun aktif.')]);
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -63,6 +63,7 @@ class AccountSessionController extends Controller
         Auth::guard('web')->logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        $request->session()->put('locale', app()->getLocale());
 
         return redirect()->route('account.login');
     }

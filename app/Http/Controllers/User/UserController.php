@@ -36,8 +36,8 @@ class UserController extends Controller
 
     public function edit(User $user): View
     {
-        return view('administrasi.form-pengguna', [
-            'user' => $user->load('roles'),
+        return $this->index()->with([
+            'editingUser' => $user->load('roles'),
             'roles' => Role::where('guard_name', 'web')->orderBy('name')->get(),
         ]);
     }
@@ -45,7 +45,7 @@ class UserController extends Controller
     public function update(SaveUserRequest $request, User $user): RedirectResponse
     {
         if ($user->is($request->user('web')) && ! $request->boolean('is_active')) {
-            throw ValidationException::withMessages(['is_active' => 'Akun yang sedang digunakan harus tetap aktif.']);
+            throw ValidationException::withMessages(['is_active' => __('Akun yang sedang digunakan harus tetap aktif.')]);
         }
 
         $attributes = $request->validated();
@@ -66,10 +66,10 @@ class UserController extends Controller
 
             $roles = Role::where('guard_name', 'web')->whereKey(array_values($roleIds))->get();
             if ($roles->count() !== count($roleIds)) {
-                throw ValidationException::withMessages(['role_ids' => 'Pilih peran yang tersedia untuk akun utama.']);
+                throw ValidationException::withMessages(['role_ids' => __('Pilih peran yang tersedia untuk akun utama.')]);
             }
             if ($editingOwnAccount && $roles->whereIn('name', User::ADMIN_ROLES)->isEmpty()) {
-                throw ValidationException::withMessages(['role_ids' => 'Peran Super Admin harus tetap terpasang pada akun yang sedang digunakan.']);
+                throw ValidationException::withMessages(['role_ids' => __('Peran Super Admin harus tetap terpasang pada akun yang sedang digunakan.')]);
             }
 
             $user->syncRoles($roles->merge($user->roles->where('guard_name', '!=', 'web')));

@@ -37,7 +37,7 @@ class SopReviewController extends Controller
         abort_unless($request->user()->is_active, 403);
 
         if (SopQueries::usesSimsop()) {
-            abort_if($request->expectsJson(), 410, 'Gunakan Partinjau untuk membuka daftar dokumen SOP.');
+            abort_if($request->expectsJson(), 410, __('Gunakan Pratinjau untuk membuka daftar dokumen SOP.'));
             abort_unless(EnsurePageAccess::allows($request, 'pengelolaan.dalam-pengajuan'), 403);
 
             $search = trim($request->validate(['q' => ['nullable', 'string', 'max:180']])['q'] ?? '');

@@ -42,11 +42,11 @@
         ->filter(fn ($events): bool => $events->isNotEmpty());
 @endphp
 
-<h3>Tahapan SOP</h3>
+<h3>{{ __('Tahapan SOP') }}</h3>
 
 @forelse ($loggedTimeline as $date => $events)
     <h4 class="bg-orange-lt rounded px-3 py-2 mb-3">
-        <time class="text-body" datetime="{{ $date }}">{{ $events->first()['time']->locale('id')->translatedFormat('l, j F Y') }}</time>
+        <time class="text-body" datetime="{{ $date }}">{{ $events->first()['time']->locale(app()->getLocale())->translatedFormat('l, j F Y') }}</time>
     </h4>
     <ol class="timeline sop-tracking-timeline mb-4 ms-2" role="list">
         @foreach ($events as $event)
@@ -94,15 +94,15 @@
                         @endif
                     @endforeach
                     @if (! empty($approverChanges['order']))
-                        <p class="small mb-0 mt-1"><strong>Urutan baru</strong> {{ implode(' → ', $approverChanges['order']) }}</p>
+                        <p class="small mb-0 mt-1"><strong>{{ __('Urutan baru') }}</strong> {{ implode(' → ', $approverChanges['order']) }}</p>
                     @endif
                     @if (! empty($changes['document_fields']))
-                        <p class="small mb-0 mt-1"><strong>Bagian diubah</strong>
+                        <p class="small mb-0 mt-1"><strong>{{ __('Bagian diubah') }}</strong>
                             {{ implode(', ', array_map(fn ($field) => $fieldLabels[$field] ?? $field, $changes['document_fields'])) }}
                         </p>
                     @endif
                     @if ($event['action'] === 'unit_invitation_approved' && isset($changes['organization_id']))
-                        <p class="small mb-0 mt-1"><strong>Unit</strong> {{ $changes['organization_id'] }}</p>
+                        <p class="small mb-0 mt-1"><strong>{{ __('Unit') }}</strong> {{ $changes['organization_id'] }}</p>
                     @endif
                     @if ($event['action'] === 'unit_access_changed')
                         @foreach (['private_unit_ids' => 'Akses privat', 'invited_unit_ids' => 'Undangan'] as $field => $label)
@@ -122,16 +122,16 @@
         @endforeach
     </ol>
 @empty
-    <p class="text-secondary mb-3">Belum ada riwayat aksi yang tersedia untuk versi SOP ini.</p>
+    <p class="text-secondary mb-3">{{ __('Belum ada riwayat aksi yang tersedia untuk versi SOP ini.') }}</p>
 @endforelse
 
 @if (isset($tracking) && $tracking->hasPages())
-    <nav class="d-flex gap-2" aria-label="Halaman riwayat">
+    <nav class="d-flex gap-2" aria-label="{{ __('Halaman riwayat') }}">
         @if ($tracking->previousPageUrl())
-            <x-button :href="$tracking->previousPageUrl()" data-review-tracking-page>Riwayat lebih baru</x-button>
+            <x-button :href="$tracking->previousPageUrl()" data-review-tracking-page>{{ __('Riwayat lebih baru') }}</x-button>
         @endif
         @if ($tracking->nextPageUrl())
-            <x-button :href="$tracking->nextPageUrl()" data-review-tracking-page>Riwayat lebih lama</x-button>
+            <x-button :href="$tracking->nextPageUrl()" data-review-tracking-page>{{ __('Riwayat lebih lama') }}</x-button>
         @endif
     </nav>
 @endif

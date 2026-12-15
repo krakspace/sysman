@@ -24,13 +24,13 @@
 
     <div class="d-grid gap-3" data-role-management>
         @if (session('status'))
-            <div class="alert alert-success mb-0" role="status">{{ session('status') }}</div>
+            <div class="alert alert-success mb-0" role="status">{{ __(session('status')) }}</div>
         @endif
 
         <div class="card">
             <header class="card-header d-flex justify-content-between gap-2">
                 <h2 class="card-title">{{ __('Peran') }}</h2>
-                <x-button class="btn-sm btn-icon d-none" data-role-open :data-role-action="route('admin.roles.store', $roleContext)"
+                <x-button class="btn-sm btn-icon d-none" data-role-open
                     aria-haspopup="dialog" aria-controls="role-offcanvas" aria-label="{{ __('Tambah peran') }}" title="{{ __('Tambah peran') }}">
                     @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
                 </x-button>

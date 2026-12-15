@@ -1,39 +1,51 @@
 (() => {
     const management = document.querySelector('[data-role-management]');
-    const panel = management?.querySelector('#role-offcanvas');
-    if (!panel || !window.tabler?.Offcanvas) return;
+    if (!management || !window.tabler) return;
 
+    const editModal = management.querySelector('#role-edit-modal');
+    const editForm = editModal.querySelector('#role-edit-form');
+    const editName = editForm.elements.namedItem('name');
+    const editRole = editForm.elements.namedItem('editor_role');
+    const editSave = editModal.querySelector('[form="role-edit-form"]');
+
+    editModal.addEventListener('show.bs.modal', (event) => {
+        const button = event.relatedTarget;
+        if (!button?.hasAttribute('data-role-edit')) return;
+
+        editForm.action = button.dataset.roleAction;
+        editRole.value = button.dataset.roleId;
+        editName.value = button.dataset.roleName;
+        editName.classList.remove('is-invalid');
+        editName.removeAttribute('aria-invalid');
+        editName.removeAttribute('aria-describedby');
+        editForm.querySelector('#role-edit-name-error')?.remove();
+        editSave.disabled = false;
+    });
+    editModal.addEventListener('shown.bs.modal', () => editName.focus());
+    management.querySelectorAll('[data-role-edit]').forEach((button) => button.classList.remove('d-none'));
+
+    const panel = management.querySelector('#role-offcanvas');
     const offcanvas = window.tabler.Offcanvas.getOrCreateInstance(panel);
-    const title = panel.querySelector('#role-offcanvas-title');
     const entry = panel.querySelector('[data-role-entry]');
     const name = entry.querySelector('#role-name');
     const draft = management.querySelector('[data-role-draft]');
     const draftName = draft.elements.namedItem('name');
-    const draftRole = draft.elements.namedItem('editor_role');
-    const draftMethod = draft.elements.namedItem('_method');
     const draftLabel = draft.querySelector('[data-role-draft-name]');
-    const openButtons = management.querySelectorAll('[data-role-open]');
-    const add = management.querySelector('[data-role-open]:not([data-role-id])');
-    let trigger;
+    const add = management.querySelector('[data-role-open]');
     let staged = false;
 
-    openButtons.forEach((button) => {
-        button.classList.remove('d-none');
-        button.addEventListener('click', () => {
-            trigger = button;
-            staged = false;
-            const roleId = button.dataset.roleId ?? '';
-            title.textContent = roleId ? 'Edit Peran' : 'Tambah Peran';
-            name.value = draftRole.value === roleId && !draft.hidden ? draftName.value : (button.dataset.roleName ?? '');
-            name.setCustomValidity('');
-            offcanvas.show(button);
-        });
+    add.classList.remove('d-none');
+    add.addEventListener('click', () => {
+        staged = false;
+        name.value = draft.hidden ? '' : draftName.value;
+        name.setCustomValidity('');
+        offcanvas.show(add);
     });
 
     panel.addEventListener('shown.bs.offcanvas', () => name.focus());
     panel.addEventListener('hidden.bs.offcanvas', () => {
         if (!management.isConnected) return;
-        const focusTarget = staged ? draft.querySelector('[type="submit"]') : trigger;
+        const focusTarget = staged ? draft.querySelector('[type="submit"]') : add;
         focusTarget?.focus({ preventScroll: true });
     });
 
@@ -42,14 +54,11 @@
         event.preventDefault();
         const value = name.value.trim();
         if (!value) {
-            name.setCustomValidity('Isi nama peran.');
+            name.setCustomValidity(window.appText('Isi nama peran.'));
             name.reportValidity();
             return;
         }
 
-        draft.setAttribute('action', trigger.dataset.roleAction);
-        draftRole.value = trigger.dataset.roleId ?? '';
-        draftMethod.disabled = !draftRole.value;
         draftName.value = draftLabel.textContent = value;
         draft.querySelector('[data-role-error]')?.remove();
         draft.hidden = false;
@@ -58,7 +67,7 @@
     });
 
     draft.querySelector('[data-role-clear]').addEventListener('click', () => {
-        draftName.value = draftRole.value = draftLabel.textContent = '';
+        draftName.value = draftLabel.textContent = '';
         draft.querySelector('[data-role-error]')?.remove();
         draft.hidden = true;
         add.focus({ preventScroll: true });

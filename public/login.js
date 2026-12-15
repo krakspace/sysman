@@ -34,7 +34,7 @@
         submit.disabled = true;
         status.hidden = false;
         status.classList.remove('text-danger');
-        status.textContent = 'Memuat kode baru…';
+        status.textContent = window.appText('Memuat kode baru…');
 
         try {
             const response = await fetch(refresh.dataset.captchaUrl, {
@@ -53,11 +53,11 @@
             answer.removeAttribute('aria-invalid');
             answer.setAttribute('aria-describedby', 'captcha-hint');
             document.getElementById('captcha-error')?.remove();
-            status.textContent = 'Kode baru sudah dimuat.';
+            status.textContent = window.appText('Kode baru sudah dimuat.');
             answer.focus();
         } catch {
             status.classList.add('text-danger');
-            status.textContent = 'Kode baru gagal dimuat. Coba klik Ganti kode lagi.';
+            status.textContent = window.appText('Kode baru gagal dimuat. Coba klik Ganti kode lagi.');
         } finally {
             refreshing = false;
             refresh.removeAttribute('aria-disabled');

@@ -64,13 +64,13 @@
                                     @endif
                                 </div>
                             </td>
-                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? 'SOP tanpa judul' }}</a></td>
+                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? __('SOP tanpa judul') }}</a></td>
                             <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
                             <td>{{ $version->revision }}</td>
                             <td><x-status-badge :status="$version->document_status" /></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">Dokumen tidak ditemukan.</td></tr>
+                        <tr><td colspan="6">{{ __('Dokumen tidak ditemukan.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

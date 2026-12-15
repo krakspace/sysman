@@ -2,7 +2,7 @@
     <form id="submissionForm" class="card" action="{{ route('sop.submissions.store') }}" method="post">
         @csrf
         <div class="card-header">
-            <h2 id="submissionTitle" class="card-title">Pilih Reviewer dan Establisher</h2>
+            <h2 id="submissionTitle" class="card-title">{{ __('Pilih Reviewer dan Establisher') }}</h2>
         </div>
         <div class="card-body">
             <div id="submissionError" class="alert alert-danger" role="alert" hidden></div>

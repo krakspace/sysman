@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Rute Persetujuan')
+@section('title', __('Rute Persetujuan'))
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -27,12 +27,12 @@
 
     <section class="card" aria-labelledby="approvalSettingsTitle">
         <div class="card-header flex-wrap gap-3 justify-content-between">
-            <h2 id="approvalSettingsTitle" class="card-title">Pengaturan Persetujuan</h2>
+            <h2 id="approvalSettingsTitle" class="card-title">{{ __('Pengaturan Persetujuan') }}</h2>
             <form method="GET" action="{{ route('administrasi.rute-persetujuan') }}" class="d-flex flex-column flex-sm-row gap-2 align-items-sm-center mw-100">
-                <label for="approvalOrganization" class="form-label mb-0">Organisasi</label>
+                <label for="approvalOrganization" class="form-label mb-0">{{ __('Organisasi') }}</label>
                 <div class="d-flex gap-2">
                     <select name="organization" id="approvalOrganization" class="form-select">
-                        <option value="">Tanpa kode organisasi</option>
+                        <option value="">{{ __('Tanpa kode organisasi') }}</option>
                         @foreach ($organizations as $code)
                             <option value="{{ $code }}" @selected($code === $organization)>{{ $code }}</option>
                         @endforeach
@@ -43,7 +43,7 @@
         </div>
 
         @if ($drafters->isEmpty())
-            <div class="card-body text-secondary">Belum ada akun aktif yang bisa dipilih sebagai Drafter untuk organisasi ini.</div>
+            <div class="card-body text-secondary">{{ __('Belum ada akun aktif yang bisa dipilih sebagai Drafter untuk organisasi ini.') }}</div>
         @else
             <form method="POST" action="{{ route('administrasi.rute-persetujuan.update') }}">
                 @csrf
@@ -61,7 +61,7 @@
                         <label for="approvalDrafter" class="col-sm-4 col-lg-3 col-form-label required">Drafter</label>
                         <div class="col-sm-8 col-lg-9">
                             <select name="drafter_id" id="approvalDrafter" class="form-select" required>
-                                <option value="">Pilih Drafter</option>
+                                <option value="">{{ __('Pilih Drafter') }}</option>
                                 @foreach ($drafters as $drafter)
                                     <option value="{{ $drafter->id }}" @selected(old('drafter_id', $settings['drafter_id'] ?? '') === $drafter->id)>{{ $drafter->name }}</option>
                                 @endforeach
@@ -84,7 +84,7 @@
                     @endforeach
 
                     <div class="mb-3 row align-items-center">
-                        <label for="approvalEstablisherCount" class="col-sm-4 col-lg-3 col-form-label required">Jumlah Establisher</label>
+                        <label for="approvalEstablisherCount" class="col-sm-4 col-lg-3 col-form-label required">{{ __('Jumlah Establisher') }}</label>
                         <div class="col-sm-8 col-lg-9">
                             <select name="establisher_count" id="approvalEstablisherCount" class="form-select" required>
                                 <option value="1" @selected($establisherCount === 1)>1</option>
@@ -98,7 +98,7 @@
                             <label for="approvalEstablisher{{ $position }}" class="col-sm-4 col-lg-3 col-form-label required">Establisher {{ $position }}</label>
                             <div class="col-sm-8 col-lg-9">
                                 <select name="establisher_ids[]" id="approvalEstablisher{{ $position }}" class="form-select" @required($position === 1 || $establisherCount === 2)>
-                                    <option value="">Pilih Establisher</option>
+                                    <option value="">{{ __('Pilih Establisher') }}</option>
                                     @foreach ($users as $user)
                                         <option value="{{ $user->id }}" @selected(($establisherIds[$position - 1] ?? '') === $user->id)>{{ $user->name }}{{ $user->organization_code ? ' · '.$user->organization_code : '' }}</option>
                                     @endforeach
@@ -109,7 +109,7 @@
                 </div>
 
                 <div class="card-footer text-end">
-                    <x-button variant="primary" type="submit">Simpan pengaturan</x-button>
+                    <x-button variant="primary" type="submit">{{ __('Simpan pengaturan') }}</x-button>
                 </div>
             </form>
         @endif

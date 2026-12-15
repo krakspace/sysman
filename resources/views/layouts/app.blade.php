@@ -10,14 +10,12 @@
             'confirmButton' => __('Konfirmasi'),
             'cancelButton' => __('Batal'),
             'close' => __('Tutup'),
-            'lightMode' => __('Mode terang'),
-            'darkMode' => __('Mode gelap'),
             'openSidebar' => __('Buka sidebar'),
             'closeSidebar' => __('Tutup sidebar'),
         ];
     @endphp
+    @include('partials.client-translations')
     <script>
-        window.__locale = @json(app()->getLocale());
         window.__i18n = @json($i18nStrings);
     </script>
     <script src="{{ asset('app-theme.js') }}?v={{ filemtime(public_path('app-theme.js')) }}"></script>
@@ -38,15 +36,6 @@
 
         <div class="page-wrapper">
             @include('partials.header')
-
-            @auth('web')
-                <nav id="app-page-tabs" class="app-page-tabs d-print-none" aria-label="Tab halaman" hidden>
-                    <ul class="app-page-tabs__list list-unstyled mb-0"></ul>
-                    <button class="app-page-tabs__add" type="button" aria-label="Buka halaman dari menu" title="Buka halaman dari menu">
-                        <span aria-hidden="true">+</span>
-                    </button>
-                </nav>
-            @endauth
 
             <main class="flex-fill" id="app-main" tabindex="-1"
                 data-app-session="{{ csrf_token() }}" data-app-user="{{ Auth::guard('web')->id() }}">

@@ -77,7 +77,7 @@
         if (window.appNavigate) await window.appNavigate(target);
         else window.location.assign(target.href);
       } catch (failure) {
-        error.textContent = failure.message;
+        error.textContent = window.appText(failure.message);
         error.hidden = false;
       } finally {
         cancel.disabled = submit.disabled = false;
@@ -90,9 +90,9 @@
   window.SopPreviewApproval = {
     show(context, snapshot) {
       trigger.onclick = () => confirmation.open(context, snapshot);
-      trigger.textContent = context.stage === "establisher" ? "Setujui penetapan" : "Setujui dan beri paraf";
+      trigger.textContent = window.appText(context.stage === "establisher" ? "Setujui penetapan" : "Setujui dan beri paraf");
       trigger.hidden = false;
-      status.textContent = "Baca SOP pada pratinjau sebelum menyetujui.";
+      status.textContent = window.appText("Baca SOP pada pratinjau sebelum menyetujui.");
       status.hidden = false;
     },
     mountInline: mountConfirmation,

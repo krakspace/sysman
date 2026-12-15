@@ -22,27 +22,11 @@
     }
 
     function syncButtons(theme) {
-        const i18n = window.__i18n || {};
-        const nextTheme = theme === 'dark' ? 'light' : 'dark';
-        const label = nextTheme === 'dark'
-            ? (i18n.darkMode || 'Mode gelap')
-            : (i18n.lightMode || 'Mode terang');
-
         document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+            const label = theme === 'dark' ? button.dataset.lightLabel : button.dataset.darkLabel;
             button.setAttribute('aria-pressed', String(theme === 'dark'));
             button.setAttribute('aria-label', label);
             button.title = label;
-
-            const moon = button.querySelector('[data-theme-icon="dark"]');
-            const sun = button.querySelector('[data-theme-icon="light"]');
-            if (moon) {
-                moon.hidden = theme === 'dark';
-                moon.classList.toggle('d-none', theme === 'dark');
-            }
-            if (sun) {
-                sun.hidden = theme !== 'dark';
-                sun.classList.toggle('d-none', theme !== 'dark');
-            }
         });
     }
 

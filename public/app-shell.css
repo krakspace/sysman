@@ -30,16 +30,11 @@
 }
 
 .app-page-tabs {
-    position: sticky;
-    z-index: 1019;
-    inset-block-start: var(--app-navbar-height);
     display: flex;
-    align-items: start;
-    gap: .375rem;
+    flex: 1 1 0;
+    align-items: center;
+    gap: .25rem;
     min-inline-size: 0;
-    padding: .375rem .75rem;
-    border-block-end: 1px solid var(--line);
-    background: var(--canvas);
 }
 
 .app-page-tabs[hidden] {
@@ -49,7 +44,7 @@
 .app-page-tabs__list {
     display: flex;
     min-inline-size: 0;
-    gap: .375rem;
+    gap: .25rem;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scrollbar-width: thin;
@@ -59,7 +54,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    max-inline-size: min(16rem, 65vi);
+    max-inline-size: min(12rem, 45vi);
     border: 1px solid var(--line);
     border-radius: .5rem;
     background: var(--surface);
@@ -72,9 +67,11 @@
 
 .app-page-tabs__item a {
     min-inline-size: 0;
-    padding: .5rem .625rem;
+    padding: .375rem .5rem;
     overflow: hidden;
     color: var(--ink);
+    font-size: .8125rem;
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -85,16 +82,24 @@
 }
 
 .app-page-tabs button {
+    display: inline-grid;
+    place-items: center;
     flex: none;
-    inline-size: 2.25rem;
-    min-block-size: 2.25rem;
+    inline-size: 1.75rem;
+    min-block-size: 1.75rem;
     padding: 0;
     border: 0;
     border-radius: .375rem;
     background: transparent;
     color: var(--accent-ink);
-    font-size: 1.25rem;
+    font-size: 1rem;
     line-height: 1;
+}
+
+.app-page-tabs__item button .icon {
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
 }
 
 .app-page-tabs button:hover {
@@ -107,7 +112,7 @@
 }
 
 @media (width >= 992px) {
-    html[data-sidebar-open="true"] :is(.app-page-tabs, #app-main) {
+    html[data-sidebar-open="true"] #app-main {
         margin-inline-start: var(--app-sidebar-width);
     }
 }
@@ -246,7 +251,7 @@
 }
 
 .app-account-identity {
-    max-inline-size: 15rem;
+    max-inline-size: min(15rem, 20vi);
 }
 
 .app-account-identity .avatar {
@@ -255,11 +260,6 @@
 
 .app-account .dropdown-menu {
     position: absolute;
-}
-
-.app-theme-toggle {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
 }
 
 .sidebar-logo {
@@ -293,10 +293,8 @@ html[data-sidebar-ready] .sidebar-toggle {
     min-height: 2.75rem;
 }
 
-html[data-sidebar-ready] .sidebar-heading {
-    position: absolute;
-    inset: 0 auto 0 0;
-    padding-inline: .75rem;
+.sidebar-heading {
+    flex: none;
 }
 
 .sidebar-heading .sidebar-brand {
@@ -312,24 +310,25 @@ html[data-sidebar-open="false"] .sidebar-brand {
     display: none;
 }
 
-html[data-sidebar-open="true"] .sidebar-heading {
-    inset-block-end: -1px;
-    inline-size: var(--app-sidebar-width);
-    background: var(--surface);
-    border-inline-end: 1px solid var(--line);
+@media (width >= 992px) {
+    html[data-sidebar-open="true"] .sidebar-heading {
+        inline-size: calc(var(--app-sidebar-width) - var(--tblr-gutter-x, 1.5rem) / 2);
+    }
+
+    html[data-sidebar-open="true"] .sidebar-heading .sidebar-toggle {
+        margin-inline-start: auto;
+    }
 }
 
-html[data-sidebar-open="true"] .sidebar-heading .sidebar-toggle {
-    margin-inline-start: auto;
+@media (width < 576px) {
+    .app-navbar:has(.app-page-tabs:not([hidden])) .sidebar-brand {
+        display: none;
+    }
 }
 
-@media (width < 992px) {
-    html[data-sidebar-ready] .sidebar-heading {
-        position: static;
-        inline-size: auto;
-        min-inline-size: 0;
-        padding: 0;
-        border: 0;
+@media (width < 360px) {
+    .app-navbar:has(.app-page-tabs:not([hidden])) .app-account-identity {
+        display: none !important;
     }
 }
 
@@ -362,9 +361,9 @@ html[data-sidebar-ready] .app-sidebar ~ .page-wrapper {
 .sop-notification-toasts {
     position: fixed;
     z-index: 1090;
-    inset: calc(var(--app-navbar-height, 3.5rem) + .75rem) 1rem auto auto;
+    inset: calc(var(--app-navbar-height) + .75rem) 1rem auto auto;
     inline-size: min(24rem, calc(100% - 2rem));
-    max-block-size: calc(100dvh - var(--app-navbar-height, 3.5rem) - 1.5rem);
+    max-block-size: calc(100dvh - var(--app-navbar-height) - 1.5rem);
     overflow-y: auto;
     padding: .125rem;
     margin: 0;

@@ -7,4 +7,4 @@
     default => 'neutral',
 })
 
-<span {{ $attributes->class('badge app-status-badge')->merge(['data-status-tone' => $tone]) }}>{{ $slot->isEmpty() ? $status : $slot }}</span>
+<span {{ $attributes->class('badge app-status-badge')->merge(['data-status-tone' => $tone]) }}>{{ $slot->isEmpty() ? ($status === null ? '' : __($status)) : $slot }}</span>

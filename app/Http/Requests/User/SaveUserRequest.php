@@ -3,11 +3,21 @@
 namespace App\Http\Requests\User;
 
 use App\Models\User;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class SaveUserRequest extends FormRequest
 {
+    protected function failedValidation(Validator $validator): void
+    {
+        if ($this->routeIs('admin.users.store')) {
+            $this->errorBag = 'userCreate';
+        }
+
+        parent::failedValidation($validator);
+    }
+
     /**
      * @return array<string, list<mixed>>
      */

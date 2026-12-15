@@ -9,29 +9,29 @@
     <div id="sop-module-root" class="card sop-module mb-3" data-page-mode="published-pdf"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"><div class="card-body">
         <div class="d-flex justify-content-end mb-3">
-            <x-button aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $document->id)">Pratinjau PDF</x-button>
+            <x-button aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $document->id)">{{ __('Pratinjau PDF') }}</x-button>
         </div>
         <dl>
-            <dt>ID SOP</dt><dd>{{ $document->sop_id }}</dd>
-            <dt>Nomor SOP</dt><dd>{{ $document->number }}</dd>
-            <dt>Revisi</dt><dd>{{ $document->revision }}</dd>
-            <dt>Organisasi</dt><dd>{{ ($document->organization_name ?? null) ?: ($organizationNames[$document->organization_code ?? $document->organization_id] ?? $document->organization_code ?? $document->organization_id) }}</dd>
-            <dt>Status</dt><dd><x-status-badge :status="$document->document_status" /></dd>
-            <dt>Tanggal efektif</dt><dd>{{ $document->effective_date }}</dd>
+            <dt>{{ __('ID SOP') }}</dt><dd>{{ $document->sop_id }}</dd>
+            <dt>{{ __('Nomor SOP') }}</dt><dd>{{ $document->number }}</dd>
+            <dt>{{ __('Revisi') }}</dt><dd>{{ $document->revision }}</dd>
+            <dt>{{ __('Organisasi') }}</dt><dd>{{ ($document->organization_name ?? null) ?: ($organizationNames[$document->organization_code ?? $document->organization_id] ?? $document->organization_code ?? $document->organization_id) }}</dd>
+            <dt>{{ __('Status') }}</dt><dd><x-status-badge :status="$document->document_status" /></dd>
+            <dt>{{ __('Tanggal efektif') }}</dt><dd>{{ $document->effective_date }}</dd>
         </dl>
-        <h2>Isi SOP</h2>
+        <h2>{{ __('Isi SOP') }}</h2>
         @forelse ($sections as $heading => $text)
             <section class="mb-3">
                 <h3 class="mb-1">{{ $heading }}</h3>
                 <p class="sop-section-text mb-0">{{ $text }}</p>
             </section>
         @empty
-            <p class="text-secondary mb-0">Isi SOP belum tersedia.</p>
+            <p class="text-secondary mb-0">{{ __('Isi SOP belum tersedia.') }}</p>
         @endforelse
     </div></div>
     <section class="card mb-3" aria-labelledby="sop-approval-records">
         <div class="card-body">
-            <h2 id="sop-approval-records">Paraf dan penetapan</h2>
+            <h2 id="sop-approval-records">{{ __('Paraf dan penetapan') }}</h2>
             @if ($approvals->isNotEmpty())
                 <ul class="list-group list-group-flush">
                     @foreach ($approvals as $approval)
@@ -46,21 +46,21 @@
                     @endforeach
                 </ul>
             @else
-                <p class="text-secondary mb-0">Belum ada catatan paraf atau penetapan untuk versi ini.</p>
+                <p class="text-secondary mb-0">{{ __('Belum ada catatan paraf atau penetapan untuk versi ini.') }}</p>
             @endif
         </div>
     </section>
     @if ($canManage || $canRevise || $actions->isNotEmpty())
         <section id="tindak-lanjut" class="card mb-3">
             <div class="card-body">
-                <h2>Tindak lanjut SOP</h2>
+                <h2>{{ __('Tindak lanjut SOP') }}</h2>
                 @foreach ($actions as $action)
                     <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
                 @endforeach
                 @if ($canRevise)
                     <form method="post" action="{{ route(($usesSimsop ?? false) ? 'simsop.revisions.start' : 'sop.versions.revise', $document->id) }}" class="mb-3">
                         @csrf
-                        <x-button variant="primary" type="submit">Buka draf revisi</x-button>
+                        <x-button variant="primary" type="submit">{{ __('Buka draf revisi') }}</x-button>
                     </form>
                 @endif
                 @if ($canManage)
@@ -71,21 +71,21 @@
                         <textarea class="form-control mb-3" name="note" id="lifecycleNote" required maxlength="4000" rows="3">{{ old('note') }}</textarea>
                         @unless ($actions->contains('action', 'request_revision'))
                             <x-button type="submit" name="action" value="request_revision" aria-haspopup="dialog"
-                                data-confirm-title="Yakin ingin meminta revisi SOP ini?"
+                                data-confirm-title="{{ __('Yakin ingin meminta revisi SOP ini?') }}"
                                 data-confirm-detail="Permintaan dan catatan revisi akan dicatat untuk Drafter."
-                                data-confirm-label="Ya, minta revisi">Minta revisi</x-button>
+                                data-confirm-label="Ya, minta revisi">{{ __('Minta revisi') }}</x-button>
                         @endunless
                         <x-button variant="danger" type="submit" name="action" value="deactivate" aria-haspopup="dialog"
-                            data-confirm-title="Yakin ingin menonaktifkan SOP ini?"
+                            data-confirm-title="{{ __('Yakin ingin menonaktifkan SOP ini?') }}"
                             data-confirm-detail="SOP akan dipindahkan ke daftar SOP tidak berlaku."
-                            data-confirm-label="Ya, nonaktifkan" data-confirm-variant="danger">Nonaktifkan</x-button>
+                            data-confirm-label="Ya, nonaktifkan" data-confirm-variant="danger">{{ __('Nonaktifkan') }}</x-button>
                     </form>
                 @endif
             </div>
         </section>
     @endif
     <div class="card"><div class="card-body">
-        <h2>Riwayat versi</h2>
+        <h2>{{ __('Riwayat versi') }}</h2>
         <ul>
             @foreach ($history as $version)
                 <li><a href="{{ route('pustaka.detail', $version->id) }}">Revisi {{ $version->revision }} · {{ $version->title }}</a> <x-status-badge :status="$version->document_status" /></li>

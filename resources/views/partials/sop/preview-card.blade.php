@@ -4,15 +4,15 @@
             <span class="avatar avatar-sm bg-success-lt">
                 <i data-icon="eye"></i>
             </span>
-            <h2 id="previewTitle" class="card-title">Pratinjau PDF</h2>
+            <h2 id="previewTitle" class="card-title">{{ __('Pratinjau PDF') }}</h2>
         </div>
         <x-button
             id="expand"
             class="btn-sm d-inline-flex align-items-center gap-1"
-            aria-label="Buka pratinjau PDF"
+            aria-label="{{ __('Buka pratinjau PDF') }}"
         >
             <i data-icon="expand"></i>
-            <span>Buka PDF</span>
+            <span>{{ __('Buka PDF') }}</span>
         </x-button>
     </div>
 
@@ -26,11 +26,11 @@
             <span>Letter · Potret</span>
         </span>
         <div class="d-inline-flex align-items-center gap-1">
-            <x-button class="btn-sm px-2 py-1" data-page="-1" aria-label="Halaman sebelumnya">
+            <x-button class="btn-sm px-2 py-1" data-page="-1" aria-label="{{ __('Halaman sebelumnya') }}">
                 <i data-icon="left"></i>
             </x-button>
             <span class="sop-pagecount small fw-semibold text-muted"></span>
-            <x-button class="btn-sm px-2 py-1" data-page="1" aria-label="Halaman berikutnya">
+            <x-button class="btn-sm px-2 py-1" data-page="1" aria-label="{{ __('Halaman berikutnya') }}">
                 <i data-icon="right"></i>
             </x-button>
         </div>

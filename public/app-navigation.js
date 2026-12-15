@@ -116,7 +116,7 @@
             const nextMain = page.getElementById('app-main');
             const nextMenu = page.getElementById('sidebar-nav');
             const nextScripts = page.getElementById('app-page-scripts');
-            if (!nextMain || !nextMenu || !nextScripts ||
+            if (!nextMain || !nextMenu || !nextScripts || page.documentElement.lang !== document.documentElement.lang ||
                 nextMain.dataset.appSession !== main.dataset.appSession || nextMain.dataset.appUser !== main.dataset.appUser) {
                 throw new Error('The response uses a different layout or session.');
             }
@@ -291,7 +291,7 @@
                 alert.className = 'alert alert-danger';
                 alert.setAttribute('role', 'alert');
                 alert.setAttribute('data-app-form-error', '');
-                alert.textContent = error;
+                alert.textContent = window.appText(error);
                 form.prepend(alert);
             } finally {
                 if (pending === request) pending = undefined;
@@ -381,10 +381,23 @@
 
         const list = bar.querySelector('ul');
         const menuButton = bar.querySelector('.app-page-tabs__add');
+        const closeIcon = bar.querySelector('[data-page-tab-close-icon]').content;
         const homeUrl = new URL(menu.querySelector('a[href]').href);
+        const menuTitles = new Map([...menu.querySelectorAll('a[href]')].map(link => [new URL(link.href).pathname, link.textContent.trim()]));
+        const tabHomes = [...menu.querySelectorAll('a[data-app-tab-home]')].map(link => new URL(link.href));
         const storageKey = `sysman.page-tabs.${document.getElementById('app-main').dataset.appUser}`;
         const tabs = readTabs();
         let activeId;
+
+        function tabUrl(url) {
+            const home = tabHomes.find(item => url.pathname.startsWith(`${item.pathname}/`));
+            if (!home) return url;
+
+            const destination = new URL(home);
+            const page = url.searchParams.get('page');
+            if (page) destination.searchParams.set('page', page);
+            return destination;
+        }
 
         function readTabs() {
             try {
@@ -392,7 +405,12 @@
                 if (Array.isArray(saved)) {
                     return new Map(saved.filter(tab => typeof tab?.id === 'string' && tab.id.startsWith('/') &&
                         typeof tab.title === 'string' && typeof tab.href === 'string' &&
-                        URL.canParse(tab.href) && new URL(tab.href).origin === location.origin).map(tab => [tab.id, tab]));
+                        URL.canParse(tab.href) && new URL(tab.href).origin === location.origin).map(tab => {
+                            const url = new URL(tab.href);
+                            const destination = tabUrl(url);
+                            const id = tab.id === url.pathname ? destination.pathname : tab.id;
+                            return [id, { ...tab, id, href: destination.href }];
+                        }));
                 }
             } catch {
                 // Tabs still work for the current document when storage is unavailable.
@@ -416,21 +434,22 @@
 
         function render(focusId) {
             const items = [...tabs.values()].map(tab => {
+                const title = tab.locale === window.__locale ? tab.title : (menuTitles.get(tab.id) ?? window.appText(tab.title));
                 const item = document.createElement('li');
                 const link = document.createElement('a');
                 const close = document.createElement('button');
                 item.className = 'app-page-tabs__item';
                 link.href = tab.href;
                 link.dataset.tabId = tab.id;
-                link.textContent = tab.title;
-                link.title = tab.title;
+                link.textContent = title;
+                link.title = title;
                 if (tab.id === activeId) link.setAttribute('aria-current', 'page');
                 item.append(link);
                 if (tabs.size > 1 || new URL(tab.href).pathname !== homeUrl.pathname) {
                     close.type = 'button';
                     close.dataset.tabId = tab.id;
-                    close.textContent = '×';
-                    close.setAttribute('aria-label', `Tutup tab ${tab.title}`);
+                    close.append(closeIcon.cloneNode(true));
+                    close.setAttribute('aria-label', window.appText('Tutup tab :title', { title }));
                     item.append(close);
                 }
                 return item;
@@ -442,16 +461,19 @@
 
         function remember() {
             const tab = tabs.get(activeId);
-            if (tab && tab.href !== location.href) {
-                tab.href = location.href;
+            const href = tabUrl(new URL(location.href)).href;
+            if (tab && tab.href !== href) {
+                tab.href = href;
                 persist();
             }
         }
 
         function show(url, change = { id: activeId }) {
-            const title = document.title.replace(/ \| Sistem Management$/, '').trim();
-            activeId = change.id ?? url.pathname;
-            tabs.set(activeId, { id: activeId, title, href: url.href });
+            const suffix = ` | ${window.appText('Sistem Management')}`;
+            const title = document.title.endsWith(suffix) ? document.title.slice(0, -suffix.length) : document.title;
+            const destination = tabUrl(url);
+            activeId = change.id ?? destination.pathname;
+            tabs.set(activeId, { id: activeId, title, href: destination.href, locale: window.__locale });
             if (change.closeId && change.closeId !== activeId) tabs.delete(change.closeId);
             persist();
             render(change.focus ? activeId : undefined);
@@ -477,7 +499,7 @@
             if (!tab) return;
             event.preventDefault();
             if (control.matches('button')) close(tab.id);
-            else changeTab(tab.id === activeId ? new URL(location.href) : new URL(tab.href), { id: tab.id, focus: true });
+            else changeTab(tabUrl(new URL(tab.id === activeId ? location.href : tab.href)), { id: tab.id, focus: true });
         });
 
         list.addEventListener('keydown', event => {
@@ -508,9 +530,10 @@
         });
 
         const url = new URL(location.href);
-        const existing = [...tabs.values()].find(tab => tab.href === url.href);
+        const destination = tabUrl(url);
+        const existing = [...tabs.values()].find(tab => tab.href === destination.href);
         bar.hidden = false;
-        show(url, { id: existing?.id ?? url.pathname });
+        show(url, { id: existing?.id ?? destination.pathname });
         window.addEventListener('pagehide', remember);
 
         return {
@@ -519,7 +542,7 @@
             has: id => tabs.has(id),
             open(url) {
                 const tab = tabs.get(url.pathname) ?? [...tabs.values()].find(item => new URL(item.href).pathname === url.pathname);
-                const destination = tab?.id === activeId ? new URL(location.href) : (tab ? new URL(tab.href) : url);
+                const destination = tabUrl(tab ? new URL(tab.id === activeId ? location.href : tab.href) : url);
                 changeTab(destination, { id: tab?.id ?? url.pathname });
             },
         };

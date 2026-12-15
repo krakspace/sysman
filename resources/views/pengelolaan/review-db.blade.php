@@ -2,7 +2,7 @@
 @php
     $fromSubmissions = $fromSubmissions ?? false;
 @endphp
-@section('title', $fromSubmissions ? __('Dalam Pengajuan') : (($usesPartinjau ?? false) ? __('Partinjau') : ($document->title ?? __('Review berjenjang'))))
+@section('title', $fromSubmissions ? __('Dalam Pengajuan') : (($usesPartinjau ?? false) ? __('Pratinjau') : ($document->title ?? __('Review berjenjang'))))
 @if ($usesPartinjau ?? false)
     @if ($fromSubmissions)
         @section('breadcrumbs')
@@ -30,15 +30,15 @@
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         @if ($fromSubmissions)
             @include('partials.sop.errors')
-            <div class="alert alert-success" data-partinjau-status role="status" @unless (session('review_status')) hidden @endunless>{{ session('review_status') }}</div>
+            <div class="alert alert-success" data-partinjau-status role="status" @unless (session('review_status')) hidden @endunless>{{ session('review_status') ? __(session('review_status')) : '' }}</div>
         @endif
         <div class="partinjau">
             <section class="partinjau-panel" aria-labelledby="partinjau-title">
                 <header class="partinjau-header">
                     @if ($fromSubmissions)
-                        <h2 id="partinjau-title">{{ __('Partinjau') }}</h2>
+                        <h2 id="partinjau-title">{{ __('Pratinjau') }}</h2>
                     @else
-                        <h1 id="partinjau-title">{{ __('Partinjau') }}</h1>
+                        <h1 id="partinjau-title">{{ __('Pratinjau') }}</h1>
                         <x-button class="btn-sm partinjau-back" :href="route('pengelolaan.dalam-pengajuan', $search === '' ? [] : ['q' => $search])" data-app-navigate>{{ __('Kembali') }}</x-button>
                     @endif
                 </header>
@@ -81,7 +81,7 @@
                                     <button class="partinjau-select" type="button" aria-pressed="{{ (int) $version->id === $workspaceId ? 'true' : 'false' }}"
                                         data-partinjau-document="{{ $version->id }}"
                                         data-workspace-url="{{ route('sop.submissions.workspace', ['version' => $version->id, 'partinjau' => 1]) }}">
-                                        <strong>{{ $version->title ?? 'SOP tanpa judul' }}</strong>
+                                        <strong>{{ $version->title ?? __('SOP tanpa judul') }}</strong>
                                         @if ($version->number || ! $fromSubmissions)
                                             <span class="partinjau-document-info">{{ $version->number ?: '' }}</span>
                                         @endif
@@ -90,11 +90,11 @@
                                         @endif
                                         @if ($date)
                                             <span class="partinjau-document-info">
-                                                @if ($fromSubmissions) Diajukan @endif
+                                                @if ($fromSubmissions) {{ __('Diajukan') }} @endif
                                                 <time datetime="{{ $date->toIso8601String() }}">{{ $date->format($fromSubmissions ? 'd/m/Y H:i' : 'd/m/Y') }}{{ $fromSubmissions ? ' WIB' : '' }}</time>
                                             </span>
                                         @elseif ($fromSubmissions)
-                                            <span class="partinjau-document-info">Belum diajukan</span>
+                                            <span class="partinjau-document-info">{{ __('Belum diajukan') }}</span>
                                         @endif
                                         <x-status-badge class="partinjau-badge" :tone="$statusTone">{{ __($status) }}</x-status-badge>
                                         @if ($reviewerNames)
@@ -170,7 +170,7 @@
                 <header class="partinjau-header"><h2 id="partinjau-tracking-title">{{ __('Tracking') }}</h2></header>
                 <ol class="partinjau-timeline" data-partinjau-timeline>
                     @foreach (['Diajukan', 'Ditinjau', 'Disetujui', 'Selesai'] as $stage)
-                        <li data-stage="pending">
+                        <li data-stage="pending" data-stage-name="{{ $stage }}">
                             <strong data-stage-label>{{ __($stage) }}</strong>
                             <small data-stage-detail>{{ __('Menunggu') }}</small>
                         </li>
@@ -181,10 +181,10 @@
     </div>
     @include('partials.sop.dialogs', ['includePreviewApproval' => true, 'approvalScriptOnly' => true])
 @else
-    <a class="btn btn-link p-0 mb-3" href="{{ route('pengelolaan.dalam-pengajuan') }}">Kembali ke Dalam Pengajuan</a>
+    <a class="btn btn-link p-0 mb-3" href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ __('Kembali ke Dalam Pengajuan') }}</a>
     @include('partials.sop.errors')
     @if (session('review_status'))
-        <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
+        <div class="alert alert-success" role="status">{{ __(session('review_status')) }}</div>
     @endif
     <div class="card"><div class="card-body">
         @isset($versions)
@@ -192,13 +192,13 @@
                 @forelse ($versions as $version)
                     <li><a href="{{ route('sop.review.show', $version->id) }}">{{ $version->title }}</a> {{ $version->number }}</li>
                 @empty
-                    <li>Belum ada pengajuan yang menunggu tindakan Anda.</li>
+                    <li>{{ __('Belum ada pengajuan yang menunggu tindakan Anda.') }}</li>
                 @endforelse
             </ul>
             {{ $versions->links() }}
             @if (isset($unassigned) && $unassigned->isNotEmpty())
                 @include('partials.sop.confirmation')
-                <h2>Pengajuan tanpa Reviewer</h2>
+                <h2>{{ __('Pengajuan tanpa Reviewer') }}</h2>
                 @foreach ($unassigned as $item)
                     <form method="post" action="{{ route('sop.review.assign', $item->id) }}" class="mb-3">
                         @csrf
@@ -206,12 +206,12 @@
                             <input class="form-control" name="reviewers" required maxlength="1000" aria-describedby="reviewer-format">
                         </label>
                         <x-button variant="primary" type="submit" aria-haspopup="dialog"
-                            data-confirm-title="Yakin ingin menetapkan urutan Reviewer?"
-                            data-confirm-detail="Reviewer pertama akan mendapat giliran memeriksa SOP."
-                            data-confirm-label="Ya, tetapkan urutan">Tetapkan urutan</x-button>
+                            data-confirm-title="{{ __('Yakin ingin menetapkan urutan Reviewer?') }}"
+                            data-confirm-detail="{{ __('Reviewer pertama akan mendapat giliran memeriksa SOP.') }}"
+                            data-confirm-label="{{ __('Ya, tetapkan urutan') }}">{{ __('Tetapkan urutan') }}</x-button>
                     </form>
                 @endforeach
-                <p id="reviewer-format" class="text-secondary">Pisahkan ID akun dengan koma sesuai urutan pemeriksaan.</p>
+                <p id="reviewer-format" class="text-secondary">{{ __('Pisahkan ID akun dengan koma sesuai urutan pemeriksaan.') }}</p>
                 {{ $unassigned->links() }}
             @endif
         @else
@@ -240,7 +240,7 @@
             @isset($unitAccess)
                 @include('partials.sop.unit-access-status', ['unitAccess' => $unitAccess, 'document' => $document])
             @endisset
-            <h2>Riwayat review</h2>
+            <h2>{{ __('Riwayat review') }}</h2>
             <ul>
                 @forelse ($history as $event)
                     <li>
@@ -253,7 +253,7 @@
                         @endif
                     </li>
                 @empty
-                    <li>Belum ada tindakan.</li>
+                    <li>{{ __('Belum ada tindakan.') }}</li>
                 @endforelse
             </ul>
         @endisset

@@ -236,6 +236,18 @@ class SimsopSchemaTest extends TestCase
         $this->getJson(route('pustaka.detail', 103))->assertNotFound();
         $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('Tersedia')
             ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('Revisi Laboratorium')->assertDontSeeText('SOP Privat Unit Lain');
+
+        foreach ([101 => 'established', 102 => 'initial', 103 => 'established'] as $sopId => $action) {
+            $notifications[$sopId] = DB::table('sop_notifications')->insertGetId([
+                'event_id' => 'notice:'.$sopId, 'recipient_id' => $user->id, 'sop_id' => $sopId,
+                'title' => 'Pemberitahuan SOP', 'revision_number' => 1, 'action' => $action, 'created_at' => now(),
+            ]);
+        }
+
+        $this->get(route('sop.notifications.document', $notifications[101]))->assertRedirect(route('pustaka.detail', 101));
+        $this->get(route('sop.notifications.document', $notifications[102]))
+            ->assertRedirect(route('pengelolaan.dalam-pengajuan', ['workspace' => 102]));
+        $this->get(route('sop.notifications.document', $notifications[103]))->assertNotFound();
     }
 
     public function test_simsop_requires_both_approver_roles_and_submits_browser_drafts_once(): void
@@ -645,7 +657,7 @@ class SimsopSchemaTest extends TestCase
         $page = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
         $oldVersion = $page->querySelector('a[href="'.route('pustaka.detail', $id).'"]');
         $badge = $oldVersion?->parentElement?->querySelector('.badge[data-status-tone="neutral"]');
-        $this->assertSame('ARCHIVED', trim($badge?->textContent ?? ''));
+        $this->assertSame('Diarsipkan', trim($badge?->textContent ?? ''));
         $this->travelBack();
     }
 

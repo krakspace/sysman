@@ -1,13 +1,13 @@
 @if (array_key_exists('active_private_units', $unitAccess) && strcasecmp($document->visibility, 'Private') === 0)
     <section class="mb-4" aria-labelledby="active-private-units">
-        <h3 id="active-private-units">Akses SOP privat</h3>
-        <p class="text-secondary mb-2">Drafter di unit pemilik memakai akses unit asal.</p>
-        <h4>Unit tambahan dengan akses aktif</h4>
+        <h3 id="active-private-units">{{ __('Akses SOP privat') }}</h3>
+        <p class="text-secondary mb-2">{{ __('Drafter di unit pemilik memakai akses unit asal.') }}</p>
+        <h4>{{ __('Unit tambahan dengan akses aktif') }}</h4>
         <ul class="list-group">
             @forelse ($unitAccess['active_private_units'] as $name)
                 <li class="list-group-item text-break">{{ $name }}</li>
             @empty
-                <li class="list-group-item text-secondary">Belum ada akses aktif untuk unit tambahan.</li>
+                <li class="list-group-item text-secondary">{{ __('Belum ada akses aktif untuk unit tambahan.') }}</li>
             @endforelse
         </ul>
     </section>
@@ -15,7 +15,7 @@
 
 @if (array_key_exists('invitations', $unitAccess))
     <section class="mb-4" aria-labelledby="unit-invitations">
-        <h3 id="unit-invitations">Undangan unit</h3>
+        <h3 id="unit-invitations">{{ __('Undangan unit') }}</h3>
         <ul class="list-group">
             @forelse ($unitAccess['invitations'] as $invitation)
                 @php
@@ -44,7 +44,7 @@
                     @endif
                 </li>
             @empty
-                <li class="list-group-item text-secondary">Belum ada undangan unit untuk versi ini.</li>
+                <li class="list-group-item text-secondary">{{ __('Belum ada undangan unit untuk versi ini.') }}</li>
             @endforelse
         </ul>
     </section>

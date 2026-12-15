@@ -48,6 +48,7 @@ class UserManagementTest extends TestCase
             ->assertDontSee('data-modal-open', false);
         $page = HTMLDocument::createFromString($users->getContent(), LIBXML_NOERROR);
         $this->assertSame('Aksi', $page->querySelector('table[aria-label="Daftar pengguna"] thead th:first-child')->textContent);
+        $this->assertSame(route('admin.users.index'), $page->querySelector('#sidebar-nav a[data-app-tab-home]')->getAttribute('href'));
         $this->assertNotNull($page->querySelector('[data-bs-toggle="modal"][data-bs-target="#user-create-modal"]'));
         $this->assertNotNull($page->querySelector('#user-create-modal form[action="'.route('admin.users.store').'"]'));
         $this->get(route('admin.users.create'))->assertOk()->assertSee('data-modal-open', false);
@@ -61,7 +62,22 @@ class UserManagementTest extends TestCase
         $user = User::where('email', $details['email'])->firstOrFail();
         $this->assertTrue(Hash::check('KataSandi-123', $user->password));
         $this->get(route('admin.users.index', ['user' => $user->id]))->assertSeeText($details['name'])->assertSeeText('Masuk sebagai');
-        $this->get(route('admin.users.edit', $user))->assertOk()->assertSee('value="baru@example.com"', false);
+        $response = $this->get(route('admin.users.edit', $user))->assertOk();
+        $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $form = $document->querySelector('#user-edit-modal[data-modal-open] form');
+        $this->assertNotNull($form);
+        $this->assertSame(route('admin.users.update', $user), $form->getAttribute('action'));
+        $this->assertSame('PATCH', $form->querySelector('[name="_method"]')->getAttribute('value'));
+        $this->assertSame('baru@example.com', $form->querySelector('[name="email"]')->getAttribute('value'));
+        $this->assertNotNull($document->querySelector('table[aria-label="Daftar pengguna"]'));
+
+        $editUrl = route('admin.users.edit', $user);
+        $invalid = $this->from($editUrl)->patch(route('admin.users.update', $user), $details + ['password' => 'short'])
+            ->assertRedirect($editUrl)->assertSessionHasErrors('password');
+        $sessionCookie = $invalid->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue());
+        $document = HTMLDocument::createFromString($this->get($editUrl)->assertOk()->getContent(), LIBXML_NOERROR);
+        $this->assertNotNull($document->querySelector('#user-edit-modal[data-modal-open] #password-error.invalid-feedback'));
 
         $this->patch(route('admin.users.update', $user), array_replace($details, [
             'name' => 'Pengguna Diperbarui', 'is_active' => '0', 'password' => '',
@@ -84,7 +100,7 @@ class UserManagementTest extends TestCase
         $response = $this->from($index)->post(route('admin.users.store'), [
             'name' => 'Duplikat', 'username' => $admin->username, 'email' => $admin->email, 'is_active' => '1',
             'password' => 'KataSandi-123', 'password_confirmation' => 'KataSandi-Lain',
-        ])->assertRedirect($index)->assertSessionHasErrors(['username', 'email', 'password']);
+        ])->assertRedirect($index)->assertSessionHasErrors(['username', 'email', 'password'], errorBag: 'userCreate');
         $sessionCookie = $response->getCookie(config('session.cookie'), decrypt: false);
         $this->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue());
         $page = HTMLDocument::createFromString($this->get($index)->assertOk()->getContent(), LIBXML_NOERROR);
@@ -94,6 +110,22 @@ class UserManagementTest extends TestCase
         $this->assertSame('email-error', $modal->querySelector('input[name="email"]')->getAttribute('aria-describedby'));
         $this->assertNotNull($modal->querySelector('#email-error.invalid-feedback'));
         $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_user_list_stays_open_after_an_unrelated_role_validation_error(): void
+    {
+        $admin = $this->signInAsSuperAdmin();
+        $role = Role::findOrCreate('Koordinator', 'web');
+        $roles = route('admin.roles.index');
+        $invalid = $this->from($roles)->post(route('admin.roles.store'), ['name' => $role->name])
+            ->assertRedirect($roles)->assertSessionHasErrors('name');
+        $sessionCookie = $invalid->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue());
+
+        $response = $this->get(route('admin.users.index'))->assertOk()->assertDontSee('data-modal-open', false);
+        $page = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $this->assertSame($admin->name, $page->querySelector('table tbody th')->textContent);
+        $this->assertSame('', $page->querySelector('#user-create-modal [name="name"]')->getAttribute('value'));
     }
 
     public function test_super_admin_cannot_disable_or_delete_their_own_account(): void
@@ -134,9 +166,14 @@ class UserManagementTest extends TestCase
         config(['auth.guards.secondary' => ['driver' => 'session', 'provider' => 'users']]);
         $user->assignRole($viewer, $otherGuardRole);
 
-        $form = $this->get(route('admin.users.edit', $user))->assertOk()
-            ->assertSeeText('Administrator')->assertSeeText('viewer')->assertDontSeeText('secondary-viewer');
-        $this->assertMatchesRegularExpression('~</legend>\s*<div class="form-check">~', $form->getContent());
+        $response = $this->get(route('admin.users.edit', $user))->assertOk();
+        $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
+        $roles = $document->querySelector('#user-edit-modal fieldset');
+        $this->assertNotNull($roles);
+        $this->assertStringContainsString('Administrator', $roles->textContent);
+        $this->assertStringContainsString('viewer', $roles->textContent);
+        $this->assertStringNotContainsString('secondary-viewer', $roles->textContent);
+        $this->assertNotNull($roles->querySelector('legend + .form-check'));
 
         $details = $user->only(['name', 'username', 'email', 'is_active']);
         $details['is_active'] = true;
@@ -314,8 +351,24 @@ class UserManagementTest extends TestCase
         }
         $this->patch($update, ['name' => $drafter->name])->assertSessionHasErrors('name');
         $other = Role::findOrCreate('Pemeriksa Lain', 'web');
-        $this->patch($update, ['name' => $other->name])->assertSessionHasErrors('name');
-        $this->patch($update, ['name' => 'Pemeriksa Unit'])->assertRedirect(route('admin.users.permissions.index', ['role' => $role->uuid]));
+        $matrix = route('admin.users.permissions.index', ['role' => $role->uuid]);
+        $invalid = $this->from($matrix)->patch($update, ['name' => $other->name, 'editor_role' => $role->uuid])
+            ->assertRedirect($matrix)->assertSessionHasErrors('name');
+        $sessionCookie = $invalid->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue());
+
+        $page = HTMLDocument::createFromString($this->get($matrix)->assertOk()->getContent(), LIBXML_NOERROR);
+        $modal = $page->querySelector('#role-edit-modal[data-modal-open]');
+        $this->assertNotNull($modal);
+        $form = $modal->querySelector('form');
+        $this->assertSame($update, $form->getAttribute('action'));
+        $this->assertSame('PATCH', $form->querySelector('[name="_method"]')->getAttribute('value'));
+        $this->assertSame($other->name, $form->querySelector('[name="name"]')->getAttribute('value'));
+        $this->assertSame('Peran dengan nama ini sudah ada.', $form->querySelector('.invalid-feedback')->textContent);
+        $this->assertNotNull($page->querySelector('[data-role-draft][hidden]'));
+        $this->get(route('admin.roles.index'))->assertSeeHtml('data-bs-target="#role-edit-modal"');
+
+        $this->patch($update, ['name' => 'Pemeriksa Unit'])->assertRedirect($matrix);
 
         $this->assertDatabaseHas('roles', ['uuid' => $role->uuid, 'name' => 'Pemeriksa Unit']);
         $this->assertTrue($user->fresh()->hasRole('Pemeriksa Unit', 'web'));

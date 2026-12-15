@@ -3,6 +3,9 @@
 namespace Tests\Feature\Sop;
 
 use App\Events\SopActivityRecorded;
+use App\Http\Middleware\EnsurePageAccess;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Sop\SopActivity;
 use App\Services\Sop\SopNotifications;
@@ -69,12 +72,31 @@ class SopNotificationTest extends LegacySopTestCase
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonCount(1, 'items')
             ->assertJsonPath('items.0.title', 'Prosedur layanan')
-            ->assertJsonPath('items.0.read', false);
+            ->assertJsonPath('items.0.read', false)
+            ->assertJsonPath('items.0.document_url', route('sop.notifications.document', $own->id));
+        $this->get(route('sop.notifications.document', $foreign->id))->assertNotFound();
         $this->patchJson(route('sop.notifications.read', $foreign->id))->assertNotFound();
         $this->patchJson(route('sop.notifications.read', '999999999999999999999'))->assertNotFound();
         $this->patchJson(route('sop.notifications.read', $own->id))->assertOk()->assertJsonPath('unread_count', 0);
         $this->getJson($index)->assertOk()->assertJsonPath('items.0.read', true)->assertJsonPath('unread_count', 0);
         $this->assertDatabaseHas('sop_notifications', ['id' => $foreign->id, 'read_at' => null]);
+    }
+
+    public function test_a_legacy_notification_opens_the_matching_document_in_submissions(): void
+    {
+        $recipient = User::factory()->create(['is_active' => true, 'organization_id' => 'ICT']);
+        $role = Role::findOrCreate('Penyusun', 'web');
+        $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission('pengelolaan.draf-sop'), 'web'));
+        $recipient->assignRole($role);
+        $notifications = app(SopNotifications::class);
+        $notifications->publish('review:110', 'return', $this->version($recipient), 'Prosedur layanan', 2, [$recipient->id]);
+        $notification = $notifications->forRecipient($recipient->id)->sole();
+        $open = route('sop.notifications.document', $notification->id);
+
+        $this->getJson($open)->assertUnauthorized();
+        $this->actingAs($recipient)->get($open)
+            ->assertRedirect(route('pengelolaan.dalam-pengajuan', ['q' => 'Prosedur layanan']));
+        $this->assertDatabaseHas('sop_notifications', ['id' => $notification->id, 'read_at' => null]);
     }
 
     public function test_toasts_are_claimed_once_per_recipient_without_marking_notifications_as_read(): void

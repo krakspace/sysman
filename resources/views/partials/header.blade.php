@@ -14,7 +14,19 @@
             </button>
         </div>
 
-        <div class="navbar-nav flex-row align-items-center gap-2 ms-auto app-account">
+        @if ($account)
+            <nav id="app-page-tabs" class="app-page-tabs" aria-label="{{ __('Tab halaman') }}" hidden>
+                <ul class="app-page-tabs__list list-unstyled mb-0"></ul>
+                <template data-page-tab-close-icon>
+                    @include('partials.icon', ['name' => 'x'])
+                </template>
+                <button class="app-page-tabs__add" type="button" aria-label="{{ __('Buka halaman dari menu') }}" title="{{ __('Buka halaman dari menu') }}">
+                    <span aria-hidden="true">+</span>
+                </button>
+            </nav>
+        @endif
+
+        <div class="navbar-nav flex-row align-items-center gap-1 gap-md-2 ms-auto app-account">
             @if ($account)
                 @if ($account->is_active && Route::has(['sop.notifications.index', 'sop.notifications.toasts', 'sop.notifications.read']))
                     @include('partials.sop-notifications')

@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Edit revisi SOP')
+@section('title', __('Edit revisi SOP'))
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
         ['label' => 'Beranda', 'route' => 'dashboard'],
@@ -17,10 +17,10 @@
         data-save-url="{{ $revision['actions']['edit_url'] }}" data-submit-url="{{ $revision['actions']['submit_url'] }}"
         data-submissions-url="{{ route('pengelolaan.dalam-pengajuan') }}">
         <div class="alert alert-warning mb-3">
-            <div><strong>Catatan revisi</strong><p class="sop-note mb-0">{{ $revision['return_note'] ?? 'Catatan tidak tersedia.' }}</p></div>
+            <div><strong>{{ __('Catatan revisi') }}</strong><p class="sop-note mb-0">{{ $revision['return_note'] ?? 'Catatan tidak tersedia.' }}</p></div>
         </div>
         <p id="revisionError" class="alert alert-danger" role="alert" hidden></p>
-        <x-button :href="route('sop.review.show', $revision['version_id'])" class="mb-3">Atur approver dan akses unit</x-button>
+        <x-button :href="route('sop.review.show', $revision['version_id'])" class="mb-3">{{ __('Atur approver dan akses unit') }}</x-button>
         @include('partials.sop.editor-preview-cards', ['editorTitle' => 'Formulir revisi', 'submitLabel' => 'Ajukan ulang', 'saveRevision' => true])
     </div>
     @include('partials.sop.dialogs')

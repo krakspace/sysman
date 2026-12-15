@@ -29,12 +29,12 @@
                 <x-status-badge :status="$document['status']" />
             </div>
             <div class="card-body">
-                <p>{{ $document['number'] }} · Revisi {{ $document['revision'] }} · Efektif {{ $document['effective'] }}</p>
+                <p>{{ $document['number'] }} · {{ __('Revisi :revision', ['revision' => $document['revision']]) }} · {{ __('Efektif :date', ['date' => $document['effective']]) }}</p>
                 <h3 class="h6">{{ __('Riwayat pengesahan') }}</h3>
                 <div class="table-responsive"><table class="table table-sm small">
                     <thead><tr><th>{{ __('Tindakan') }}</th><th>{{ __('Jabatan') }}</th><th>{{ __('Waktu') }}</th><th>{{ __('UUID tindakan') }}</th></tr></thead>
                     <tbody>@foreach ($document['decisions'] as $decision)
-                        <tr><td>{{ $decision['action'] }}</td><td>{{ $decision['role'] }}</td><td>{{ $decision['at'] }}</td><td>{{ $decision['uuid'] }}</td></tr>
+                        <tr><td>{{ __($decision['action']) }}</td><td>{{ $decision['role'] }}</td><td>{{ $decision['at'] }}</td><td>{{ $decision['uuid'] }}</td></tr>
                     @endforeach</tbody>
                 </table></div>
                 <a href="{{ route('pustaka.sop-berlaku', ['q' => $document['number'], 'status' => $document['status'] === 'Berlaku' ? 'berlaku' : 'tidak-berlaku']) }}">{{ __('Lihat dokumen di pustaka') }}</a>

@@ -25,7 +25,7 @@
                 group.classList.toggle('d-none', !group.querySelector('[data-matrix-item]:not(.d-none)'));
             });
             empty.classList.toggle('d-none', visible > 0);
-            results.textContent = query ? `${visible} ${results.dataset.matrixResults} ditemukan.` : '';
+            results.textContent = query ? window.appText(results.dataset.matrixResults, { count: visible }) : '';
         }
 
         search.classList.remove('d-none');
@@ -73,8 +73,8 @@
             }
         });
         total.textContent = selected;
-        const summary = changed ? `${changed} perubahan belum disimpan` : 'Belum ada perubahan';
-        changes.textContent = saving ? 'Menyimpan izin…' : summary;
+        const summary = changed ? ':count perubahan belum disimpan' : 'Belum ada perubahan';
+        changes.textContent = window.appText(saving ? 'Menyimpan izin…' : summary, { count: changed });
         reset.disabled = saving || roleRequest !== null || changed === 0;
         save.disabled = saving || roleRequest !== null;
     }
@@ -82,15 +82,16 @@
     function notifyRole(message, failed = false) {
         notice.classList.toggle('alert-success', !failed);
         notice.classList.toggle('alert-danger', failed);
-        noticeMessage.textContent = message;
+        const text = window.appText(message);
+        noticeMessage.textContent = text;
         notice.hidden = false;
         if (notice.showPopover && !notice.matches(':popover-open')) {
             notice.showPopover();
         }
         if (document.ariaNotify) {
-            document.ariaNotify(message);
+            document.ariaNotify(text);
         } else {
-            announcement.textContent = message;
+            announcement.textContent = text;
         }
     }
 
@@ -131,7 +132,7 @@
             const allowed = new Set(role.pages);
             form.action = role.update_url;
             heading.textContent = role.name;
-            caption.textContent = `Akses halaman untuk peran ${role.name}`;
+            caption.textContent = window.appText('Akses halaman untuk peran :role', { role: role.name });
             permissions.forEach((permission) => {
                 const checked = allowed.has(permission.value);
                 permission.defaultChecked = checked;
@@ -141,7 +142,7 @@
             roleLinks.find((link) => link.dataset.matrixRole === role.uuid)?.setAttribute('aria-current', 'page');
             editor.querySelector('[data-matrix-validation-error]')?.remove();
             feedback.textContent = '';
-            notifyRole(`Peran ${role.name} dipilih.`);
+            notifyRole(window.appText('Peran :role dipilih.', { role: role.name }));
             return true;
         } catch {
             if (!signal.aborted) notifyRole(failure, true);
@@ -171,7 +172,7 @@
     function showFeedback(message, failed) {
         feedback.classList.toggle('text-danger', failed);
         feedback.classList.toggle('text-success', !failed);
-        feedback.textContent = message;
+        feedback.textContent = window.appText(message);
     }
 
     form.addEventListener('submit', async (event) => {

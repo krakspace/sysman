@@ -60,6 +60,19 @@ return [
             'report' => false,
         ],
 
+        'rustfs' => [
+            'driver' => 's3',
+            'key' => env('RUSTFS_ACCESS_KEY_ID'),
+            'secret' => env('RUSTFS_SECRET_ACCESS_KEY'),
+            'region' => env('RUSTFS_DEFAULT_REGION', 'us-east-1'),
+            'bucket' => env('RUSTFS_BUCKET'),
+            'endpoint' => env('RUSTFS_ENDPOINT'),
+            'use_path_style_endpoint' => env('RUSTFS_USE_PATH_STYLE_ENDPOINT', true),
+            'http' => ['verify' => env('RUSTFS_SSL_VERIFY', true)],
+            'throw' => false,
+            'report' => false,
+        ],
+
     ],
 
     /*

@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@php($editingUser = $editingUser ?? null)
+
 @section('title', __('Pengguna'))
 
 @section('breadcrumbs')
@@ -11,8 +13,9 @@
 @endsection
 
 @section('page-actions')
-    <x-button variant="primary" :href="route('admin.users.create')" data-bs-toggle="modal" data-bs-target="#user-create-modal"
-        aria-haspopup="dialog" aria-controls="user-create-modal">
+    <x-button variant="primary" :href="route('admin.users.create')" :data-bs-toggle="$editingUser ? null : 'modal'"
+        :data-bs-target="$editingUser ? null : '#user-create-modal'" :data-app-navigate="$editingUser ? 'true' : null"
+        aria-haspopup="dialog" :aria-controls="$editingUser ? null : 'user-create-modal'">
         <x-action-icon name="user-plus" />
         {{ __('Tambah Pengguna') }}
     </x-button>
@@ -21,7 +24,7 @@
 @section('content')
     <div class="d-grid gap-3">
         @if (session('status'))
-            <div class="alert alert-success mb-0" role="status">{{ session('status') }}</div>
+            <div class="alert alert-success mb-0" role="status">{{ __(session('status')) }}</div>
         @endif
 
         <div class="card">
@@ -39,11 +42,14 @@
                     </thead>
                     <tbody>
                         @forelse ($users as $account)
+                            @php($hasEditModal = $editingUser?->is($account))
                             <tr>
                                 <td>
                                     <div class="d-flex align-items-center flex-wrap gap-1">
                                         <x-action-button class="btn-sm" icon="pencil" label="Edit" :aria-label="__('Edit pengguna').' '.$account->name"
-                                            :href="route('admin.users.edit', $account)" />
+                                            :href="route('admin.users.edit', ['user' => $account, 'page' => $users->currentPage() > 1 ? $users->currentPage() : null])"
+                                            aria-haspopup="dialog" :aria-controls="$hasEditModal ? 'user-edit-modal' : null"
+                                            :data-bs-toggle="$hasEditModal ? 'modal' : null" :data-bs-target="$hasEditModal ? '#user-edit-modal' : null" />
                                         @unless ($account->is(Auth::guard('web')->user()))
                                             @if ($account->is_active)
                                                 <form method="post" action="{{ route('admin.impersonation.store', $account) }}" data-app-native>
@@ -85,17 +91,8 @@
 
     </div>
 
-    <x-modal id="user-create-modal" :title="__('Tambah Pengguna')"
-        :open="($showCreateUser ?? false) || $errors->hasAny(['name', 'username', 'email', 'is_active', 'password'])">
-        <form id="user-create-form" method="post" action="{{ route('admin.users.store') }}">
-            @include('administrasi.field-pengguna', ['user' => $newUser])
-        </form>
-        <x-slot:footer>
-            <x-button data-bs-dismiss="modal">{{ __('Batal') }}</x-button>
-            <x-button variant="primary" type="submit" form="user-create-form"
-                data-confirm-title="{{ __('Buat Akun') }}"
-                data-confirm-detail="{{ __('Pastikan data akun dan peran pengguna sudah benar.') }}"
-                data-confirm-label="{{ __('Buat Akun') }}" data-confirm-icon="question">{{ __('Simpan') }}</x-button>
-        </x-slot:footer>
-    </x-modal>
+    @include('administrasi.form-pengguna', [
+        'user' => $editingUser ?? $newUser,
+        'open' => $editingUser !== null || ($showCreateUser ?? false) || $errors->getBag('userCreate')->any(),
+    ])
 @endsection

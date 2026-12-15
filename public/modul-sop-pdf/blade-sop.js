@@ -1,6 +1,7 @@
 (() => {
   const root = document.getElementById("sop-module-root");
   if (!root) return;
+  const t = window.appText;
   const pageSignal = window.appPageSignal;
 
   window.SOP_PDF_LIB_URL = root.dataset.pdfLibUrl || "/modul-sop-pdf/assets/pdf-lib.min.js";
@@ -251,7 +252,7 @@
   function formatTimestamp(iso) {
     if (!iso) return "—";
     try {
-      return new Intl.DateTimeFormat("id-ID", {
+      return new Intl.DateTimeFormat(window.__locale === "en" ? "en-GB" : "id-ID", {
         day: "2-digit",
         month: "short",
         year: "numeric",
@@ -366,6 +367,7 @@
 
   function notify(message, success = false) {
     if (pageSignal?.aborted) return;
+    message = t(message);
     if (success && !document.dispatchEvent(new CustomEvent("sop:feedback", { detail: message, cancelable: true }))) return;
     const fb = get("feedback");
     if (!fb) return;
@@ -383,11 +385,11 @@
     if (!badge) return;
     const rev = normalizeRevision(data.revision);
     if (!activeRecordId && pageMode === "draft") {
-      badge.textContent = "Draf Baru · Revisi " + rev;
+      badge.textContent = t("Draf Baru · Revisi :revision", { revision: rev });
       badge.dataset.statusTone = "neutral";
     } else {
       const prefix = data.number?.trim() ? data.number.trim() + " · " : "";
-      badge.textContent = prefix + "Revisi " + rev;
+      badge.textContent = prefix + t("Revisi :revision", { revision: rev });
       badge.dataset.statusTone = "info";
     }
   }
@@ -814,9 +816,9 @@
     get("draftSearch").hidden = drafts.length < 2 && !searchQuery;
     const empty = get("draftEmpty");
     empty.hidden = filtered.length > 0;
-    empty.textContent = searchQuery
+    empty.textContent = t(searchQuery
       ? "Tidak ada draf yang cocok dengan pencarian."
-      : "Belum ada draf tersimpan. Pilih Buat draf SOP untuk mulai.";
+      : "Belum ada draf tersimpan. Pilih Buat draf SOP untuk mulai.");
 
     list.replaceChildren(...filtered.map(draftListItem));
   }
@@ -832,7 +834,7 @@
     updated.className = "small text-muted";
     updated.dateTime = item.updatedAt;
     updated.textContent = formatTimestamp(item.updatedAt);
-    updated.setAttribute("aria-label", "Diperbarui " + updated.textContent);
+    updated.setAttribute("aria-label", t("Diperbarui :date", { date: updated.textContent }));
 
     const action = makeButton("Buka draf", () => loadRecordIntoWorkspace(item, true));
     action.setAttribute("aria-label", "Buka draf " + (item.data.title.trim() || "tanpa judul") + ", revisi " + normalizeRevision(item.data.revision));
@@ -841,6 +843,7 @@
   }
 
   function makeButton(label, handler, variant = "default", iconName = null) {
+    label = t(label);
     const template = get("sop-button-" + variant);
     const button = template.content.firstElementChild.cloneNode(true);
     if (iconName) {
@@ -860,10 +863,10 @@
     const name = document.createElement("div");
     const title = document.createElement("strong");
     title.className = "text-dark";
-    title.textContent = documentData.title.trim() || "Draf tanpa judul";
+    title.textContent = documentData.title.trim() || t("Draf tanpa judul");
     const meta = document.createElement("div");
     meta.className = "small text-muted";
-    meta.textContent = [documentData.number.trim(), "Revisi " + normalizeRevision(documentData.revision), extra.trim()]
+    meta.textContent = [documentData.number.trim(), t("Revisi :revision", { revision: normalizeRevision(documentData.revision) }), extra.trim()]
       .filter(Boolean).join(" · ");
     name.append(title, meta);
     return name;
@@ -881,7 +884,7 @@
     const badge = document.createElement("span");
     badge.className = "badge app-status-badge";
     badge.dataset.statusTone = tone;
-    badge.textContent = label;
+    badge.textContent = t(label);
     return badge;
   }
 
@@ -901,8 +904,8 @@
     get("draftSubmitted").hidden = true;
     get("draftEditorView").hidden = false;
     get("draftEditorHeading").hidden = false;
-    get("draftEditorHeading").textContent = heading;
-    get("save").textContent = id ? "Tersimpan di browser" : "Perubahan disimpan otomatis di browser";
+    get("draftEditorHeading").textContent = t(heading);
+    get("save").textContent = t(id ? "Tersimpan di browser" : "Perubahan disimpan otomatis di browser");
     get("save").classList.remove("text-danger");
     setDraftUrl(id);
   }
@@ -1137,7 +1140,7 @@
 
   function reviewerDisplayName(reviewer) {
     if (!reviewer.userId && reviewer.id === reviewer.role && reviewer.name === reviewer.role) {
-      return "Nama belum tersedia";
+      return t("Nama belum tersedia");
     }
     return reviewer.name;
   }
@@ -1152,7 +1155,7 @@
       const line = document.createElement("div");
       line.className = "d-flex flex-wrap align-items-center gap-2";
       const stateLabel = status === reviewStatus.Pending && record.status !== sopStatus.in_review
-        ? "Belum diperiksa" : reviewLabels[status] ?? "Status " + status;
+        ? "Belum diperiksa" : reviewLabels[status] ?? t("Status :status", { status });
       const tone = {
         [reviewStatus.Approved]: "success",
         [reviewStatus.Revision]: "warning",
@@ -1234,7 +1237,7 @@
 
   function appendEmptyRow(tbody, message) {
     const row = document.createElement("tr");
-    const cell = tableCell(message, "text-center text-muted py-4 small");
+    const cell = tableCell(t(message), "text-center text-muted py-4 small");
     cell.colSpan = 5;
     row.append(cell);
     tbody.append(row);
@@ -1261,9 +1264,9 @@
       notes.textContent = item.revisionNote?.note || "—";
       const reviewer = document.createElement("div");
       reviewer.className = "small text-muted mt-1";
-      reviewer.textContent = item.revisionNote?.reviewer || "Pemeriksa";
+      reviewer.textContent = item.revisionNote?.reviewer || t("Pemeriksa");
       notes.append(reviewer);
-      const revise = makeButton("Isi revisi " + nextRevisionNumber(item.data.revision), () => openRevisionEditor(item), "primary", "file-pencil");
+      const revise = makeButton(t("Isi revisi :revision", { revision: nextRevisionNumber(item.data.revision) }), () => openRevisionEditor(item), "primary", "file-pencil");
       tr.append(
         tableCell(revise, "ps-3"),
         tableCell(documentTitle(item.data), "py-3"),
@@ -1280,8 +1283,8 @@
     const existing = child?.status === sopStatus.draft ? child : null;
     const revision = nextRevisionNumber(parent.data.revision);
     editingRevision = { parentId: parent.id, parentUpdatedAt: parent.updatedAt, draft: existing, dirty: false };
-    get("revisionEditorTitle").textContent = "Revisi " + revision + " · " + parent.data.title;
-    get("revisionEditorNote").textContent = parent.revisionNote?.note || "Tidak ada catatan pemeriksa.";
+    get("revisionEditorTitle").textContent = t("Revisi :revision", { revision }) + " · " + parent.data.title;
+    get("revisionEditorNote").textContent = parent.revisionNote?.note || t("Tidak ada catatan pemeriksa.");
     get("revisionEditorReviewer").textContent = parent.revisionNote?.reviewer || "";
     get("save").textContent = "Perubahan disimpan saat revisi diajukan";
     get("save").classList.remove("text-danger");
@@ -1419,7 +1422,7 @@
       const entry = document.createElement("li");
       entry.className = "mb-3";
       const status = libraryStatuses[parent.status] ?? recordStatusNames.get(parent.status) ?? parent.status;
-      entry.append(documentTitle(parent.data || parent, status));
+      entry.append(documentTitle(parent.data || parent, t(status)));
       const note = parent.revisionNote?.note || parent.statusNote;
       if (note) {
         const text = document.createElement("p");
@@ -1432,7 +1435,7 @@
       } else if (parent.detailUrl) {
         const detail = document.createElement("a");
         detail.href = parent.detailUrl;
-        detail.textContent = "Detail versi";
+        detail.textContent = t("Detail versi");
         entry.append(detail);
       }
       list.append(entry);
@@ -1440,8 +1443,8 @@
     if (!list.children.length) {
       const entry = document.createElement("li");
       entry.textContent = documentRecord.parentRevision
-        ? "Data Revisi " + documentRecord.parentRevision + " tidak tersedia."
-        : "Data versi sebelumnya tidak tersedia.";
+        ? t("Data Revisi :revision tidak tersedia.", { revision: documentRecord.parentRevision })
+        : t("Data versi sebelumnya tidak tersedia.");
       list.append(entry);
     }
     get("catalogLineage").showModal();
@@ -1874,7 +1877,7 @@
       const loading = document.createElement("p");
       loading.className = "mb-0";
       loading.setAttribute("role", "status");
-      loading.textContent = "Memuat detail SOP…";
+      loading.textContent = t("Memuat detail SOP…");
       body.replaceChildren(loading);
 
       try {
@@ -1885,7 +1888,7 @@
       } catch {
         if (signal.aborted) return;
         loading.setAttribute("role", "alert");
-        loading.textContent = "Data SOP gagal dimuat. Tutup baris dan coba lagi.";
+        loading.textContent = t("Data SOP gagal dimuat. Tutup baris dan coba lagi.");
         body.replaceChildren(loading);
       }
     }
@@ -2076,7 +2079,7 @@
     let visibleUrl = new URL(window.location.href);
 
     function feedback(element, message, isError = false) {
-      element.textContent = message;
+      element.textContent = t(message);
       element.hidden = !message;
       element.toggleAttribute("data-error", isError);
     }
@@ -2095,8 +2098,8 @@
         step.dataset.stage = stage?.state ?? "pending";
         if (current) step.setAttribute("aria-current", "step");
         else step.removeAttribute("aria-current");
-        label.textContent = (stage?.label ?? label.textContent.replace(" (berjalan)", "")) + (current ? " (berjalan)" : "");
-        step.querySelector("[data-stage-detail]").textContent = stage?.detail ?? "Menunggu";
+        label.textContent = t(stage?.label ?? step.dataset.stageName) + (current ? ` (${t("berjalan")})` : "");
+        step.querySelector("[data-stage-detail]").textContent = t(stage?.detail ?? "Menunggu");
       }
     }
 
@@ -2119,7 +2122,7 @@
     }
 
     function confirmDiscardEdits() {
-      return !hasUnsavedEdits() || window.confirm("Buang perubahan SOP yang belum disimpan?");
+      return !hasUnsavedEdits() || window.confirm(t("Buang perubahan SOP yang belum disimpan?"));
     }
 
     function warnBeforeUnload(event) {
@@ -2138,7 +2141,7 @@
       window.sopRelatedUnits?.destroy(editor);
       editor.replaceChildren();
       editor.hidden = true;
-      edit.title = editLabel.textContent = "Edit";
+      edit.title = editLabel.textContent = t("Edit");
       editIcon.removeAttribute("hidden");
       save.disabled = true;
       edit.disabled = !editForm;
@@ -2280,7 +2283,7 @@
       const status = document.createElement("p");
       status.className = "mb-0";
       status.setAttribute("role", "status");
-      status.textContent = "Memuat detail SOP…";
+      status.textContent = t("Memuat detail SOP…");
       detailsBody.append(status);
       try {
         const fragment = await fetchReviewWorkspace(url, id, signal);
@@ -2408,7 +2411,7 @@
       window.addEventListener("beforeunload", warnBeforeUnload);
       editor.querySelector("input:not([type=hidden])")?.focus();
       feedback(saveFeedback, "");
-      edit.title = editLabel.textContent = "Batal";
+      edit.title = editLabel.textContent = t("Batal");
       editIcon.setAttribute("hidden", "");
       save.disabled = false;
       approve.disabled = true;
@@ -2437,7 +2440,7 @@
       editor.inert = true;
       editor.setAttribute("aria-busy", "true");
       save.disabled = edit.disabled = true;
-      saveLabel.textContent = "Menyimpan…";
+      saveLabel.textContent = t("Menyimpan…");
       feedback(saveFeedback, "Menyimpan perubahan…");
       let saved = false;
       try {
@@ -2461,7 +2464,7 @@
         saving = false;
         editor.inert = false;
         editor.removeAttribute("aria-busy");
-        saveLabel.textContent = "Simpan";
+        saveLabel.textContent = t("Simpan");
         if (!saved) save.disabled = edit.disabled = false;
       }
     });

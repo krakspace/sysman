@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Arsip SOP per unit')
-@section('heading', isset($folder) ? 'Arsip SOP '.$folder['name'] : 'Arsip SOP per unit')
+@section('title', __('Arsip SOP per unit'))
+@section('heading', isset($folder) ? __('Arsip SOP :unit', ['unit' => $folder['name']]) : __('Arsip SOP per unit'))
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -13,24 +13,24 @@
 
 @section('content')
     @isset($folder)
-        <a class="btn btn-link p-0 mb-3" href="{{ route('sop.versions.archives') }}" data-app-navigate>Semua folder unit</a>
+        <a class="btn btn-link p-0 mb-3" href="{{ route('sop.versions.archives') }}" data-app-navigate>{{ __('Semua folder unit') }}</a>
         <div class="card">
             @if ($versions->isEmpty())
-                <p class="card-body text-secondary mb-0">Belum ada versi SOP yang diarsipkan di folder ini.</p>
+                <p class="card-body text-secondary mb-0">{{ __('Belum ada versi SOP yang diarsipkan di folder ini.') }}</p>
             @else
                 <div class="table-responsive">
                     <table class="table card-table">
                         <thead>
                             <tr>
-                                <th scope="col">Judul SOP</th>
-                                <th scope="col">Versi</th>
+                                <th scope="col">{{ __('Judul SOP') }}</th>
+                                <th scope="col">{{ __('Versi') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($versions as $version)
                                 <tr>
-                                    <td><a href="{{ route('pustaka.detail', $version->version_id) }}">{{ $version->title }}<span class="visually-hidden"> versi {{ $version->revision }}</span></a></td>
-                                    <td>Revisi {{ $version->revision }}</td>
+                                    <td><a href="{{ route('pustaka.detail', $version->version_id) }}">{{ $version->title }} <span class="visually-hidden">{{ __('Versi :version', ['version' => $version->revision]) }}</span></a></td>
+                                    <td>{{ __('Revisi :revision', ['revision' => $version->revision]) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -54,7 +54,7 @@
                         </a>
                     </li>
                 @empty
-                    <li class="list-group-item text-secondary">Tidak ada folder arsip unit yang dapat Anda akses.</li>
+                    <li class="list-group-item text-secondary">{{ __('Tidak ada folder arsip unit yang dapat Anda akses.') }}</li>
                 @endforelse
             </ul>
         </div>

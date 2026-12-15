@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Dalam Pengajuan')
-@section('description', 'Pantau urutan pemeriksaan dan penetapan SOP.')
+@section('title', __('Dalam Pengajuan'))
+@section('description', __('Pantau urutan pemeriksaan dan penetapan SOP.'))
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
@@ -14,7 +14,7 @@
 @section('content')
     @include('partials.sop.assets')
     @include('partials.sop.errors')
-    <div id="reviewStatus" class="alert alert-success" role="status" @unless (session('review_status')) hidden @endunless>{{ session('review_status') }}</div>
+    <div id="reviewStatus" class="alert alert-success" role="status" @unless (session('review_status')) hidden @endunless>{{ session('review_status') ? __(session('review_status')) : '' }}</div>
     <div id="sop-module-root" class="sop-module" data-page-mode="submissions"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
     @php
@@ -25,12 +25,12 @@
 
     <section class="card" aria-labelledby="reviewTableTitle">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <h2 id="reviewTableTitle" class="card-title">Daftar SOP Dalam Pengajuan</h2>
+            <h2 id="reviewTableTitle" class="card-title">{{ __('Daftar SOP Dalam Pengajuan') }}</h2>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <form method="get" class="d-flex gap-2">
                     <input id="reviewSearchInput" name="q" type="search" class="form-control" maxlength="180"
-                        value="{{ $search }}" placeholder="Cari judul, nomor, atau organisasi" aria-label="Cari SOP dalam pengajuan">
-                    <x-button type="submit">Cari</x-button>
+                        value="{{ $search }}" placeholder="{{ __('Cari judul, nomor, atau organisasi') }}" aria-label="{{ __('Cari SOP dalam pengajuan') }}">
+                    <x-button type="submit">{{ __('Cari') }}</x-button>
                 </form>
             </div>
         </div>
@@ -39,11 +39,11 @@
             <table class="table table-hover table-vcenter card-table">
                 <thead>
                     <tr>
-                        <th scope="col">Aksi</th>
-                        <th scope="col">Dokumen SOP</th>
-                        <th scope="col">Organisasi</th>
-                        <th scope="col">Tahap Pemeriksaan</th>
-                        <th scope="col">Waktu Diajukan</th>
+                        <th scope="col">{{ __('Aksi') }}</th>
+                        <th scope="col">{{ __('Dokumen SOP') }}</th>
+                        <th scope="col">{{ __('Organisasi') }}</th>
+                        <th scope="col">{{ __('Tahap Pemeriksaan') }}</th>
+                        <th scope="col">{{ __('Waktu Diajukan') }}</th>
                     </tr>
                 </thead>
                 <tbody id="reviewListBody">
@@ -86,7 +86,7 @@
                                 </div>
                             </td>
                             <td class="text-wrap">
-                                <div>{{ $version->title ?? 'SOP tanpa judul' }}</div>
+                                <div>{{ $version->title ?? __('SOP tanpa judul') }}</div>
                                 <div class="text-secondary">{{ $version->number }}</div>
                             </td>
                             <td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
@@ -96,13 +96,13 @@
                             <td>{{ $version->created_at }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">Belum ada pengajuan yang cocok.</td></tr>
+                        <tr><td colspan="5">{{ __('Belum ada pengajuan yang cocok.') }}</td></tr>
                     @endforelse
                     <tr id="reviewExpansion" hidden>
                         <td colspan="5" class="p-0">
                             <section class="sop-submission-expansion p-3" aria-labelledby="reviewExpansionTitle">
                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-                                    <h3 id="reviewExpansionTitle" class="mb-0" tabindex="-1">Partinjau</h3>
+                                    <h3 id="reviewExpansionTitle" class="mb-0" tabindex="-1">{{ __('Pratinjau') }}</h3>
                                     <x-button class="btn-sm" icon="x" data-review-expansion-close>{{ __('Tutup') }}</x-button>
                                 </div>
                                 <div data-review-expansion-body></div>
@@ -118,7 +118,7 @@
     @foreach (['edit' => ['editReviewDialog', 'Edit draf SOP'], 'return' => ['rejectReviewDialog', 'Kembalikan SOP untuk revisi']] as $panel => [$modal, $title])
         <dialog id="{{ $modal }}" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="{{ $modal }}Title">
             <div class="modal-header justify-content-between">
-                <h2 class="modal-title" id="{{ $modal }}Title">{{ $title }}</h2>
+                <h2 class="modal-title" id="{{ $modal }}Title">{{ __($title) }}</h2>
                 <x-button class="sop-dialog-close" icon="x">{{ __('Tutup') }}</x-button>
             </div>
             <div class="modal-body overflow-auto">

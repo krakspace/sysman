@@ -1,7 +1,8 @@
 <div class="d-flex align-items-center gap-1">
     @if ($role->canBeRenamed())
         <x-button class="btn-sm btn-icon d-none" :aria-label="__('Edit peran').' '.$role->name" :title="__('Edit peran')"
-            aria-haspopup="dialog" aria-controls="role-offcanvas" data-role-open :data-role-id="$role->uuid"
+            aria-haspopup="dialog" aria-controls="role-edit-modal" data-bs-toggle="modal" data-bs-target="#role-edit-modal"
+            data-role-edit :data-role-id="$role->uuid"
             :data-role-name="$role->name" :data-role-action="route('admin.roles.update', ['role' => $role] + $roleContext)">
             <x-action-icon name="pencil" />
         </x-button>

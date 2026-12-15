@@ -15,14 +15,14 @@
             </div>
 
             <div class="card-body p-3 p-md-4">
-                <nav id="steps" class="nav nav-pills nav-fill gap-2 mb-4" aria-label="Bagian formulir">
+                <nav id="steps" class="nav nav-pills nav-fill gap-2 mb-4" aria-label="{{ __('Bagian formulir') }}">
                     <button class="nav-link d-flex align-items-center justify-content-center gap-2" type="button" data-step="0">
                         <i data-icon="id"></i>
-                        <span>Identitas</span>
+                        <span>{{ __('Identitas') }}</span>
                     </button>
                     <button class="nav-link d-flex align-items-center justify-content-center gap-2" type="button" data-step="1">
                         <i data-icon="list"></i>
-                        <span>Isi SOP</span>
+                        <span>{{ __('Isi SOP') }}</span>
                     </button>
                 </nav>
 
@@ -33,7 +33,7 @@
                 <span id="stepLabel" class="small text-muted fw-medium"></span>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     @if ($saveRevision ?? false)
-                        <x-button id="saveRevisionBtn" class="btn-sm">Simpan revisi</x-button>
+                        <x-button id="saveRevisionBtn" class="btn-sm">{{ __('Simpan revisi') }}</x-button>
                     @endif
                     <x-button id="prevStep" class="btn-sm px-3" hidden>
                         Kembali

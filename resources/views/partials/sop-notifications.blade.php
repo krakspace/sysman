@@ -1,6 +1,7 @@
-<div class="nav-item dropdown me-2" data-sop-notifications
+<div class="nav-item dropdown me-md-2" data-sop-notifications
     data-inbox-url="{{ route('sop.notifications.index') }}"
     data-toasts-url="{{ route('sop.notifications.toasts') }}"
+    data-recipient-id="{{ Auth::guard('web')->id() }}"
     data-csrf-token="{{ csrf_token() }}">
     <button class="nav-link position-relative p-2" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"
         aria-expanded="false" aria-controls="sop-notification-menu" aria-label="{{ __('Notifikasi SOP') }}" data-notification-toggle>
@@ -26,14 +27,20 @@
 
     <template data-notification-item>
         <li class="list-group-item">
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-                <div class="fw-semibold text-break" data-notification-title></div>
-                <x-status-badge tone="info" data-notification-unread>{{ __('Belum dibaca') }}</x-status-badge>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="fw-semibold text-break" data-notification-title></div>
+                    <x-status-badge tone="info" data-notification-unread>{{ __('Belum dibaca') }}</x-status-badge>
+                </div>
+                <button class="btn btn-ghost-secondary btn-icon btn-sm flex-shrink-0" type="button" data-notification-close
+                    aria-label="{{ __('Tutup notifikasi') }}" title="{{ __('Tutup notifikasi') }}">
+                    @include('partials.icon', ['name' => 'x'])
+                </button>
             </div>
             <p class="small mb-1 text-break" data-notification-description></p>
             <p class="small text-secondary mb-2" data-notification-date></p>
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-sm d-none" data-notification-document>{{ __('Buka SOP') }}</a>
+                <a class="btn btn-sm" data-notification-document>{{ __('Buka SOP') }}</a>
                 <x-button class="btn-sm" data-notification-read>{{ __('Tandai sudah dibaca') }}</x-button>
             </div>
         </li>
@@ -54,5 +61,5 @@
 </div>
 
 @pushOnce('shell-scripts')
-    <script defer src="{{ asset('sop-notifications.js') }}"></script>
+    <script defer src="{{ asset('sop-notifications.js') }}?v={{ filemtime(public_path('sop-notifications.js')) }}"></script>
 @endPushOnce

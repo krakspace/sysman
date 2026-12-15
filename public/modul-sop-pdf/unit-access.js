@@ -62,7 +62,7 @@
       row.querySelector("[data-approval-row-label]").textContent = group.dataset.approvalLabel + " " + (index + 1);
       const select = selects[index];
       const duplicate = select.value && selected.filter(value => value === select.value).length > 1;
-      select.setCustomValidity(duplicate ? "Approver ini sudah dipilih pada peran yang sama." : "");
+      select.setCustomValidity(duplicate ? window.appText("Approver ini sudah dipilih pada peran yang sama.") : "");
       for (const option of select.options) {
         option.disabled = option.value !== select.value && selected.includes(option.value);
       }

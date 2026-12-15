@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Sop;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsurePageAccess;
 use App\Services\Sop\SopNotifications;
+use App\Services\Sop\SopQueries;
+use App\Services\Sop\SopVersionWorkflow;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use stdClass;
 
 class SopNotificationController extends Controller
@@ -42,6 +46,45 @@ class SopNotificationController extends Controller
         return $this->reply(['unread_count' => $notifications->unreadCount($recipient)]);
     }
 
+    public function openDocument(Request $request, SopNotifications $notifications, SopQueries $queries, SopVersionWorkflow $versions, string $notification): RedirectResponse
+    {
+        $recipient = $this->recipient($request);
+        $id = filter_var($notification, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+        $item = $notifications->forRecipient($recipient)->find($id);
+        abort_unless($item, 404);
+
+        $canOpenLibrary = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_LIBRARY);
+        $canOpenSubmissions = EnsurePageAccess::allows($request, 'pengelolaan.dalam-pengajuan');
+
+        if (SopQueries::usesSimsop()) {
+            $sopId = $item->sop_id;
+            if ($canOpenLibrary && $queries->simsopLibrary($request, [true, false])->where('s.id', $sopId)->exists()) {
+                return to_route('pustaka.detail', $sopId);
+            }
+
+            abort_unless($canOpenSubmissions && $queries->simsopPending($request)->where('s.id', $sopId)->exists(), 404);
+
+            return to_route('pengelolaan.dalam-pengajuan', ['workspace' => $sopId]);
+        }
+
+        $versionId = $item->version_id;
+        if ($canOpenLibrary) {
+            foreach ([true, false] as $active) {
+                if (EnsurePageAccess::allowsLibraryFilter($request, $active)
+                    && $queries->library($request, $active)->where('v.id', $versionId)->exists()) {
+                    return to_route('pustaka.detail', $versionId);
+                }
+            }
+        }
+
+        abort_unless($canOpenSubmissions, 404);
+        $version = $versions->allowedVersion($request->user('web'), $versionId);
+        abort_unless(in_array($version->workflow_status, SopQueries::IN_PROGRESS, true), 404);
+
+        return to_route('pengelolaan.dalam-pengajuan', ['q' => Str::limit($version->number ?: $version->title, 180, '')]);
+    }
+
     private function recipient(Request $request): string
     {
         $user = $request->user('web');
@@ -50,11 +93,9 @@ class SopNotificationController extends Controller
         return $user->id;
     }
 
-    /** @return array{id: string, title: string, revision: int, action: string, read: bool, date: string, read_url: string, document_url: ?string} */
+    /** @return array{id: string, title: string, revision: int, action: string, read: bool, date: string, read_url: string, document_url: string} */
     private function present(stdClass $item): array
     {
-        $isSimsopRevision = isset($item->sop_id) && in_array($item->action, ['return', 'return_establishment', 'revision_requested'], true);
-
         return [
             'id' => (string) $item->id,
             'title' => $item->title,
@@ -63,9 +104,7 @@ class SopNotificationController extends Controller
             'read' => $item->read_at !== null,
             'date' => Carbon::parse($item->created_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
             'read_url' => route('sop.notifications.read', ['notification' => $item->id]),
-            'document_url' => $isSimsopRevision ? route('pengelolaan.draf-sop') : (Route::has('sop.notifications.document')
-                ? route('sop.notifications.document', ['notification' => $item->id])
-                : null),
+            'document_url' => route('sop.notifications.document', ['notification' => $item->id]),
         ];
     }
 

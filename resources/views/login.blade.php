@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('Masuk') }} | {{ __('Sistem Management SOP') }}</title>
+    @include('partials.client-translations')
     <script src="{{ asset('app-theme.js') }}?v={{ filemtime(public_path('app-theme.js')) }}"></script>
     @include('partials.tabler', ['versionTheme' => true])
     <script defer src="{{ asset('form-input.js') }}"></script>
@@ -68,12 +69,12 @@
 
                                     @php($captchaError = $errors->first('captcha') ?: $errors->first('captcha_id'))
                                     <div class="mb-3">
-                                        <label for="captcha" class="form-label">Kode CAPTCHA</label>
+                                        <label for="captcha" class="form-label">{{ __('Kode CAPTCHA') }}</label>
                                         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                                            <img class="img-fluid rounded" src="{{ $captcha['image'] }}" id="captcha-image" width="240" height="72" alt="Gambar kode verifikasi CAPTCHA">
+                                            <img class="img-fluid rounded" src="{{ $captcha['image'] }}" id="captcha-image" width="240" height="72" alt="{{ __('Gambar kode verifikasi CAPTCHA') }}">
                                             <x-button class="btn-sm" :href="route('account.login')" id="captcha-refresh" :data-captcha-url="route('account.login.captcha')">
                                                 @include('partials.icon', ['path' => 'M20 7v5h-5m5 0a8 8 0 1 0-2 5'])
-                                                Ganti kode
+                                                {{ __('Ganti kode') }}
                                             </x-button>
                                         </div>
                                         <input type="hidden" id="captcha-id" name="captcha_id" value="{{ $captcha['id'] }}">
@@ -81,7 +82,7 @@
                                             autocomplete="off" autocapitalize="characters" spellcheck="false" minlength="6" maxlength="6" required
                                             aria-describedby="{{ $captchaError ? 'captcha-hint captcha-error' : 'captcha-hint' }}"
                                             @if ($captchaError) aria-invalid="true" @endif>
-                                        <p class="form-hint mt-2 mb-0" id="captcha-hint">Ketik 6 karakter yang terlihat pada gambar.</p>
+                                        <p class="form-hint mt-2 mb-0" id="captcha-hint">{{ __('Ketik 6 karakter yang terlihat pada gambar.') }}</p>
                                         @if ($captchaError)
                                             <p class="invalid-feedback d-block mt-1 mb-0" id="captcha-error" role="alert">{{ $captchaError }}</p>
                                         @endif

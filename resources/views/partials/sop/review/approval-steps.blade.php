@@ -6,7 +6,7 @@
     ];
 @endphp
 
-<h3>Persetujuan revisi {{ $document->revision }}</h3>
+<h3>{{ __('Persetujuan revisi :revision', ['revision' => $document->revision]) }}</h3>
 
 <div class="row g-3 mb-4">
     @foreach ($groups as $role => [$steps, $timeField, $approverField, $returnAction])
@@ -41,11 +41,11 @@
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                             <span class="fw-semibold text-break">{{ $role }} {{ $step->position }} · {{ $paraf['name'] ?? $step->name }}</span>
                             <x-status-badge :tone="match (true) { $approvedAt !== null => 'success', $returned => 'warning', $isCurrentReviewer || $isCurrentEstablisher => 'info', default => 'neutral' }">
-                                {{ $status }}
+                                {{ __($status) }}
                             </x-status-badge>
                         </div>
                         @if ($isCurrentReviewer || $isCurrentEstablisher)
-                            <div class="small text-primary mt-1">Giliran saat ini</div>
+                            <div class="small text-primary mt-1">{{ __('Giliran saat ini') }}</div>
                         @endif
                         @if ($approvedAt)
                             <div class="small text-secondary mt-2">
@@ -53,21 +53,21 @@
                             </div>
                             @if ($paraf)
                                 <div class="small mt-1">
-                                    <strong>Paraf</strong>
+                                    <strong>{{ __('Paraf') }}</strong>
                                     {{ $paraf['name'] }}
                                     @if (filled($paraf['job_title'] ?? null))
                                         &middot; {{ $paraf['job_title'] }}
                                     @else
-                                        &middot; Jabatan saat persetujuan belum tercatat
+                                        &middot; {{ __('Jabatan saat persetujuan belum tercatat') }}
                                     @endif
                                 </div>
                             @else
-                                <div class="small text-secondary mt-1">Rekaman nama dan jabatan untuk paraf versi ini belum tersedia.</div>
+                                <div class="small text-secondary mt-1">{{ __('Rekaman nama dan jabatan untuk paraf versi ini belum tersedia.') }}</div>
                             @endif
                         @endif
                     </li>
                 @empty
-                    <li class="list-group-item text-secondary">Belum ada {{ $role }} pada versi ini.</li>
+                    <li class="list-group-item text-secondary">{{ __('Belum ada :role pada versi ini.', ['role' => $role]) }}</li>
                 @endforelse
             </ol>
         </div>

@@ -11,8 +11,8 @@
             <p id="sopActionDetail" class="mb-0"></p>
         </div>
         <form class="sop-dialog-actions" method="dialog">
-            <x-button type="submit" value="cancel" autofocus>Batal</x-button>
-            <x-button id="sopConfirmAction" type="submit" value="confirm" variant="primary">Ya, lanjutkan</x-button>
+            <x-button type="submit" value="cancel" autofocus>{{ __('Batal') }}</x-button>
+            <x-button id="sopConfirmAction" type="submit" value="confirm" variant="primary">{{ __('Ya, lanjutkan') }}</x-button>
         </form>
     </dialog>
     <script defer src="{{ asset('modul-sop-pdf/confirm-action.js') }}"></script>

@@ -54,7 +54,7 @@ class SopWorkspaceTest extends TestCase
         $this->assertNotNull($document->querySelector('#submissionForm input[data-private-visibility][type="checkbox"]:not([checked])'));
     }
 
-    public function test_dalam_pengajuan_starts_in_the_partinjau_workspace(): void
+    public function test_dalam_pengajuan_starts_in_the_preview_workspace(): void
     {
         $response = $this->get(route('pengelolaan.dalam-pengajuan'));
 
@@ -69,7 +69,7 @@ class SopWorkspaceTest extends TestCase
             ->assertDontSeeText('Buka Draf SOP')
             ->assertSeeHtmlInOrder([
                 'Dalam Pengajuan</h1>',
-                'Partinjau</h2>',
+                'Pratinjau</h2>',
                 'id="partinjau-search"',
                 'id="partinjau-list"',
                 'Preview PDF</h2>',
@@ -80,6 +80,9 @@ class SopWorkspaceTest extends TestCase
         $this->assertNotNull($document->querySelector('#partinjau-list [data-partinjau-results]'));
         $this->assertSame(1, $document->querySelectorAll('[data-partinjau-preview]')->length);
         $this->assertNotNull($document->querySelector('[data-partinjau-preview-pane] [data-partinjau-approval]'));
+
+        $this->withSession(['locale' => 'en'])->get(route('pengelolaan.dalam-pengajuan'))
+            ->assertOk()->assertSeeHtml('id="partinjau-title">Preview</h2>');
     }
 
     public function test_old_revision_page_redirects_to_submissions(): void

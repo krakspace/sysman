@@ -47,37 +47,37 @@
         data-default-establishers="{{ json_encode(array_keys($approvalSettings['establishers'] ?? []), JSON_THROW_ON_ERROR) }}"
     >
         @if ($approvalSettings)
-            <p class="text-secondary">Drafter organisasi {{ $approvalSettings['drafter'] }}</p>
+            <p class="text-secondary">{{ __('Drafter organisasi :name', ['name' => $approvalSettings['drafter']]) }}</p>
         @endif
         <div id="draftListView">
             <div id="draftSubmitted" class="alert alert-success" role="status" tabindex="-1" hidden>
                 <span id="draftSubmittedMessage"></span>
                 @if (\App\Http\Middleware\EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan'))
-                    <a class="alert-link ms-1" href="{{ route('pengelolaan.dalam-pengajuan') }}">Lihat pengajuan</a>
+                    <a class="alert-link ms-1" href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ __('Lihat pengajuan') }}</a>
                 @endif
             </div>
 
             @if ($revisions->isNotEmpty() || $revisions->hasPages())
                 <section class="card mb-3" aria-labelledby="revisionsTitle">
-                    <div class="card-header"><h2 class="card-title" id="revisionsTitle">SOP perlu revisi</h2></div>
+                    <div class="card-header"><h2 class="card-title" id="revisionsTitle">{{ __('SOP perlu revisi') }}</h2></div>
                     <ul class="list-group list-group-flush">
                         @foreach ($revisions as $revision)
                             @php($isRevisionDraft = $usesSimsop && $revision->workflow_status === 'DRAFT')
                             <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
                                 <div class="text-break">
                                     <strong>{{ $revision->title }}</strong>
-                                    <x-status-badge tone="warning">{{ $isRevisionDraft ? 'Draf revisi' : 'Perlu revisi' }}</x-status-badge>
-                                    <div class="text-secondary">{{ $revision->number }} · Revisi {{ $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1 }}</div>
+                                    <x-status-badge tone="warning">{{ $isRevisionDraft ? __('Draf revisi') : __('Perlu revisi') }}</x-status-badge>
+                                    <div class="text-secondary">{{ $revision->number }} · {{ __('Revisi :revision', ['revision' => $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1]) }}</div>
                                     @unless ($isRevisionDraft)
-                                        <div class="mt-2"><strong>Catatan revisi</strong></div>
+                                        <div class="mt-2"><strong>{{ __('Catatan revisi') }}</strong></div>
                                         <p class="sop-note mb-0">{{ $revision->return_note ?? $revision->request_note ?? 'Catatan tidak tersedia.' }}</p>
                                     @endunless
                                 </div>
                                 @if ($usesSimsop && $revision->drafter_id === auth()->id())
-                                    <x-button :href="route('pengelolaan.dalam-pengajuan', ['q' => $revision->number, 'workspace' => $revision->id])">Buka revisi</x-button>
+                                    <x-button :href="route('pengelolaan.dalam-pengajuan', ['q' => $revision->number, 'workspace' => $revision->id])">{{ __('Buka revisi') }}</x-button>
                                 @elseif (! $usesSimsop)
                                     @if ($revision->draft_id)
-                                        <x-button :href="route('sop.revisions.edit', $revision->draft_id)">Lanjutkan revisi</x-button>
+                                        <x-button :href="route('sop.revisions.edit', $revision->draft_id)">{{ __('Lanjutkan revisi') }}</x-button>
                                     @else
                                         @include('partials.sop.open-revision', ['versionId' => $revision->id])
                                     @endif
@@ -107,7 +107,7 @@
         <div id="draftEditorView" hidden>
             <button id="backToDrafts" type="button" class="btn btn-link p-0 mb-3 d-inline-flex align-items-center gap-1">
                 <i data-icon="left"></i>
-                Daftar draf
+                {{ __('Daftar draf') }}
             </button>
 
             @if (($unitAccess['can_edit_private'] ?? false) === true || ($unitAccess['can_invite'] ?? false) === true)
