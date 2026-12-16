@@ -250,6 +250,56 @@ class SimsopSchemaTest extends TestCase
         $this->get(route('sop.notifications.document', $notifications[103]))->assertNotFound();
     }
 
+    public function test_super_admin_can_manage_master_list_references_without_changing_sop_versions(): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+        $admin = auth()->user();
+        DB::table('sops')->insert([
+            ['id' => 101, 'code' => 'SOP-QA-001', 'title' => 'Dokumen asli', 'organization_code' => 'QA', 'revision_number' => 1],
+            ['id' => 102, 'code' => 'SOP-QA-001', 'title' => 'Dokumen revisi', 'organization_code' => 'QA', 'revision_number' => 2],
+        ]);
+        DB::table('sop_workflow_states')->insert([
+            ['sop_id' => 101, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => now()],
+            ['sop_id' => 102, 'workflow_status' => 'IN_REVIEW', 'document_status' => null, 'published_at' => null],
+        ]);
+        $index = route('pustaka.master-list');
+        $store = route('sop.master.store');
+        $data = ['title' => 'Acuan audit', 'organization_id' => 'QA', 'sop_id' => 102];
+
+        $this->get($index)->assertOk()->assertSeeHtml('data-bs-target="#master-create-modal"');
+        $this->from($index)->post($store, [...$data, 'organization_id' => 'ICT'])
+            ->assertRedirect($index)->assertSessionHasErrors('sop_id', errorBag: 'master-create');
+        $this->post($store, $data)->assertRedirect($index);
+        $reference = DB::table('simsop_master_entries')->sole();
+        $this->get($index)->assertOk()
+            ->assertViewHas('entries', fn ($entries): bool => $entries->first()?->availability === 'Tersedia')
+            ->assertSeeHtml('data-bs-target="#master-edit-'.$reference->id.'-modal"')
+            ->assertSeeText('Acuan audit');
+
+        $this->patch(route('sop.master.update', $reference->id), [...$data, 'title' => 'Acuan audit diperbarui'])
+            ->assertRedirect($index);
+        $this->assertDatabaseHas('simsop_master_entries', ['id' => $reference->id, 'title' => 'Acuan audit diperbarui']);
+
+        $role = Role::findOrCreate('Pembaca Master List', 'web');
+        $role->givePermissionTo(Permission::findOrCreate('akses.pustaka.master-list', 'web'));
+        $viewer = User::factory()->create(['is_active' => true, 'organization_code' => 'QA']);
+        $viewer->assignRole($role);
+        $foreign = User::factory()->create(['is_active' => true, 'organization_code' => 'ICT']);
+        $foreign->assignRole($role);
+        $delete = route('sop.master.destroy', $reference->id);
+
+        $this->actingAs($viewer)->get($index)->assertOk()->assertSeeText('Acuan audit diperbarui')
+            ->assertDontSeeHtml('data-bs-target="#master-create-modal"');
+        $this->delete($delete)->assertForbidden();
+        $this->actingAs($foreign)->get($index)->assertOk()->assertDontSeeText('Acuan audit diperbarui');
+
+        $this->actingAs($admin)->delete($delete)->assertRedirect($index);
+        $this->assertDatabaseCount('simsop_master_entries', 0);
+        $this->assertDatabaseHas('sops', ['id' => 101, 'title' => 'Dokumen asli']);
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => 101, 'document_status' => 'ACTIVE']);
+    }
+
     public function test_simsop_requires_both_approver_roles_and_submits_browser_drafts_once(): void
     {
         $this->migrateNewSchema();

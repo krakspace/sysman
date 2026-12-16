@@ -1,5 +1,7 @@
 @extends('layouts.app')
 @section('title', __('Master List SOP'))
+@php($canManageEntries = \App\Http\Middleware\EnsureSuperAdmin::allows(request()))
+
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
         ['label' => 'Beranda', 'route' => 'dashboard'],
@@ -7,12 +9,18 @@
         ['label' => 'Master List SOP'],
     ]])
 @endsection
+@if (($usesSimsop ?? false) && $canManageEntries)
+    @section('page-actions')
+        <x-action-button variant="primary" icon="plus" label="Tambah acuan SOP" :icon-only="false"
+            data-bs-toggle="modal" data-bs-target="#master-create-modal" aria-haspopup="dialog" aria-controls="master-create-modal" />
+    @endsection
+@endif
+
 @section('content')
-    @include('partials.sop.errors')
-    @php($canManageEntries = ! ($usesSimsop ?? false) && \App\Http\Middleware\EnsureSuperAdmin::allows(request()))
     @if ($usesSimsop ?? false)
-        <p class="text-secondary">{{ __('Daftar ini mengikuti dokumen dan status yang tersimpan di SIMSOP.') }}</p>
-    @endif
+        @include('partials.sop.master-list')
+    @else
+    @include('partials.sop.errors')
     @if ($canManageEntries)
         @include('partials.sop.confirmation')
         <div class="card mb-3"><div class="card-body">
@@ -58,7 +66,7 @@
                 @endif
             </section>
         @empty
-            <p class="mb-0">{{ __(($usesSimsop ?? false) ? 'Belum ada dokumen SOP.' : 'Daftar acuan masih kosong.') }}</p>
+            <p class="mb-0">{{ __('Daftar acuan masih kosong.') }}</p>
         @endforelse
         {{ $entries->links() }}
     </div></div>
@@ -80,5 +88,6 @@
                 {{ $unlinked->links() }}
             </div>
         </section>
+    @endif
     @endif
 @endsection

@@ -9,6 +9,7 @@ use App\Http\Controllers\Sop\SopCatalogController;
 use App\Http\Controllers\Sop\SopMasterController;
 use App\Http\Controllers\Sop\SopReviewController;
 use App\Http\Controllers\Sop\SopSubmissionController;
+use App\Http\Controllers\Sop\SopUploadController;
 use App\Http\Controllers\Sop\SopVersionController;
 use App\Http\Controllers\User\AccountSessionController;
 use App\Http\Controllers\User\UserController;
@@ -72,6 +73,14 @@ Route::middleware('page-access')->group(function () {
 });
 
 Route::middleware('auth:web')->group(function () {
+    Route::prefix('pengelolaan/unggah-sop')
+        ->middleware(EnsurePageAccess::class.':pengelolaan.unggah-sop')
+        ->controller(SopUploadController::class)->group(function (): void {
+            Route::get('/', 'index')->name('pengelolaan.unggah-sop');
+            Route::post('/', 'store')->name('pengelolaan.unggah-sop.store');
+            Route::get('/{upload}/unduh', 'download')->whereUuid('upload')->name('pengelolaan.unggah-sop.download');
+        });
+
     Route::prefix('pengelolaan/dalam-pengajuan/{version}')->group(function () {
         Route::middleware(EnsurePageAccess::class.':pengelolaan.dalam-pengajuan')->group(function () {
             Route::get('/pratinjau', [SopSubmissionController::class, 'preview'])
@@ -174,6 +183,7 @@ $dedicatedRoutes = [
     'administrasi.rute-persetujuan',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
+    'pengelolaan.unggah-sop',
     EnsurePageAccess::SOP_LIBRARY,
     'pustaka.master-list',
 ];

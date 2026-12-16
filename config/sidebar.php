@@ -4,6 +4,7 @@ return [
     'Pengelolaan SOP' => [
         'Draf SOP' => 'pengelolaan.draf-sop',
         'Dalam Pengajuan' => 'pengelolaan.dalam-pengajuan',
+        'Unggah SOP' => 'pengelolaan.unggah-sop',
     ],
     'Pustaka SOP' => [
         'Daftar SOP' => 'pustaka.sop-berlaku',

@@ -188,12 +188,31 @@ class SopQueries
             when state.document_status is null and state.workflow_status in ({$placeholders}) then 2 else 3 end";
         $documents = $this->scopeSimsopOwner($request, $this->simsopRows(), includeCreator: false)
             ->select(['s.id', 's.title', 's.code as number'])
+            ->selectRaw(self::SIMSOP_DOCUMENT_KEY.' as sop_key')
+            ->selectRaw("coalesce(nullif(s.organization_code, ''), cast(s.organization_id as varchar)) as organization_key")
             ->selectRaw("coalesce(nullif(s.organization_name, ''), nullif(s.organization_code, ''), cast(s.organization_id as varchar)) as organization_id")
             ->selectRaw("{$priority} as availability_rank", self::IN_PROGRESS)
             ->selectRaw('row_number() over (partition by '.self::SIMSOP_DOCUMENT_KEY." order by {$priority}, coalesce(s.revision_number, 0) desc, s.id desc) as revision_rank", self::IN_PROGRESS);
 
         return DB::query()->fromSub($documents, 'documents')->where('revision_rank', 1)
             ->selectRaw("documents.*, case availability_rank when 1 then 'Tersedia' when 2 then 'Dalam proses' else 'Belum tersedia' end as availability");
+    }
+
+    public function simsopMasterReferences(Request $request): Builder
+    {
+        $entries = DB::table('simsop_master_entries as m')
+            ->leftJoin('sops as s', 's.id', '=', 'm.sop_id')
+            ->leftJoinSub($this->simsopMaster($request), 'document',
+                fn (JoinClause $join) => $join->on('document.sop_key', '=', DB::raw(self::SIMSOP_DOCUMENT_KEY)))
+            ->select('m.*', 'document.number')
+            ->selectRaw("coalesce(document.availability, 'Belum tersedia') as availability");
+
+        if (! EnsureSuperAdmin::allows($request)) {
+            [$organizationId, $organizationCode] = $this->simsopOrganization($request->user('web'));
+            $entries->whereIn('m.organization_id', array_filter([(string) $organizationId, $organizationCode]));
+        }
+
+        return $entries;
     }
 
     public function ownOrganization(Request $request, Builder $query, string $column): Builder
