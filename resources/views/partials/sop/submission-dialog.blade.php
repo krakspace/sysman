@@ -15,7 +15,7 @@
                 <div class="position-relative mb-3">
                     <label class="form-label" for="submission-{{ $field }}">{{ $role }}</label>
                     <select class="form-select" id="submission-{{ $field }}" name="{{ $field }}" multiple required
-                        data-submission-approver="{{ $role }}" data-limit="{{ $limit }}" data-placeholder="Cari {{ $role }}"
+                        data-submission-approver="{{ $role }}" data-limit="{{ $limit }}" data-placeholder="{{ __('Cari :role', ['role' => $role]) }}"
                         aria-describedby="submission-{{ $field }}-help">
                         @foreach ($people as $person)
                             <option value="{{ $person['id'] }}">{{ $person['name'] }}@if ($person['organization_id']) · {{ $person['organization_id'] }}@endif</option>
@@ -23,9 +23,9 @@
                     </select>
                     <p class="form-hint mb-0" id="submission-{{ $field }}-help">
                         @if ($people->isEmpty())
-                            Belum ada akun yang berwenang sebagai {{ $role }}.
+                            {{ __('Belum ada akun yang berwenang sebagai :role.', ['role' => $role]) }}
                         @else
-                            Pilih 1–{{ $limit }} akun. {{ $help }}
+                            {{ __('Pilih 1–:limit akun.', ['limit' => $limit]) }} {{ $help ? __($help) : '' }}
                         @endif
                     </p>
                 </div>

@@ -365,9 +365,9 @@
     return records.find((r) => r.id === id) || null;
   }
 
-  function notify(message, success = false) {
+  function notify(message, success = false, replacements = {}) {
     if (pageSignal?.aborted) return;
-    message = t(message);
+    message = t(message, replacements);
     if (success && !document.dispatchEvent(new CustomEvent("sop:feedback", { detail: message, cancelable: true }))) return;
     const fb = get("feedback");
     if (!fb) return;
@@ -428,12 +428,12 @@
   function persistActiveEdit() {
     if (revisionDraft) {
       hasUnsavedDraftChanges = true;
-      get("save").textContent = "Perubahan belum disimpan";
+      get("save").textContent = t("Perubahan belum disimpan");
       return false;
     }
     if (pageMode === "needs_revision") {
       if (editingRevision) editingRevision.dirty = true;
-      get("save").textContent = "Perubahan disimpan saat revisi diajukan";
+      get("save").textContent = t("Perubahan disimpan saat revisi diajukan");
       return false;
     }
     const now = new Date().toISOString();
@@ -458,7 +458,14 @@
     }
     const saveEl = get("save");
     if (saveEl) {
-      saveEl.innerHTML = ok ? icon("check") + "<span>Tersimpan di browser</span>" : "Perubahan belum tersimpan di browser";
+      if (ok) {
+        saveEl.innerHTML = icon("check");
+        const label = document.createElement("span");
+        label.textContent = t("Tersimpan di browser");
+        saveEl.append(label);
+      } else {
+        saveEl.textContent = t("Perubahan belum tersimpan di browser");
+      }
       saveEl.classList.toggle("text-danger", !ok);
     }
     updateActiveDocBadge();
@@ -561,8 +568,8 @@
     for (const button of editorBox.querySelectorAll(".ql-toolbar button")) {
       const name = labels[button.value || button.classList[0].slice(3)];
       if (name) {
-        button.title = name;
-        button.setAttribute("aria-label", name);
+        button.title = t(name);
+        button.setAttribute("aria-label", button.title);
       }
     }
     quillInstance.setContents(data.procedure, "silent");
@@ -582,16 +589,18 @@
     const colOrg = document.createElement("div");
     colOrg.className = "col-12 col-sm-7";
     colOrg.innerHTML =
-      '<div class="text-muted" style="font-size:0.75rem;">Instansi (Tetap)</div>' +
+      '<div class="text-muted" style="font-size:0.75rem;"></div>' +
       '<div class="fw-semibold small text-dark" id="fixedOrgDisplay"></div>';
+    colOrg.firstElementChild.textContent = t("Instansi (Tetap)");
     colOrg.querySelector("#fixedOrgDisplay").textContent = ORG_NAME;
 
     const colRev = document.createElement("div");
     colRev.className = "col-12 col-sm-5";
     colRev.innerHTML =
-      '<div class="text-muted" style="font-size:0.75rem;">Nomor Revisi (Otomatis Sistem)</div>' +
+      '<div class="text-muted" style="font-size:0.75rem;"></div>' +
       '<div class="fw-semibold small text-primary" id="systemRevisionDisplay"></div>';
-    colRev.querySelector("#systemRevisionDisplay").textContent = "Revisi ke-" + normalizeRevision(data.revision);
+    colRev.firstElementChild.textContent = t("Nomor Revisi (Otomatis Sistem)");
+    colRev.querySelector("#systemRevisionDisplay").textContent = t("Revisi :revision", { revision: normalizeRevision(data.revision) });
 
     inner.append(colOrg, colRev);
     box.append(inner);
@@ -608,7 +617,7 @@
 
     const heading = document.createElement("h3");
     heading.className = "h6 fw-bold mb-3 text-dark";
-    heading.textContent = section.title;
+    heading.textContent = t(section.title);
 
     const grid = document.createElement("div");
     grid.className = "row g-3";
@@ -627,7 +636,7 @@
       label.className = "form-label fw-semibold mb-1";
       label.htmlFor = id;
       const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
-      label.textContent = organizationField ? "Organisasi" : name;
+      label.textContent = t(organizationField ? "Organisasi" : name);
       if (required && !(id === "number" && pageMode === "draft")) {
         const star = document.createElement("em");
         star.textContent = " *";
@@ -663,7 +672,7 @@
         select.className = "form-select";
         select.id = id;
         select.required = true;
-        select.add(new Option("Pilih organisasi", ""));
+        select.add(new Option(t("Pilih organisasi"), ""));
         for (const [code, organization] of Object.entries(organizationOptions)) {
           select.add(new Option(organization, code));
         }
@@ -686,7 +695,7 @@
         number.id = id;
         number.className = "form-control";
         number.readOnly = true;
-        number.value = data.number || (canSaveLocalDraft ? "Dibuat otomatis saat penetapan" : "Dibuat otomatis saat pengajuan");
+        number.value = data.number || t(canSaveLocalDraft ? "Dibuat otomatis saat penetapan" : "Dibuat otomatis saat pengajuan");
         wrap.append(label, number);
         grid.append(wrap);
         continue;
@@ -728,14 +737,14 @@
     });
 
     const stepLabel = get("stepLabel");
-    if (stepLabel) stepLabel.textContent = "Bagian " + (i + 1) + " dari " + sections.length;
+    if (stepLabel) stepLabel.textContent = t("Bagian :step dari :total", { step: i + 1, total: sections.length });
 
     const prevBtn = get("prevStep");
     if (prevBtn) prevBtn.hidden = i === 0;
 
     const nextBtn = get("next");
     if (nextBtn) {
-      nextBtn.textContent = i === 0 ? "Lanjut ke Isi SOP" : "Simpan Draf";
+      nextBtn.textContent = t(i === 0 ? "Lanjut ke Isi SOP" : "Simpan Draf");
       if (pageMode === "draft" || pageMode === "needs_revision" || revisionDraft) {
         nextBtn.hidden = i !== 0 && !canSaveLocalDraft;
         const submitBtn = get("submitSopBtn");
@@ -767,7 +776,7 @@
           const msg = document.createElement("div");
           msg.className = "invalid-feedback d-block";
           msg.id = id + "-error";
-          msg.textContent = (organizationField ? "Organisasi" : name) + " wajib diisi.";
+          msg.textContent = t(":field wajib diisi.", { field: t(organizationField ? "Organisasi" : name) });
           el.closest(".sop-field")?.append(msg);
           el.setAttribute("aria-describedby", msg.id);
           el.focus();
@@ -836,10 +845,42 @@
     updated.textContent = formatTimestamp(item.updatedAt);
     updated.setAttribute("aria-label", t("Diperbarui :date", { date: updated.textContent }));
 
-    const action = makeButton("Buka draf", () => loadRecordIntoWorkspace(item, true));
-    action.setAttribute("aria-label", "Buka draf " + (item.data.title.trim() || "tanpa judul") + ", revisi " + normalizeRevision(item.data.revision));
-    row.append(name, updated, action);
+    const title = item.data.title.trim() || t("Draf tanpa judul");
+    const open = makeButton("Buka draf", () => loadRecordIntoWorkspace(item, true), "default", "pencil");
+    open.setAttribute("aria-label", t("Buka draf :title, revisi :revision", { title, revision: normalizeRevision(item.data.revision) }));
+    const actions = document.createElement("div");
+    actions.className = "btn-list";
+    const remove = makeButton("Hapus draf", () => deleteLocalDraft(item), "danger", "trash");
+    remove.setAttribute("aria-label", t("Hapus draf :title", { title }));
+    actions.append(open, remove);
+    row.append(actions, name, updated);
     return row;
+  }
+
+  async function deleteLocalDraft(draft) {
+    const confirmed = await window.appConfirm({
+      title: t("Hapus draf ini?"),
+      detail: t("Draf “:title” akan dihapus dari browser ini.", { title: draft.data.title.trim() || t("Draf tanpa judul") }),
+      label: t("Hapus"),
+      variant: "danger"
+    });
+    if (!confirmed || pageSignal?.aborted) return;
+
+    const current = listedDrafts().find(item => item.id === draft.id);
+    if (!current || current.updatedAt !== draft.updatedAt) {
+      notify("Draf sudah berubah. Periksa daftar draf lalu coba lagi.");
+      return;
+    }
+
+    const remaining = records.filter(item => item.id !== draft.id);
+    if (!saveRecords(remaining)) {
+      notify("Draf gagal dihapus. Muat ulang halaman lalu coba lagi.");
+      return;
+    }
+
+    records = remaining;
+    renderDraftList();
+    get("draftListHeading").focus();
   }
 
   function makeButton(label, handler, variant = "default", iconName = null) {
@@ -862,7 +903,7 @@
   function documentTitle(documentData, extra = "") {
     const name = document.createElement("div");
     const title = document.createElement("strong");
-    title.className = "text-dark";
+    title.className = "text-body";
     title.textContent = documentData.title.trim() || t("Draf tanpa judul");
     const meta = document.createElement("div");
     meta.className = "small text-muted";
@@ -931,9 +972,7 @@
     data = blankData("1");
     pageIndex = 0;
     switchStep(0, true);
-    if (persistActiveEdit()) {
-      notify("Draf SOP berhasil dibuat.", true);
-    } else {
+    if (!persistActiveEdit()) {
       notify("Draf belum tersimpan di browser. Coba lagi.");
     }
     refreshPreview();
@@ -974,7 +1013,7 @@
           width: "100%",
           dropdownParent: select.parentElement,
           maximumSelectionLength: Number(select.dataset.limit),
-          language: "id"
+          language: window.__locale
         });
         widget.next(".select2").find(".select2-search__field")
           .attr("aria-label", select.dataset.submissionApprover)
@@ -994,7 +1033,7 @@
         if (!approverFields.includes(select)) return;
         event.preventDefault();
         if (submissionForm.querySelector(":invalid") !== select) return;
-        error.textContent = "Pilih minimal satu " + select.dataset.submissionApprover + ".";
+        error.textContent = t("Pilih minimal satu :role.", { role: select.dataset.submissionApprover });
         error.hidden = false;
         jquery(select).select2("open");
       }, true);
@@ -1040,9 +1079,11 @@
         return (select.required && ids.length === 0) || ids.length > Number(select.dataset.limit) || new Set(ids).size !== ids.length;
       });
       if (invalidApprover) {
-        error.textContent = invalidApprover.required
-          ? "Pilih 1–" + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + "."
-          : "Pilih maksimal " + invalidApprover.dataset.limit + " akun berbeda untuk " + invalidApprover.dataset.submissionApprover + ".";
+        error.textContent = t(invalidApprover.required
+          ? "Pilih 1–:limit akun berbeda untuk :role."
+          : "Pilih maksimal :limit akun berbeda untuk :role.", {
+          limit: invalidApprover.dataset.limit, role: invalidApprover.dataset.submissionApprover
+        });
         error.hidden = false;
         return;
       }
@@ -1075,7 +1116,7 @@
         });
         const result = await response.json();
         if (!response.ok || !result?.sop_id) {
-          throw new Error(Object.values(result?.errors || {}).flat().join(" ") || result?.message || "Pengajuan gagal disimpan.");
+          throw new Error(Object.values(result?.errors || {}).flat().join(" ") || result?.message || t("Pengajuan gagal disimpan."));
         }
         const next = records.filter(item => item.id !== draftId);
         saveRecords(next);
@@ -1085,12 +1126,12 @@
         submissionForm.reset();
         get("draftSearchInput").value = searchQuery = "";
         const label = result.number ? "SOP " + result.number : "SOP";
-        get("draftSubmittedMessage").textContent = result.awaiting_reviewer
-          ? label + " masuk ke Dalam Pengajuan dan menunggu penugasan Reviewer."
-          : label + " berhasil diajukan untuk diperiksa.";
+        get("draftSubmittedMessage").textContent = t(result.awaiting_reviewer
+          ? ":document masuk ke Dalam Pengajuan dan menunggu penugasan Reviewer."
+          : ":document berhasil diajukan untuk diperiksa.", { document: label });
         get("draftSubmitted").hidden = false;
         showDraftList("draftSubmitted");
-        notify(label + " berhasil diajukan.", true);
+        notify(":document berhasil diajukan.", true, { document: label });
       } catch (failure) {
         error.textContent = failure.message;
         error.hidden = false;
@@ -1663,6 +1704,28 @@
     };
   });
 
+  async function fetchPreview(url) {
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal: pageSignal
+    });
+    if (!response.ok) throw new Error();
+    return response.json();
+  }
+
+  function previewSnapshot(content, published) {
+    const snapshot = sanitizeData(content);
+    snapshot.approvals = content.approvals;
+    if (published) {
+      snapshot.published = true;
+      snapshot.approvalDate = content.approvalDate;
+      snapshot.approverName = content.approverName;
+      snapshot.approverTitle = content.approverTitle;
+    }
+    return snapshot;
+  }
+
   window.SopForm = Object.freeze({
     getDraft: () => structuredClone({ ...data, organization: ORG_NAME, revision: normalizeRevision(data.revision) }),
     async createPdf(customData = null) {
@@ -1670,6 +1733,9 @@
         ? structuredClone({ ...customData, organization: ORG_NAME, revision: normalizeRevision(customData.revision) })
         : this.getDraft();
       return generatePDF(createLayout(snapshot), snapshot);
+    },
+    async createPublishedPdf(url) {
+      return this.createPdf(previewSnapshot(await fetchPreview(url), true));
     }
   });
 
@@ -1693,12 +1759,12 @@
     const modalTitle = get("pdfModalTitle");
     if (modalTitle) {
       modalTitle.textContent = snapshot.title?.trim()
-        ? "Pratinjau PDF · " + snapshot.title.trim() + " (Rev " + snapshot.revision + ")"
-        : "Pratinjau Dokumen PDF";
+        ? t("Pratinjau PDF · :title (Rev :revision)", { title: snapshot.title.trim(), revision: snapshot.revision })
+        : t("Pratinjau Dokumen PDF");
     }
     dialog.showModal();
     get("pdfStatus").hidden = false;
-    get("pdfStatus").textContent = "Menyiapkan dokumen PDF…";
+    get("pdfStatus").textContent = t("Menyiapkan dokumen PDF…");
     try {
       const blob = await window.SopForm.createPdf(snapshot);
       if (pageSignal?.aborted || request !== previewRequest || !dialog.open) return;
@@ -1713,7 +1779,7 @@
       if (approval) window.SopPreviewApproval?.show(approval, snapshot);
     } catch {
       if (!pageSignal?.aborted && request === previewRequest) {
-        get("pdfStatus").textContent = "PDF gagal dibuat. Tutup pratinjau dan coba kembali.";
+        get("pdfStatus").textContent = t("PDF gagal dibuat. Tutup pratinjau dan coba kembali.");
       }
     }
   }
@@ -1820,20 +1886,8 @@
         button.disabled = true;
         try {
           const published = button.dataset.publishedPreview;
-          const response = await fetch(published || button.dataset.submissionPreview, {
-            cache: "no-store",
-            headers: { Accept: "application/json" },
-            signal: pageSignal
-          });
-          if (!response.ok) throw new Error();
-          const content = await response.json();
-          const snapshot = sanitizeData(content);
-          snapshot.approvals = content.approvals;
-          if (published) {
-            snapshot.approvalDate = content.approvalDate;
-            snapshot.approverName = content.approverName;
-            snapshot.approverTitle = content.approverTitle;
-          }
+          const content = await fetchPreview(published || button.dataset.submissionPreview);
+          const snapshot = previewSnapshot(content, Boolean(published));
           if (!pageSignal?.aborted && !get("large").open) await openPdfModalForData(snapshot, content.approval);
         } catch {
           notify("Pratinjau SOP gagal dibuka. Coba kembali.");
@@ -2096,7 +2150,7 @@
         const current = stage?.state === "current";
         const label = step.querySelector("[data-stage-label]");
         step.dataset.stage = stage?.state ?? "pending";
-        if (current) step.setAttribute("aria-current", "step");
+        if (current || stage?.state === "needs-revision") step.setAttribute("aria-current", "step");
         else step.removeAttribute("aria-current");
         label.textContent = t(stage?.label ?? step.dataset.stageName) + (current ? ` (${t("berjalan")})` : "");
         step.querySelector("[data-stage-detail]").textContent = t(stage?.detail ?? "Menunggu");

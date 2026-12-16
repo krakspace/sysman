@@ -3,6 +3,10 @@
     display: none !important;
 }
 
+.app-page-heading__tools > .btn-list:has(> #newDraftBtn[hidden]) {
+    display: none;
+}
+
 .sop-module .sop-ico,
 .sop-dialog .sop-ico {
     width: 18px;
@@ -483,6 +487,10 @@
 
 .partinjau-timeline [data-stage="current"]::before {
   border: 3px solid var(--partinjau-text);
+}
+
+.partinjau-timeline [data-stage="needs-revision"]::before {
+  border: 3px solid var(--tblr-warning);
 }
 
 .partinjau-timeline [data-stage="pending"] strong {

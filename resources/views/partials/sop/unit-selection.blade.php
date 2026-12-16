@@ -4,7 +4,7 @@
     @if ($field === 'private_unit_ids') data-private-units @endif
     aria-describedby="{{ $prefix }}-{{ $field }}-help"
     @if ($hidden) hidden disabled @endif>
-    <legend class="h4">{{ $label }}</legend>
+    <legend class="h4">{{ __($label) }}</legend>
     <p class="form-hint mb-2" id="{{ $prefix }}-{{ $field }}-help">{{ $help }}</p>
     <input type="hidden" name="{{ $field }}_present" value="1">
     @foreach ($options as $id => $name)
@@ -18,6 +18,6 @@
         </div>
     @endforeach
     <p class="text-secondary mb-0" data-unit-options-empty @if (array_diff_key($options, [$ownerId => true])) hidden @endif>
-        Tidak ada unit tambahan yang dapat dipilih.
+        {{ __('Tidak ada unit tambahan yang dapat dipilih.') }}
     </p>
 </fieldset>

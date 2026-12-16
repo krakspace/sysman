@@ -13,7 +13,7 @@ function logoBytes() {
 async function generatePDF(pages,data) {
   await loadLibrary(window.SOP_PDF_LIB_URL || "assets/pdf-lib.min.js");
   const {PDFDocument,StandardFonts,rgb}=PDFLib;
-  const pdf=await PDFDocument.create();
+  const pdf=await PDFDocument.create({updateMetadata:!data.published});
   pdf.setTitle(data.title);pdf.setAuthor(data.organization);pdf.setCreator("Sysman");
   const normal=await pdf.embedFont(StandardFonts.TimesRoman),bold=await pdf.embedFont(StandardFonts.TimesRomanBold);
   const italic=await pdf.embedFont(StandardFonts.TimesRomanItalic),boldItalic=await pdf.embedFont(StandardFonts.TimesRomanBoldItalic);

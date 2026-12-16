@@ -62,17 +62,17 @@
             <li class="timeline-event">
                 <span class="timeline-event-icon app-status-badge rounded-circle" data-status-tone="{{ $tone }}" aria-hidden="true"></span>
                 <div class="timeline-event-card">
-                    <x-status-badge :tone="$tone">{{ $label }}</x-status-badge>
-                    <div class="fw-semibold mt-1">{{ $title }}</div>
+                    <x-status-badge :tone="$tone">{{ __($label) }}</x-status-badge>
+                    <div class="fw-semibold mt-1">{{ __($title) }}</div>
                     <div class="text-secondary small">
                         <time datetime="{{ $event['time']->toAtomString() }}">{{ $event['time']->format('H:i') }} WIB</time>
-                        &middot; {{ $event['name'] ?? 'Pelaku tidak tercatat' }}
+                        &middot; {{ $event['name'] ?? __('Pelaku tidak tercatat') }}
                         @if (filled($event['actor_role'] ?? null))
                             ({{ $event['actor_role'] }})
                         @endif
-                        &middot; Revisi {{ $event['revision'] ?? $document->revision }}
+                        &middot; {{ __('Revisi :revision', ['revision' => $event['revision'] ?? $document->revision]) }}
                         @if (filled($event['position'] ?? null))
-                            &middot; Tahap {{ $event['position'] }}
+                            &middot; {{ __('Tahap :position', ['position' => $event['position']]) }}
                         @endif
                     </div>
                     @if ($hasVisibilityChange)

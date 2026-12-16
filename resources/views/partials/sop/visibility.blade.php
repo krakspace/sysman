@@ -1,7 +1,7 @@
 @php($isPrivate = strcasecmp($visibility, 'Private') === 0)
 
 <fieldset class="mb-3">
-    <legend class="h4 mb-1">Visibilitas</legend>
+    <legend class="h4 mb-1">{{ __('Visibilitas') }}</legend>
     <p class="form-hint mb-2">{{ __('Publik secara bawaan.') }}</p>
     <input type="hidden" name="visibility" value="{{ $isPrivate ? 'Private' : 'Public' }}">
     <label class="form-check mb-0">

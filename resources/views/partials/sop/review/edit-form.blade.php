@@ -17,14 +17,14 @@
     <input class="form-control mb-2" id="reviewTitle" name="fields[title]" required maxlength="{{ isset($simsopAction) ? 150 : 180 }}" value="{{ old('fields.title', $document->title ?? '') }}">
     <label class="form-label" for="reviewUnit">{{ __('Unit penyusun') }}</label>
     <input class="form-control mb-2" id="reviewUnit" name="fields[unit]" maxlength="110" value="{{ old('fields.unit', $fields['unit'] ?? '') }}">
-    <label class="form-label" for="visibility">Visibilitas</label>
+    <label class="form-label" for="visibility">{{ __('Visibilitas') }}</label>
     <select class="form-select mb-2" id="visibility" name="visibility">
-    @foreach (['Public', 'Private', 'Shared'] as $visibility)
-        <option value="{{ $visibility }}" @selected(strcasecmp(old('visibility', $document->visibility ?? 'Private'), $visibility) === 0) @disabled($visibility === 'Shared' && ! $isShared)>{{ $visibility }}</option>
+    @foreach (['Public' => 'Publik', 'Private' => 'Privat', 'Shared' => 'Dibagikan'] as $visibility => $label)
+        <option value="{{ $visibility }}" @selected(strcasecmp(old('visibility', $document->visibility ?? 'Private'), $visibility) === 0) @disabled($visibility === 'Shared' && ! $isShared)>{{ __($label) }}</option>
     @endforeach
     </select>
     @foreach (['definition' => 'Pengertian', 'purpose' => 'Tujuan', 'policy' => 'Kebijakan', 'procedure' => 'Prosedur'] as $field => $label)
-    <label class="form-label" for="review-{{ $field }}">{{ $label }}</label>
+    <label class="form-label" for="review-{{ $field }}">{{ __($label) }}</label>
     <textarea class="form-control mb-2" id="review-{{ $field }}" name="fields[{{ $field }}]" rows="{{ $field === 'procedure' ? 8 : 3 }}" maxlength="30000" @if ($field === 'procedure') required @endif>{{ old('fields.'.$field, $field === 'procedure' ? ($procedure ?? '') : ($fields[$field] ?? '')) }}</textarea>
     @endforeach
     <div class="mb-2">

@@ -269,6 +269,18 @@
     object-position: left center;
 }
 
+:root[data-bs-theme="dark"] .sidebar-logo-frame {
+    background: transparent;
+}
+
+:root[data-bs-theme="dark"] .sidebar-logo {
+    width: 100%;
+    height: auto;
+    /* Map the PNG's white background to black so screen blending hides it. */
+    filter: invert(1) hue-rotate(180deg) brightness(1.45);
+    mix-blend-mode: screen;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .dashboard-metric {
         transition: none;

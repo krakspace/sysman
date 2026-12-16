@@ -16,7 +16,10 @@
     const dismissedKey = `sysman.sop-notifications.dismissed.${root.dataset.recipientId}.`;
     const dismissed = new Set();
     let page = 1;
+    let previousPage = null;
+    let nextPage = null;
     let loading = false;
+    let polling = false;
     let markingRead = false;
     let readSequence = 0;
     let pendingToasts = [];
@@ -40,6 +43,22 @@
         return response.json();
     }
 
+    function requestInbox(pageNumber) {
+        const url = new URL(root.dataset.inboxUrl);
+        url.searchParams.set('page', pageNumber);
+        return request(url);
+    }
+
+    async function findVisiblePage(pageNumber, direction) {
+        for (; pageNumber >= 1; pageNumber += direction) {
+            const data = await requestInbox(pageNumber);
+            const items = data.items.filter(item => !isDismissed(item.id));
+            if (items.length) return { ...data, items };
+            if (direction > 0 && !data.has_more) break;
+        }
+        return null;
+    }
+
     function setUnread(count) {
         badge.textContent = count > 99 ? '99+' : count;
         badge.classList.toggle('d-none', count === 0);
@@ -60,7 +79,7 @@
     }
 
     async function markRead(button, unread, item) {
-        if (markingRead) return false;
+        if (loading || markingRead) return false;
         const hadFocus = document.activeElement === button;
         markingRead = button.disabled = true;
         readSequence++;
@@ -84,15 +103,22 @@
         }
     }
 
-    function updateEmptyStatus() {
-        const emptyMessage = page > 1 || !next.disabled
-            ? 'Tidak ada notifikasi pada halaman ini.'
-            : 'Belum ada notifikasi SOP.';
-        setStatus(list.childElementCount ? '' : emptyMessage);
+    function setPagination(previous, following) {
+        previousPage = previous;
+        nextPage = following;
+        const focused = document.activeElement;
+        prev.disabled = previousPage === null;
+        next.disabled = nextPage === null;
+        const hasNavigation = !prev.disabled || !next.disabled;
+        pages.classList.toggle('d-flex', hasNavigation);
+        pages.classList.toggle('d-none', !hasNavigation);
+        if ((focused === prev || focused === next) && focused.disabled) {
+            (hasNavigation ? (prev.disabled ? next : prev) : toggle).focus();
+        }
     }
 
-    function renderInbox(data) {
-        const rows = data.items.filter(item => !isDismissed(item.id)).map(item => {
+    function renderInbox(items) {
+        const rows = items.map(item => {
             const row = itemTemplate.content.firstElementChild.cloneNode(true);
             describe(row, item);
             row.querySelector('[data-notification-date]').textContent = item.date;
@@ -106,6 +132,7 @@
             mark.addEventListener('click', () => markRead(mark, unread, item));
             close.setAttribute('aria-label', window.appText('Tutup notifikasi: :title', { title: item.title }));
             close.addEventListener('click', async () => {
+                if (loading || markingRead) return;
                 if (!item.read && !(await markRead(mark, unread, item))) return;
                 dismissed.add(item.id);
                 try {
@@ -118,7 +145,11 @@
                     (nearby?.querySelector('[data-notification-close]') ?? toggle).focus();
                 }
                 row.remove();
-                updateEmptyStatus();
+                if (!list.childElementCount) {
+                    setPagination(null, null);
+                    setStatus('Memuat notifikasi…');
+                    await loadInbox(page);
+                }
             });
             link.href = item.document_url;
             link.addEventListener('click', event => {
@@ -132,12 +163,7 @@
             return row;
         });
         list.replaceChildren(...rows);
-        page = data.page;
-        prev.disabled = page <= 1;
-        next.disabled = !data.has_more;
-        pages.classList.toggle('d-flex', page > 1 || data.has_more);
-        pages.classList.toggle('d-none', page <= 1 && !data.has_more);
-        updateEmptyStatus();
+        setStatus(items.length ? '' : 'Belum ada notifikasi SOP.');
     }
 
     function canShowToasts() {
@@ -193,41 +219,63 @@
         else announcement.textContent = messages.join(' ');
     }
 
-    async function loadInbox(targetPage = page, poll = false) {
-        if (loading || markingRead || document.hidden) return;
+    async function loadInbox(targetPage = 1, direction = 1) {
+        if (targetPage === null || loading || markingRead) return;
         loading = true;
+        list.setAttribute('aria-busy', 'true');
+        try {
+            const data = await findVisiblePage(targetPage, direction)
+                ?? await findVisiblePage(targetPage - direction, -direction);
+            const [previous, following] = data ? await Promise.all([
+                findVisiblePage(data.page - 1, -1),
+                data.has_more ? findVisiblePage(data.page + 1, 1) : null,
+            ]) : [];
+            page = data?.page ?? 1;
+            if (data) setUnread(data.unread_count);
+            renderInbox(data?.items ?? []);
+            setPagination(previous?.page ?? null, following?.page ?? null);
+        } catch {
+            setStatus('Notifikasi gagal dimuat. Buka kembali menu untuk mencoba lagi.');
+        } finally {
+            list.removeAttribute('aria-busy');
+            loading = false;
+        }
+    }
+
+    async function poll() {
+        if (polling || markingRead || document.hidden) return;
+        polling = true;
         const sequence = readSequence;
         try {
-            const url = new URL(root.dataset.inboxUrl);
-            url.searchParams.set('page', targetPage);
-            const data = await request(url);
+            const data = await requestInbox(1);
             if (sequence !== readSequence) return;
             setUnread(data.unread_count);
-            if (!poll || !list.childElementCount || toggle.getAttribute('aria-expanded') !== 'true') {
-                renderInbox(data);
+            if (data.unread_count && !list.childElementCount && toggle.getAttribute('aria-expanded') === 'true') {
+                void loadInbox();
             }
-            if (poll && data.has_new && !pendingToasts.length && !toasts.childElementCount && canShowToasts()) {
+            if (data.has_new && !pendingToasts.length && !toasts.childElementCount && canShowToasts()) {
                 const result = await request(root.dataset.toastsUrl, 'POST');
                 pendingToasts.push(...result.items);
             }
             showPendingToasts();
         } catch {
-            setStatus('Notifikasi gagal dimuat. Buka kembali menu untuk mencoba lagi.');
+            if (!loading && !list.childElementCount) {
+                setStatus('Notifikasi gagal dimuat. Buka kembali menu untuk mencoba lagi.');
+            }
         } finally {
-            loading = false;
+            polling = false;
         }
     }
 
-    const poll = () => loadInbox(page, true);
     document.addEventListener('sop:feedback', event => {
         if (typeof event.detail !== 'string' || !event.detail.trim()) return;
         event.preventDefault();
         pendingToasts.push({ feedback: true, title: event.detail });
         showPendingToasts();
     });
-    toggle.addEventListener('shown.bs.dropdown', () => loadInbox(1));
-    prev.addEventListener('click', () => loadInbox(page - 1));
-    next.addEventListener('click', () => loadInbox(page + 1));
+    toggle.addEventListener('shown.bs.dropdown', () => loadInbox());
+    prev.addEventListener('click', () => loadInbox(previousPage, -1));
+    next.addEventListener('click', () => loadInbox(nextPage));
     document.addEventListener('visibilitychange', poll);
     document.addEventListener('close', () => {
         if (pendingToasts.length) showPendingToasts();

@@ -200,7 +200,7 @@ class SimsopSchemaTest extends TestCase
 
         $user = User::factory()->create(['is_active' => true, 'organization_id' => '10', 'organization_code' => 'LAB']);
         $role = Role::findOrCreate('Penyusun', 'web');
-        foreach ([EnsurePageAccess::SOP_LIBRARY, EnsurePageAccess::SOP_LIBRARY_ARCHIVE, 'pustaka.master-list', 'pengelolaan.dalam-pengajuan', 'pengelolaan.draf-sop'] as $page) {
+        foreach ([EnsurePageAccess::SOP_LIBRARY, EnsurePageAccess::SOP_LIBRARY_ARCHIVE, 'pustaka.master-list', 'pengelolaan.dalam-pengajuan', 'pengelolaan.draf-sop', 'verifikasi.cek-status-sop', 'verifikasi.periksa-pdf'] as $page) {
             $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission($page), 'web'));
         }
         $user->assignRole($role);
@@ -234,6 +234,20 @@ class SimsopSchemaTest extends TestCase
         $this->get(route('pustaka.detail', 101))->assertOk()->assertSeeText('Siapkan sampel.');
         $this->getJson(route('pustaka.detail', 101))->assertOk()->assertJsonPath('procedure.ops.0.insert', 'Siapkan sampel.');
         $this->getJson(route('pustaka.detail', 103))->assertNotFound();
+        $status = 'verifikasi.cek-status-sop';
+        $verifyPdf = 'verifikasi.periksa-pdf';
+        $reference = route('pustaka.detail', 101);
+        $this->get(route($status, ['q' => 'SOP-LAB']))->assertOk()
+            ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('Revisi Laboratorium');
+        $this->get(route($status, ['version' => 104]))->assertOk()->assertSeeText('Arsip Laboratorium')
+            ->assertSeeText('Diarsipkan')->assertSee(route($verifyPdf, ['version' => 104]));
+        $this->get(route($verifyPdf, ['version' => 101]))->assertOk()->assertSeeText('Prosedur Laboratorium')
+            ->assertSee('data-reference-url="'.$reference.'"', false);
+        foreach ([102, 103] as $unavailable) {
+            $this->get(route($verifyPdf, ['version' => $unavailable]))->assertOk()->assertSeeText('Dokumen tidak ditemukan.')
+                ->assertDontSee('id="verifyPdf"', false);
+        }
+        $this->get(route($status, ['q' => 'SOP-PRIVAT']))->assertOk()->assertDontSeeText('SOP Privat Unit Lain');
         $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('Tersedia')
             ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('Revisi Laboratorium')->assertDontSeeText('SOP Privat Unit Lain');
 
@@ -484,6 +498,10 @@ class SimsopSchemaTest extends TestCase
         $this->get($returnPanel)->assertOk()->assertSeeText('Catatan revisi (wajib)')
             ->assertSee('action="'.route('simsop.decide', $returnedId).'"', false)
             ->assertDontSeeText('Pratinjau PDF dan setujui');
+        $this->withSession(['locale' => 'en'])->get($returnPanel)->assertOk()
+            ->assertSeeText('Revision notes (required)')->assertSee('data-confirm-label="Yes, return SOP"', false)
+            ->assertSee('data-confirm-detail="The revision notes will be sent to the Drafter."', false);
+        $this->withSession(['locale' => 'id']);
         $this->get(route('pengelolaan.dalam-pengajuan', ['q' => 'ICT', 'cards' => 1]))->assertOk()
             ->assertSeeTextInOrder(['Alur Review', 'Diajukan', 'Dalam pemeriksaan', 'Reviewer '.$first->name, 'Detail SOP'])
             ->assertDontSeeText('Nomor dibuat saat penetapan')
@@ -524,6 +542,9 @@ class SimsopSchemaTest extends TestCase
             ->assertOk();
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $returnedId, 'workflow_status' => 'NEEDS_REVISION']);
         $this->assertDatabaseHas('sop_activities', ['sop_id' => $returnedId, 'action' => 'returned', 'note' => 'Lengkapi alurnya.']);
+        $this->getJson(route('sop.submissions.workspace', ['version' => $returnedId, 'partinjau' => 1]))->assertOk()
+            ->assertJsonPath('tracking.1.label', 'Perlu revisi')->assertJsonPath('tracking.1.state', 'needs-revision')
+            ->assertJsonPath('tracking.2.state', 'pending');
 
         $approval = [...$this->previewApproval((string) $id), 'action' => 'initial'];
         $this->post($decision, $approval + ['approval_method' => 'qr'])->assertRedirect($list);
@@ -621,6 +642,10 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseHas('sop_notifications', $notification + ['recipient_id' => $drafter->id]);
         $this->assertDatabaseMissing('sop_notifications', $notification + ['recipient_id' => $admin->id]);
 
+        $tracking = route('sop.submissions.workspace', ['version' => $id, 'partinjau' => 1]);
+        $this->getJson($tracking)->assertOk()->assertJsonPath('tracking.1.state', 'done')
+            ->assertJsonPath('tracking.2.label', 'Perlu revisi')->assertJsonPath('tracking.2.state', 'needs-revision');
+
         $this->actingAs($drafter)->get(route('pengelolaan.draf-sop'))->assertOk()
             ->assertSeeText('Lengkapi prosedurnya.')->assertSeeText('Buka revisi');
         $this->get(route('sop.submissions.workspace', $id))->assertOk()->assertSeeText('Ajukan ulang');
@@ -629,6 +654,8 @@ class SimsopSchemaTest extends TestCase
         $this->actingAs($admin)->postJson($decision, $input)->assertForbidden();
         $this->actingAs($drafter)->postJson($decision, $input)->assertOk();
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'IN_REVIEW']);
+        $this->actingAs($reviewer)->getJson($tracking)->assertOk()->assertJsonPath('tracking.1.label', 'Ditinjau')
+            ->assertJsonPath('tracking.1.state', 'current')->assertJsonPath('tracking.2.state', 'pending');
         $this->actingAs($reviewer)->getJson(route('sop.submissions.preview', $id))->assertOk()->assertJsonCount(0, 'approvals')
             ->assertJsonPath('procedure.ops.0.insert', "Langkah pemeriksaan diperinci.\n")->assertJsonPath('approval.stage', 'reviewer');
     }

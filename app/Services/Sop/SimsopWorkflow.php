@@ -126,6 +126,8 @@ final class SimsopWorkflow
         $published = $document->document_status !== null || $document->workflow_status === 'ESTABLISHED';
         $awaitingEstablishment = $document->workflow_status === 'WAITING_ESTABLISHMENT';
         $needsRevision = $document->workflow_status === 'NEEDS_REVISION';
+        $returnedByEstablisher = $needsRevision && (json_decode($returned?->changes ?? '', true)['stage'] ?? null) === 'establisher';
+        $reviewComplete = $published || $awaitingEstablishment || $returnedByEstablisher;
 
         $stage = static function (string $label, string $state, ?string $person = null, ?string $date = null, ?string $fallback = null): array {
             $date = $date ? Carbon::parse($date)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : null;
@@ -136,13 +138,15 @@ final class SimsopWorkflow
 
         return [
             $stage('Diajukan', $draft ? 'current' : 'done', $submitted?->actor_name, $submitted?->created_at ?? ($draft ? null : $document->created_at)),
-            $stage('Ditinjau', ($published || $awaitingEstablishment) ? 'done' : ($draft ? 'pending' : 'current'),
-                ($published || $awaitingEstablishment) ? $reviewed?->actor_name : ($needsRevision ? $returned?->actor_name : $currentName),
-                ($published || $awaitingEstablishment) ? $reviewed?->created_at : ($needsRevision ? $returned?->created_at : null),
-                $needsRevision ? 'Menunggu revisi' : null),
-            $stage('Disetujui', $published ? 'done' : ($awaitingEstablishment ? 'current' : 'pending'),
-                $published ? ($established?->actor_name ?? $document->establish_by) : ($awaitingEstablishment ? $currentName : null),
-                $published ? ($established?->created_at ?? $document->establish_at) : null),
+            $needsRevision && ! $returnedByEstablisher
+                ? $stage('Perlu revisi', 'needs-revision', $returned?->actor_name, $returned?->created_at, 'Menunggu revisi')
+                : $stage('Ditinjau', $reviewComplete ? 'done' : ($draft ? 'pending' : 'current'),
+                    $reviewComplete ? $reviewed?->actor_name : $currentName, $reviewComplete ? $reviewed?->created_at : null),
+            $returnedByEstablisher
+                ? $stage('Perlu revisi', 'needs-revision', $returned?->actor_name, $returned?->created_at, 'Menunggu revisi')
+                : $stage('Disetujui', $published ? 'done' : ($awaitingEstablishment ? 'current' : 'pending'),
+                    $published ? ($established?->actor_name ?? $document->establish_by) : ($awaitingEstablishment ? $currentName : null),
+                    $published ? ($established?->created_at ?? $document->establish_at) : null),
             $stage('Selesai', $published ? 'done' : 'pending', null, $published ? ($document->published_at ?? $document->establish_at) : null),
         ];
     }

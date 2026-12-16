@@ -23,7 +23,7 @@
     <div class="card-footer d-flex align-items-center justify-content-between gap-2">
         <span class="small text-muted d-inline-flex align-items-center gap-2">
             <i data-icon="file"></i>
-            <span>Letter · Potret</span>
+            <span>{{ __('Letter · Potret') }}</span>
         </span>
         <div class="d-inline-flex align-items-center gap-1">
             <x-button class="btn-sm px-2 py-1" data-page="-1" aria-label="{{ __('Halaman sebelumnya') }}">

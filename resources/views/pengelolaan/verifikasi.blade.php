@@ -52,7 +52,7 @@
             </div>
         </section>
         @push('scripts')
-            <script defer src="{{ asset('modul-sop-pdf/verify-pdf.js') }}"></script>
+            <script defer src="{{ asset('modul-sop-pdf/verify-pdf.js') }}?v={{ filemtime(public_path('modul-sop-pdf/verify-pdf.js')) }}"></script>
         @endpush
     @endif
 @endsection

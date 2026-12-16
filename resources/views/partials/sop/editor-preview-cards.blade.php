@@ -6,9 +6,9 @@
                     <span class="avatar avatar-sm bg-primary-lt">
                         <i data-icon="edit"></i>
                     </span>
-                    <h2 id="editorTitle" class="card-title">{{ $editorTitle ?? 'Editor Formulir SOP' }}</h2>
+                    <h2 id="editorTitle" class="card-title">{{ __($editorTitle ?? 'Editor Formulir SOP') }}</h2>
                     <x-status-badge id="activeDocBadge" tone="info">
-                        Sedang Diedit
+                        {{ __('Sedang Diedit') }}
                     </x-status-badge>
                 </div>
                 <span id="save" class="sop-save-status" role="status"></span>
@@ -36,11 +36,11 @@
                         <x-button id="saveRevisionBtn" class="btn-sm">{{ __('Simpan revisi') }}</x-button>
                     @endif
                     <x-button id="prevStep" class="btn-sm px-3" hidden>
-                        Kembali
+                        {{ __('Kembali') }}
                     </x-button>
                     <x-button id="next" variant="primary" class="btn-sm px-3" />
                     @isset($submitLabel)
-                        <x-button id="submitSopBtn" variant="primary" class="btn-sm px-3" hidden>{{ $submitLabel }}</x-button>
+                        <x-button id="submitSopBtn" variant="primary" class="btn-sm px-3" hidden>{{ __($submitLabel) }}</x-button>
                     @endisset
                 </div>
             </div>

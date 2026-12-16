@@ -14,10 +14,10 @@
                 <span>{{ __('Unduh PDF') }}</span>
             </x-button>
             <x-button id="pdfTab" href="#" class="btn-sm" target="_blank" rel="noopener" hidden>
-                Buka di tab baru
+                {{ __('Buka di tab baru') }}
             </x-button>
             @if ($includePreviewApproval ?? false)
-                <x-button id="previewApproveBtn" variant="primary" class="btn-sm" aria-haspopup="dialog" hidden>Setujui</x-button>
+                <x-button id="previewApproveBtn" variant="primary" class="btn-sm" aria-haspopup="dialog" hidden>{{ __('Setujui') }}</x-button>
             @endif
             <x-button class="btn-sm sop-dialog-close" icon="x" aria-label="{{ __('Tutup') }}" />
         </div>

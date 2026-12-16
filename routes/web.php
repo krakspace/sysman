@@ -10,6 +10,7 @@ use App\Http\Controllers\Sop\SopMasterController;
 use App\Http\Controllers\Sop\SopReviewController;
 use App\Http\Controllers\Sop\SopSubmissionController;
 use App\Http\Controllers\Sop\SopUploadController;
+use App\Http\Controllers\Sop\SopVerificationController;
 use App\Http\Controllers\Sop\SopVersionController;
 use App\Http\Controllers\User\AccountSessionController;
 use App\Http\Controllers\User\UserController;
@@ -64,6 +65,8 @@ Route::middleware('page-access')->group(function () {
     Route::get('/pengelolaan/perlu-revisi', fn () => redirect()->route('pengelolaan.dalam-pengajuan'))->name('pengelolaan.perlu-revisi');
     Route::get('/pustaka/sop-berlaku', [SopCatalogController::class, 'index'])->name(EnsurePageAccess::SOP_LIBRARY);
     Route::get('/pustaka/master-list', [SopMasterController::class, 'index'])->name('pustaka.master-list');
+    Route::get('/verifikasi/cek-status-sop', SopVerificationController::class)->name('verifikasi.cek-status-sop');
+    Route::get('/verifikasi/periksa-pdf', SopVerificationController::class)->name('verifikasi.periksa-pdf');
     Route::get('/pustaka/arsip-sop', fn () => redirect()->route(EnsurePageAccess::SOP_LIBRARY, [
         ...request()->only('q', 'organization'), 'status' => 'tidak-berlaku',
     ]))->name(EnsurePageAccess::SOP_LIBRARY_ARCHIVE);
@@ -186,6 +189,8 @@ $dedicatedRoutes = [
     'pengelolaan.unggah-sop',
     EnsurePageAccess::SOP_LIBRARY,
     'pustaka.master-list',
+    'verifikasi.cek-status-sop',
+    'verifikasi.periksa-pdf',
 ];
 
 foreach (config('sidebar') as $section => $items) {
@@ -194,12 +199,7 @@ foreach (config('sidebar') as $section => $items) {
             continue;
         }
 
-        $view = match ($section) {
-            'Verifikasi Dokumen' => 'pengelolaan.verifikasi',
-            default => 'sidebar-page',
-        };
-
-        Route::view('/'.str_replace('.', '/', $name), $view, [
+        Route::view('/'.str_replace('.', '/', $name), 'sidebar-page', [
             'section' => $section,
             'label' => $label,
         ])->middleware('page-access')->name($name);

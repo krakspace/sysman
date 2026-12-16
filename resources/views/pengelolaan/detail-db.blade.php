@@ -4,12 +4,17 @@
     @include('partials.sop.assets')
     @include('partials.sop.errors')
     @if (session('review_status'))
-        <div class="alert alert-success" role="status">{{ session('review_status') }}</div>
+        <div class="alert alert-success" role="status">{{ __(session('review_status')) }}</div>
     @endif
     <div id="sop-module-root" class="card sop-module mb-3" data-page-mode="published-pdf"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"><div class="card-body">
-        <div class="d-flex justify-content-end mb-3">
+        <div class="d-flex flex-wrap gap-2 justify-content-end mb-3">
             <x-button aria-haspopup="dialog" :data-published-preview="route('pustaka.detail', $document->id)">{{ __('Pratinjau PDF') }}</x-button>
+            @foreach (['verifikasi.cek-status-sop' => 'Cek Status SOP', 'verifikasi.periksa-pdf' => 'Periksa PDF'] as $verificationRoute => $label)
+                @if (\App\Http\Middleware\EnsurePageAccess::allows(request(), $verificationRoute))
+                    <x-button :href="route($verificationRoute, ['version' => $document->id])">{{ __($label) }}</x-button>
+                @endif
+            @endforeach
         </div>
         <dl>
             <dt>{{ __('ID SOP') }}</dt><dd>{{ $document->sop_id }}</dd>
@@ -22,7 +27,7 @@
         <h2>{{ __('Isi SOP') }}</h2>
         @forelse ($sections as $heading => $text)
             <section class="mb-3">
-                <h3 class="mb-1">{{ $heading }}</h3>
+                <h3 class="mb-1">{{ __($heading) }}</h3>
                 <p class="sop-section-text mb-0">{{ $text }}</p>
             </section>
         @empty
@@ -36,7 +41,7 @@
                 <ul class="list-group list-group-flush">
                     @foreach ($approvals as $approval)
                         <li class="list-group-item px-0">
-                            <x-status-badge tone="success">{{ $approval['action'] }}</x-status-badge>
+                            <x-status-badge tone="success">{{ __($approval['action']) }}</x-status-badge>
                             <strong>{{ $approval['name'] }}</strong>
                             @if (filled($approval['job_title']))
                                 &middot; {{ $approval['job_title'] }}
@@ -88,7 +93,7 @@
         <h2>{{ __('Riwayat versi') }}</h2>
         <ul>
             @foreach ($history as $version)
-                <li><a href="{{ route('pustaka.detail', $version->id) }}">Revisi {{ $version->revision }} · {{ $version->title }}</a> <x-status-badge :status="$version->document_status" /></li>
+                <li><a href="{{ route('pustaka.detail', $version->id) }}">{{ __('Revisi :revision', ['revision' => $version->revision]) }} · {{ $version->title }}</a> <x-status-badge :status="$version->document_status" /></li>
             @endforeach
         </ul>
     </div></div>

@@ -64,6 +64,11 @@ class SopCatalogTest extends LegacySopTestCase
             ->assertJsonPath('revision', 1)
             ->assertJsonPath('procedure.ops.0.insert', 'Prosedur versi lama')
             ->assertJsonPath('approvals', []);
+        $this->get(route('verifikasi.cek-status-sop', ['q' => 'UNIT-001']))->assertOk()
+            ->assertSee(route('verifikasi.cek-status-sop', ['version' => $current, 'q' => 'UNIT-001']))
+            ->assertSee(route('verifikasi.cek-status-sop', ['version' => $archived, 'q' => 'UNIT-001']));
+        $this->get(route('verifikasi.periksa-pdf', ['version' => $archived]))->assertOk()
+            ->assertSee('data-reference-url="'.$archivedLink.'"', false);
         foreach (['UNIT-001', 'administrasi', 'terdaftar', 'ARCHIVED'] as $search) {
             $this->get(route('pustaka.sop-berlaku', ['q' => $search, 'status' => 'tidak-berlaku']))
                 ->assertOk()->assertSee($archivedLink);

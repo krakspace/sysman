@@ -12,7 +12,7 @@
     <div class="d-flex justify-content-center mt-3">
         <x-button variant="danger" type="submit" aria-haspopup="dialog"
             data-confirm-title="{{ __('Yakin ingin mengembalikan SOP ke Drafter?') }}"
-            data-confirm-detail="{{ isset($simsopAction) ? 'Catatan revisi dikirim ke Drafter.' : 'Versi ini akan diarsipkan dan catatan revisi dikirim ke Drafter.' }}"
-            data-confirm-label="Ya, kembalikan" data-confirm-variant="danger">{{ __('Kembalikan ke Drafter') }}</x-button>
+            data-confirm-detail="{{ __(isset($simsopAction) ? 'Catatan revisi dikirim ke Drafter.' : 'Versi ini akan diarsipkan dan catatan revisi dikirim ke Drafter.') }}"
+            data-confirm-label="{{ __('Ya, kembalikan') }}" data-confirm-variant="danger">{{ __('Kembalikan ke Drafter') }}</x-button>
     </div>
 </form>

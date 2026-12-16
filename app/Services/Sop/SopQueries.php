@@ -46,9 +46,14 @@ class SopQueries
 
     public function library(Request $request, bool $active): Builder
     {
+        return $this->legacyLibrary($request, $active ? ['ACTIVE'] : ['ARCHIVED', 'EXPIRED', 'REVOKED']);
+    }
+
+    /** @param list<string> $statuses */
+    private function legacyLibrary(Request $request, array $statuses): Builder
+    {
         $query = DB::table('sop_versions as v')->join('sops as s', 's.id', '=', 'v.sop_id')
-            ->whereNotNull('v.published_at')
-            ->whereIn('v.document_status', $active ? ['ACTIVE'] : ['ARCHIVED', 'EXPIRED', 'REVOKED']);
+            ->whereNotNull('v.published_at')->whereIn('v.document_status', $statuses);
 
         if (! EnsureSuperAdmin::allows($request)) {
             $query->where(function (Builder $query) use ($request): void {
@@ -69,6 +74,19 @@ class SopQueries
         }
 
         return $query;
+    }
+
+    public function verificationLibrary(Request $request): Builder
+    {
+        $documents = self::usesSimsop()
+            ? $this->simsopLibrary($request, [true, false])->select([
+                's.id', 's.title', 's.code as number', 's.revision_number as revision', 'state.document_status', 'state.effective_date',
+            ])
+            : $this->legacyLibrary($request, $this->allowedLibraryStatuses($request, [true, false]))->select([
+                'v.id', 'v.title', 's.number', 'v.revision', 'v.document_status', 'v.effective_date',
+            ]);
+
+        return DB::query()->fromSub($documents, 'published_sops');
     }
 
     public function master(Request $request): Builder
@@ -142,6 +160,21 @@ class SopQueries
     /** @param list<bool> $filters */
     public function simsopLibrary(Request $request, array $filters): Builder
     {
+        $query = $this->simsopRows()->whereNotNull('state.published_at')
+            ->whereIn('state.document_status', $this->allowedLibraryStatuses($request, $filters));
+        if (! EnsureSuperAdmin::allows($request)) {
+            $this->scopeSimsopSummary($query, $request->user('web'), published: true);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @param  list<bool>  $filters
+     * @return list<string>
+     */
+    private function allowedLibraryStatuses(Request $request, array $filters): array
+    {
         $statuses = [];
         foreach ($filters as $active) {
             if (EnsurePageAccess::allowsLibraryFilter($request, $active)) {
@@ -149,12 +182,7 @@ class SopQueries
             }
         }
 
-        $query = $this->simsopRows()->whereNotNull('state.published_at')->whereIn('state.document_status', $statuses);
-        if (! EnsureSuperAdmin::allows($request)) {
-            $this->scopeSimsopSummary($query, $request->user('web'), published: true);
-        }
-
-        return $query;
+        return $statuses;
     }
 
     public function simsopPending(Request $request): Builder

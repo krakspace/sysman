@@ -125,7 +125,8 @@ function svgNode(tag,attrs) {
   return node;
 }
 function renderSheet(page) {
-  const svg=svgNode("svg",{viewBox:"0 0 612 792",role:"img","aria-label":"Pratinjau SOP halaman "+page.pageLine.str});
+  const label = window.appText?.("Pratinjau SOP halaman :page", { page: page.pageLine.str }) ?? "Pratinjau SOP halaman " + page.pageLine.str;
+  const svg=svgNode("svg",{viewBox:"0 0 612 792",role:"img","aria-label":label});
   for(const c of page.cells) {
     svg.append(svgNode("rect",{x:c.left,y:c.t,width:c.w,height:c.h,fill:"white",stroke:"#202020","stroke-width":.65}));
     for(const a of c.items) {

@@ -31,7 +31,7 @@
             @class(['nav-link text-nowrap flex-shrink-0', 'active' => $selectedTab === $tab])
             data-bs-toggle="tab" data-bs-target="#workspace-panel-{{ $tab }}"
             aria-selected="{{ $selectedTab === $tab ? 'true' : 'false' }}"
-            @if ($selectedTab !== $tab) tabindex="-1" @endif>{{ $label }}</button>
+            @if ($selectedTab !== $tab) tabindex="-1" @endif>{{ __($label) }}</button>
     @endforeach
 </div>
 
@@ -41,7 +41,7 @@
         role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
         @if ($revision && $document->workflow_status === 'NEEDS_REVISION')
             <div class="alert alert-warning">
-                <strong>Catatan revisi dari {{ $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer' }} {{ $revision->position ?? '' }}</strong>
+                <strong>{{ __('Catatan revisi dari :role', ['role' => $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer']) }} {{ $revision->position ?? '' }}</strong>
                 <p class="mb-0 text-break">{{ $revision->note }}</p>
             </div>
         @endif
@@ -79,7 +79,7 @@
                     @php($label = $field === 'reviewer_id' ? 'Reviewer' : 'Establisher')
                     <label class="form-label" for="simsop-{{ $field }}">{{ $label }}</label>
                     <select class="form-select mb-3" id="simsop-{{ $field }}" name="{{ $field }}" required>
-                        <option value="">Pilih {{ $label }}</option>
+                        <option value="">{{ __('Pilih :role', ['role' => $label]) }}</option>
                         @foreach ($candidates as $candidate)
                             <option value="{{ $candidate->id }}">{{ $candidate->name }}</option>
                         @endforeach
