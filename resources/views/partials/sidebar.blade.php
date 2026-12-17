@@ -1,6 +1,7 @@
 @php
     $currentRoute = request()->route()?->getName();
     $sidebarUser = Auth::guard('web')->user();
+    $pageAccess = \App\Http\Middleware\EnsurePageAccess::class;
     $sectionIcons = [
         'Pengelolaan SOP' => 'M4 7V4h6l2 2h8v14H4V7Zm0 2h16',
         'Pustaka SOP' => 'M4 4h5v16H4zm5 0h5v16H9zm5 2 4.5-1.5L22 19l-4.5 1.5L14 6Z',
@@ -25,9 +26,12 @@
                 @foreach (config('sidebar') as $sectionLabel => $items)
                     @php
                         if ($sidebarUser) {
-                            $items = array_filter($items, fn ($page) => $page === 'admin.users.index'
-                                ? \App\Http\Middleware\EnsureSuperAdmin::allows(request())
-                                : \App\Http\Middleware\EnsurePageAccess::allows(request(), $page));
+                            $items = array_filter($items, fn ($page) => match ($page) {
+                                'admin.users.index' => \App\Http\Middleware\EnsureSuperAdmin::allows(request()),
+                                $pageAccess::SOP_LIBRARY => $pageAccess::allows(request(), $page)
+                                    || $pageAccess::allows(request(), $pageAccess::SOP_MASTER_LIST),
+                                default => $pageAccess::allows(request(), $page),
+                            });
                         }
                         $sectionIsActive = in_array($currentRoute, $items, true)
                             || (in_array('admin.users.index', $items, true) && request()->routeIs('admin.users.*', 'admin.roles.*'));

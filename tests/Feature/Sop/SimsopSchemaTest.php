@@ -248,7 +248,7 @@ class SimsopSchemaTest extends TestCase
                 ->assertDontSee('id="verifyPdf"', false);
         }
         $this->get(route($status, ['q' => 'SOP-PRIVAT']))->assertOk()->assertDontSeeText('SOP Privat Unit Lain');
-        $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('Tersedia')
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'master-list']))->assertOk()->assertSeeText('Tersedia')
             ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('Revisi Laboratorium')->assertDontSeeText('SOP Privat Unit Lain');
 
         foreach ([101 => 'established', 102 => 'initial', 103 => 'established'] as $sopId => $action) {
@@ -277,11 +277,23 @@ class SimsopSchemaTest extends TestCase
             ['sop_id' => 101, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => now()],
             ['sop_id' => 102, 'workflow_status' => 'IN_REVIEW', 'document_status' => null, 'published_at' => null],
         ]);
-        $index = route('pustaka.master-list');
+        $library = route(EnsurePageAccess::SOP_LIBRARY);
+        $index = route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'master-list']);
+        $legacy = route(EnsurePageAccess::SOP_MASTER_LIST);
         $store = route('sop.master.store');
         $data = ['title' => 'Acuan audit', 'organization_id' => 'QA', 'sop_id' => 102];
 
-        $this->get($index)->assertOk()->assertSeeHtml('data-bs-target="#master-create-modal"');
+        $catalog = $this->get($library)->assertOk()->assertDontSee($index);
+        $catalogPage = HTMLDocument::createFromString($catalog->getContent(), LIBXML_NOERROR);
+        $this->assertSame($library, $catalogPage->querySelector('nav[aria-label="Pustaka SOP"] a[aria-current="page"]')?->getAttribute('href'));
+        $this->assertNull($catalogPage->querySelector('#sidebar-nav a[href="'.$legacy.'"]'));
+        $this->get(route(EnsurePageAccess::SOP_MASTER_LIST, ['acuan' => 2]))
+            ->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY, ['acuan' => 2, 'tab' => 'master-list']));
+
+        $master = $this->get($index)->assertOk();
+        $masterPage = HTMLDocument::createFromString($master->getContent(), LIBXML_NOERROR);
+        $this->assertSame($library, $masterPage->querySelector('nav[aria-label="Pustaka SOP"] a')?->getAttribute('href'));
+        $this->assertNotNull($masterPage->querySelector('section[aria-labelledby="master-references-heading"] > header button[data-bs-target="#master-create-modal"]'));
         $this->from($index)->post($store, [...$data, 'organization_id' => 'ICT'])
             ->assertRedirect($index)->assertSessionHasErrors('sop_id', errorBag: 'master-create');
         $this->post($store, $data)->assertRedirect($index);
@@ -305,6 +317,9 @@ class SimsopSchemaTest extends TestCase
 
         $this->actingAs($viewer)->get($index)->assertOk()->assertSeeText('Acuan audit diperbarui')
             ->assertDontSeeHtml('data-bs-target="#master-create-modal"');
+        $this->get($library)->assertOk()->assertSeeText('Acuan audit diperbarui')
+            ->assertDontSee('data-library-filter=', false);
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'dokumen']))->assertForbidden();
         $this->delete($delete)->assertForbidden();
         $this->actingAs($foreign)->get($index)->assertOk()->assertDontSeeText('Acuan audit diperbarui');
 

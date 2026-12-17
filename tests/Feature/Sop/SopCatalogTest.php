@@ -137,6 +137,7 @@ class SopCatalogTest extends LegacySopTestCase
         $this->get(route(EnsurePageAccess::SOP_LIBRARY))->assertOk()
             ->assertSee('data-library-filter="tidak-berlaku"', false);
         $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']))->assertForbidden();
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'master-list']))->assertForbidden();
     }
 
     public function test_review_queue_button_is_hidden_from_submissions(): void

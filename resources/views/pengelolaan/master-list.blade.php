@@ -1,22 +1,7 @@
-@extends('layouts.app')
-@section('title', __('Master List SOP'))
+@extends('pengelolaan.daftar-sop-layout', ['viewingMasterList' => true])
 @php($canManageEntries = \App\Http\Middleware\EnsureSuperAdmin::allows(request()))
 
-@section('breadcrumbs')
-    @include('partials.breadcrumbs', ['breadcrumbs' => [
-        ['label' => 'Beranda', 'route' => 'dashboard'],
-        ['label' => 'Pustaka SOP'],
-        ['label' => 'Master List SOP'],
-    ]])
-@endsection
-@if (($usesSimsop ?? false) && $canManageEntries)
-    @section('page-actions')
-        <x-action-button variant="primary" icon="plus" label="Tambah acuan SOP" :icon-only="false"
-            data-bs-toggle="modal" data-bs-target="#master-create-modal" aria-haspopup="dialog" aria-controls="master-create-modal" />
-    @endsection
-@endif
-
-@section('content')
+@section('library-content')
     @if ($usesSimsop ?? false)
         @include('partials.sop.master-list')
     @else

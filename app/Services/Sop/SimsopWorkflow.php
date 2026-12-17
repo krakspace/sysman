@@ -267,21 +267,18 @@ final class SimsopWorkflow
 
     private function nextNumber(stdClass $document): string
     {
-        $prefix = SopVersionWorkflow::numberPrefix($document->organization_code ?: (string) $document->organization_id);
+        $prefix = SopNumbering::prefix($document->organization_code ?: (string) $document->organization_id);
         if (DB::connection()->getDriverName() === 'pgsql') {
             DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['simsop-number:'.$prefix]);
         }
 
         $last = 0;
         foreach (DB::table('sops')->whereRaw('substr(code, 1, ?) = ?', [strlen($prefix), $prefix])->select('code')->cursor() as $existing) {
-            $suffix = substr($existing->code, strlen($prefix));
-            if (ctype_digit($suffix)) {
-                $last = max($last, (int) $suffix);
-            }
+            $last = max($last, SopNumbering::sequence($existing->code, $prefix) ?? 0);
         }
         abort_if($last === PHP_INT_MAX, 409, 'Rentang nomor SOP sudah habis.');
 
-        return $prefix.str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);
+        return SopNumbering::format($prefix, $last + 1);
     }
 
     private function events(Collection $ids): Collection

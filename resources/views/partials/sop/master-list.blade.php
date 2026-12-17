@@ -3,8 +3,12 @@
 @endif
 
 <section class="card mb-3" aria-labelledby="master-references-heading">
-    <header class="card-header">
+    <header class="card-header d-flex flex-wrap align-items-center gap-2">
         <h2 class="card-title" id="master-references-heading">{{ __('Daftar acuan SOP') }}</h2>
+        @if ($canManageEntries)
+            <x-action-button class="ms-auto" variant="primary" icon="plus" label="Tambah acuan SOP" :icon-only="false"
+                data-bs-toggle="modal" data-bs-target="#master-create-modal" aria-haspopup="dialog" aria-controls="master-create-modal" />
+        @endif
     </header>
     <div class="table-responsive">
         <table class="table table-vcenter card-table" aria-labelledby="master-references-heading">

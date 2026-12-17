@@ -15,6 +15,8 @@ class EnsurePageAccess
 
     public const SOP_LIBRARY = 'pustaka.sop-berlaku';
 
+    public const SOP_MASTER_LIST = 'pustaka.master-list';
+
     public const SOP_LIBRARY_ARCHIVE = 'pustaka.arsip-sop';
 
     public const SOP_LIBRARY_ALL = 'pustaka.seluruh-sop-terbit';
@@ -68,7 +70,7 @@ class EnsurePageAccess
         $groups['Pengelolaan SOP']['Beri keputusan pemeriksaan'] = self::SOP_REVIEW;
         $groups['Pengelolaan SOP']['Dapat ditugaskan untuk penetapan SOP'] = self::SOP_ESTABLISH;
         $groups['Pustaka SOP'] = [
-            'Master List SOP' => 'pustaka.master-list',
+            'Master List SOP' => self::SOP_MASTER_LIST,
             'Lihat SOP berlaku' => self::SOP_LIBRARY,
             'Lihat SOP tidak berlaku' => self::SOP_LIBRARY_ARCHIVE,
         ];

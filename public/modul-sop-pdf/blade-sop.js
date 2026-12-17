@@ -322,6 +322,7 @@
   let feedbackTimer;
   let procedureField = null;
   let quillInstance = null;
+  let setRelatedSelection = null;
   let editingRevision = null;
   let pendingReviewId = null;
   let searchQuery = "";
@@ -480,6 +481,34 @@
     timer = setTimeout(refreshPreview, 120);
   }
 
+  function invitedUnitNames(settings) {
+    const names = new Set();
+    for (const id of settings?.invited_unit_ids ?? []) {
+      if (Object.hasOwn(relatedUnitOptions, id)) names.add(relatedUnitOptions[id]);
+    }
+    return names;
+  }
+
+  function updateDraftUnitSettings(form) {
+    const previous = invitedUnitNames(data.unitSettings);
+    window.SopUnitAccess.sync(form, data.organizationId);
+    data.unitSettings = window.SopUnitAccess.read(form);
+    const invited = invitedUnitNames(data.unitSettings);
+    const added = [...invited].filter(unit => !previous.has(unit));
+    const removed = [...previous].filter(unit => !invited.has(unit));
+    if (!added.length && !removed.length) return false;
+
+    const kept = relatedUnits.fromText(data.related)
+      .filter(unit => unit !== relatedUnits.defaultValue && !removed.includes(unit));
+    const next = [...new Set([...kept, ...added])];
+    const value = next.join("\n") || relatedUnits.defaultValue;
+    if (value === data.related) return false;
+
+    data.related = value;
+    setRelatedSelection?.(relatedUnits.fromText(value));
+    return true;
+  }
+
   function trimProcedureEdges(procedure) {
     const ops = [...procedure.ops];
     const indexes = [...ops.keys()];
@@ -613,6 +642,7 @@
     step = i;
     const section = sections[i];
     relatedUnits?.destroy(form);
+    setRelatedSelection = null;
     form.replaceChildren();
 
     const heading = document.createElement("h3");
@@ -663,7 +693,7 @@
         }
         wrap.append(label, select);
         grid.append(wrap);
-        relatedUnits.enhance(select, value => changed(id, value, select));
+        setRelatedSelection = relatedUnits.enhance(select, value => changed(id, value, select));
         continue;
       }
 
@@ -680,8 +710,7 @@
         select.addEventListener("change", () => {
           data.organizationId = select.value;
           if (form.querySelector("[data-unit-fields]")) {
-            window.SopUnitAccess.sync(form, select.value);
-            data.unitSettings = window.SopUnitAccess.read(form);
+            updateDraftUnitSettings(form);
           }
           changed("unit", organizationOptions[select.value] || "", select);
         });
@@ -723,9 +752,9 @@
       grid.append(settings);
       window.SopUnitAccess.restore(form, data.unitSettings, data.organizationId);
       settings.addEventListener("change", () => {
-        window.SopUnitAccess.sync(form, data.organizationId);
-        data.unitSettings = window.SopUnitAccess.read(form);
+        const relatedChanged = updateDraftUnitSettings(form);
         persistActiveEdit();
+        if (relatedChanged) refreshPreview();
       });
     }
 
@@ -791,6 +820,12 @@
     if (pageMode === "draft") showDraftEditor("Edit draf SOP", record.id);
     activeRecordId = record.id;
     data = structuredClone(record.data);
+    if (pageMode === "draft") {
+      const invited = invitedUnitNames(data.unitSettings);
+      if (invited.size && relatedUnits.fromText(data.related).every(unit => unit === relatedUnits.defaultValue)) {
+        data.related = [...invited].join("\n");
+      }
+    }
     data.organization = ORG_NAME;
     data.revision = normalizeRevision(data.revision);
     pageIndex = 0;
@@ -1060,9 +1095,9 @@
 
     submissionForm.addEventListener("change", event => {
       if (!event.target.matches("[data-private-visibility]") && !event.target.closest("[data-unit-fields]")) return;
-      window.SopUnitAccess.sync(submissionForm, data.organizationId);
-      data.unitSettings = window.SopUnitAccess.read(submissionForm);
+      const relatedChanged = updateDraftUnitSettings(submissionForm);
       persistActiveEdit();
+      if (relatedChanged) refreshPreview();
     });
 
     cancel.onclick = () => dialog.close();

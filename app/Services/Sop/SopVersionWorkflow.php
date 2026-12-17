@@ -598,9 +598,7 @@ class SopVersionWorkflow
 
     public static function numberPrefix(string $organization): string
     {
-        $code = strtoupper(Str::slug($organization));
-
-        return 'KM_'.(substr($code, 0, 32) ?: 'UMUM').'_';
+        return SopNumbering::prefix($organization);
     }
 
     public function nextNumber(string $organization): string
@@ -612,15 +610,13 @@ class SopVersionWorkflow
 
         if ($last === 0) {
             foreach (DB::table('sops')->whereRaw('substr(number, 1, ?) = ?', [strlen($prefix), $prefix])->select('number')->cursor() as $existing) {
-                $suffix = substr($existing->number, strlen($prefix));
-                if (ctype_digit($suffix)) {
-                    $last = max($last, (int) $suffix);
-                }
+                $last = max($last, SopNumbering::sequence($existing->number, $prefix) ?? 0);
             }
         }
 
         do {
-            $number = $prefix.str_pad((string) ++$last, 3, '0', STR_PAD_LEFT);
+            abort_if($last === PHP_INT_MAX, 409, 'Rentang nomor SOP sudah habis.');
+            $number = SopNumbering::format($prefix, ++$last);
         } while (DB::table('sops')->where('number', $number)->exists());
 
         $sequence->update(['last_number' => $last]);

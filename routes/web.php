@@ -7,6 +7,7 @@ use App\Http\Controllers\Role\RolePagePermissionController;
 use App\Http\Controllers\Sop\SopApprovalSettingsController;
 use App\Http\Controllers\Sop\SopCatalogController;
 use App\Http\Controllers\Sop\SopMasterController;
+use App\Http\Controllers\Sop\SopNumberingController;
 use App\Http\Controllers\Sop\SopReviewController;
 use App\Http\Controllers\Sop\SopSubmissionController;
 use App\Http\Controllers\Sop\SopUploadController;
@@ -60,11 +61,13 @@ Route::middleware('auth:web')->group(function () {
 });
 
 Route::middleware('page-access')->group(function () {
+    Route::get('/administrasi/aturan-penomoran', SopNumberingController::class)->name('administrasi.aturan-penomoran');
     Route::get('/pengelolaan/draf-sop', [SopSubmissionController::class, 'draft'])->name('pengelolaan.draf-sop');
     Route::get('/pengelolaan/dalam-pengajuan', [SopSubmissionController::class, 'index'])->name('pengelolaan.dalam-pengajuan');
     Route::get('/pengelolaan/perlu-revisi', fn () => redirect()->route('pengelolaan.dalam-pengajuan'))->name('pengelolaan.perlu-revisi');
-    Route::get('/pustaka/sop-berlaku', [SopCatalogController::class, 'index'])->name(EnsurePageAccess::SOP_LIBRARY);
-    Route::get('/pustaka/master-list', [SopMasterController::class, 'index'])->name('pustaka.master-list');
+    Route::get('/pustaka/master-list', fn () => to_route(EnsurePageAccess::SOP_LIBRARY, [
+        ...request()->only('page', 'acuan', 'unlinked'), 'tab' => 'master-list',
+    ]))->name(EnsurePageAccess::SOP_MASTER_LIST);
     Route::get('/verifikasi/cek-status-sop', SopVerificationController::class)->name('verifikasi.cek-status-sop');
     Route::get('/verifikasi/periksa-pdf', SopVerificationController::class)->name('verifikasi.periksa-pdf');
     Route::get('/pustaka/arsip-sop', fn () => redirect()->route(EnsurePageAccess::SOP_LIBRARY, [
@@ -76,6 +79,8 @@ Route::middleware('page-access')->group(function () {
 });
 
 Route::middleware('auth:web')->group(function () {
+    Route::get('/pustaka/sop-berlaku', [SopCatalogController::class, 'index'])->name(EnsurePageAccess::SOP_LIBRARY);
+
     Route::prefix('pengelolaan/unggah-sop')
         ->middleware(EnsurePageAccess::class.':pengelolaan.unggah-sop')
         ->controller(SopUploadController::class)->group(function (): void {
@@ -184,11 +189,11 @@ $dedicatedRoutes = [
     'admin.users.index',
     'admin.users.permissions.index',
     'administrasi.rute-persetujuan',
+    'administrasi.aturan-penomoran',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
     'pengelolaan.unggah-sop',
     EnsurePageAccess::SOP_LIBRARY,
-    'pustaka.master-list',
     'verifikasi.cek-status-sop',
     'verifikasi.periksa-pdf',
 ];

@@ -15,6 +15,13 @@
   function enhance(select, onChange = () => {}) {
     const $select = window.jQuery?.fn.select2 ? window.jQuery(select) : null;
     let previous = selectedValues(select);
+
+    const setValues = values => {
+      for (const option of select.options) option.selected = values.includes(option.value);
+      previous = values;
+      $select?.trigger("change.select2");
+    };
+
     const update = () => {
       let values = selectedValues(select);
       if (values.length === 0) {
@@ -23,9 +30,7 @@
         values = previous.includes(defaultValue) ? values.filter(value => value !== defaultValue) : [defaultValue];
       }
 
-      for (const option of select.options) option.selected = values.includes(option.value);
-      $select?.trigger("change.select2");
-      previous = values;
+      setValues(values);
       onChange(values.join("\n"));
     };
 
@@ -39,6 +44,8 @@
     } else {
       select.addEventListener("change", update);
     }
+
+    return setValues;
   }
 
   function mount(container) {

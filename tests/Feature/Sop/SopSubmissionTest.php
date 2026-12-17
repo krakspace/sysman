@@ -162,12 +162,13 @@ class SopSubmissionTest extends LegacySopTestCase
             ->assertSee('id="sopActionConfirmation"', false);
 
         $this->authenticateSuperAdmin();
-        $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('SOP ditetapkan yang belum ditautkan ke acuan')
+        $masterList = route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'master-list']);
+        $this->get($masterList)->assertOk()->assertSeeText('SOP ditetapkan yang belum ditautkan ke acuan')
             ->assertSeeText('Prosedur Disunting')->assertDontSeeText('Organisasi belum diisi');
         $this->post(route('sop.master.store'), ['title' => 'Acuan SOP tanpa organisasi', 'sop_id' => $version->sop_id])
-            ->assertRedirect(route('pustaka.master-list'));
+            ->assertRedirect($masterList);
         $this->assertDatabaseHas('sop_master_entries', ['sop_id' => $version->sop_id, 'organization_id' => '']);
-        $this->get(route('pustaka.master-list'))->assertOk()->assertSeeText('Tersedia');
+        $this->get($masterList)->assertOk()->assertSeeText('Tersedia');
 
         $libraryViewer = $this->member('Pembaca Pustaka', EnsurePageAccess::SOP_LIBRARY);
         $this->actingAs($libraryViewer)->get($library)->assertOk()->assertSeeText('Prosedur Disunting');

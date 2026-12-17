@@ -172,7 +172,7 @@ class SopDatabaseWorkflowTest extends LegacySopTestCase
         DB::table('sop_versions')->where('id', $activeVersion)->update(['review_date' => today()->addDays(21)->toDateString()]);
         [$pending] = $this->document($lab, 'DRAFT');
         [$foreign, $foreignVersion] = $this->document($other, 'ESTABLISHED', 'ACTIVE');
-        $entries = route('pustaka.master-list');
+        $entries = route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'master-list']);
         $store = route('sop.master.store');
         $this->authenticateSuperAdmin();
 

@@ -1,13 +1,6 @@
-@extends('layouts.app')
-@section('title', __('Daftar SOP'))
-@section('breadcrumbs')
-    @include('partials.breadcrumbs', ['breadcrumbs' => [
-        ['label' => 'Beranda', 'route' => 'dashboard'],
-        ['label' => 'Pustaka SOP'],
-        ['label' => 'Daftar SOP'],
-    ]])
-@endsection
-@section('content')
+@extends('pengelolaan.daftar-sop-layout')
+
+@section('library-content')
     @include('partials.sop.assets')
     <div id="sop-module-root" class="card sop-module" data-page-mode="published-pdf"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
