@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\User\SaveUserRequest;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -29,7 +31,11 @@ class UserController extends Controller
 
     public function store(SaveUserRequest $request): RedirectResponse
     {
-        User::create($request->validated());
+        try {
+            User::create([...$request->validated(), 'is_active' => true, 'password' => Str::password()]);
+        } catch (UniqueConstraintViolationException $exception) {
+            $request->reportDuplicate($exception);
+        }
 
         return redirect()->route('admin.users.index')->with('status', 'Pengguna berhasil ditambahkan.');
     }
@@ -56,24 +62,31 @@ class UserController extends Controller
         unset($attributes['role_ids']);
         $editingOwnAccount = $user->is($request->user('web'));
 
-        DB::transaction(function () use ($user, $attributes, $roleIds, $editingOwnAccount) {
-            $user = User::query()->lockForUpdate()->findOrFail($user->getKey());
-            $user->update($attributes);
+        try {
+            DB::transaction(function () use ($user, $attributes, $roleIds, $editingOwnAccount): void {
+                $user = User::query()->lockForUpdate()->findOrFail($user->getKey());
+                if (! $user->isAdministrator()) {
+                    unset($attributes['password']);
+                }
+                $user->update($attributes);
 
-            if ($roleIds === null) {
-                return;
-            }
+                if ($roleIds === null) {
+                    return;
+                }
 
-            $roles = Role::where('guard_name', 'web')->whereKey(array_values($roleIds))->get();
-            if ($roles->count() !== count($roleIds)) {
-                throw ValidationException::withMessages(['role_ids' => __('Pilih peran yang tersedia untuk akun utama.')]);
-            }
-            if ($editingOwnAccount && $roles->whereIn('name', User::ADMIN_ROLES)->isEmpty()) {
-                throw ValidationException::withMessages(['role_ids' => __('Peran Super Admin harus tetap terpasang pada akun yang sedang digunakan.')]);
-            }
+                $roles = Role::where('guard_name', 'web')->whereKey(array_values($roleIds))->get();
+                if ($roles->count() !== count($roleIds)) {
+                    throw ValidationException::withMessages(['role_ids' => __('Pilih peran yang tersedia untuk akun utama.')]);
+                }
+                if ($editingOwnAccount && $roles->whereIn('name', User::ADMIN_ROLES)->isEmpty()) {
+                    throw ValidationException::withMessages(['role_ids' => __('Peran Super Admin harus tetap terpasang pada akun yang sedang digunakan.')]);
+                }
 
-            $user->syncRoles($roles->merge($user->roles->where('guard_name', '!=', 'web')));
-        });
+                $user->syncRoles($roles->merge($user->roles->where('guard_name', '!=', 'web')));
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $request->reportDuplicate($exception);
+        }
 
         return redirect()->route('admin.users.index')->with('status', 'Pengguna berhasil diperbarui.');
     }

@@ -31,11 +31,11 @@
                 @if ($account->is_active && Route::has(['sop.notifications.index', 'sop.notifications.toasts', 'sop.notifications.read']))
                     @include('partials.sop-notifications')
                 @endif
-                <div class="app-account-identity d-flex align-items-center gap-2" title="{{ $account->name }}">
+                <div class="app-account-identity d-flex align-items-center gap-2">
                     <span class="avatar avatar-sm bg-primary-lt flex-shrink-0">
                         @include('partials.icon', ['path' => 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2'])
                     </span>
-                    <span class="d-none d-sm-block text-truncate">{{ $account->name }}</span>
+                    <span class="d-none d-sm-block app-truncated-text" data-truncated-text>{{ $account->name }}</span>
                 </div>
             @else
                 <x-button variant="primary" :href="route('account.login')" class="flex-shrink-0">{{ __('Masuk') }}</x-button>

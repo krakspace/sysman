@@ -4,6 +4,7 @@ namespace App\Http\Requests\User;
 
 use App\Models\User;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,6 +17,16 @@ class SaveUserRequest extends FormRequest
         }
 
         parent::failedValidation($validator);
+    }
+
+    public function reportDuplicate(UniqueConstraintViolationException $exception): never
+    {
+        $validator = $this->getValidatorInstance();
+        if ($validator->fails()) {
+            $this->failedValidation($validator);
+        }
+
+        throw $exception;
     }
 
     /**
@@ -38,18 +49,21 @@ class SaveUserRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', $username],
             'email' => ['required', 'email', 'max:255', $email],
-            'password' => [$user ? 'nullable' : 'required', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
-            'is_active' => ['required', 'boolean'],
+            'password' => [Rule::excludeIf(! $user?->isAdministrator()), 'nullable', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
+            'is_active' => [Rule::excludeIf(! $user), 'required', 'boolean'],
             'role_ids' => [Rule::excludeIf(! $user), 'sometimes', 'array', 'list'],
-            'role_ids.*' => ['nullable', 'uuid', 'distinct'],
+            'role_ids.*' => ['nullable', 'uuid', 'distinct:ignore_case'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'password.regex' => 'Kata sandi maksimal 72 byte dan tidak boleh memuat karakter NUL.',
-            'role_ids.*' => 'Pilihan peran tidak valid.',
+            'username.unique' => __('Username ini sudah terdaftar.'),
+            'email.unique' => __('Email ini sudah terdaftar.'),
+            'password.regex' => __('Kata sandi maksimal 72 byte dan tidak boleh memuat karakter NUL.'),
+            'role_ids.*.distinct' => __('Peran yang sama sudah dipilih.'),
+            'role_ids.*' => __('Pilihan peran tidak valid.'),
         ];
     }
 

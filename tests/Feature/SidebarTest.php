@@ -107,6 +107,7 @@ class SidebarTest extends TestCase
             'method="post" action="'.route('account.logout').'"',
             'data-confirm-title="Keluar dari akun?"',
             'data-confirm-label="Keluar" data-confirm-variant="danger" data-confirm-icon="warning"',
+            'data-logout-countdown="3"',
             'name="_token"',
             'Keluar',
             '</aside>',

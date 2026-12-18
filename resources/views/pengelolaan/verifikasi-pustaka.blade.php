@@ -23,7 +23,7 @@
     @if ($document)
         <section class="card mb-3" aria-labelledby="verificationDocument">
             <div class="card-header d-flex flex-wrap gap-2 justify-content-between">
-                <h2 id="verificationDocument" class="card-title">{{ $document->title ?? __('SOP tanpa judul') }}</h2>
+                <h2 id="verificationDocument" class="card-title text-break">{{ $document->title ?? __('SOP tanpa judul') }}</h2>
                 <x-status-badge :status="$document->document_status" />
             </div>
             <div class="card-body">
@@ -69,7 +69,9 @@
                     <tbody>
                         @forelse ($documents as $versionRow)
                             <tr>
-                                <th scope="row"><a href="{{ route($verificationRoute, ['version' => $versionRow->id, 'q' => $search ?: null]) }}">{{ $versionRow->title ?? __('SOP tanpa judul') }}</a></th>
+                                <th scope="row">
+                                    <a class="app-truncated-text" data-truncated-text href="{{ route($verificationRoute, ['version' => $versionRow->id, 'q' => $search ?: null]) }}">{{ $versionRow->title ?? __('SOP tanpa judul') }}</a>
+                                </th>
                                 <td>{{ $versionRow->number ?: '—' }}</td>
                                 <td>{{ $versionRow->revision }}</td>
                                 <td><x-status-badge :status="$versionRow->document_status" /></td>

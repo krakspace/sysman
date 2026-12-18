@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\LoginCaptcha;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -28,12 +28,14 @@ class AccountSessionController extends Controller
 
     public function store(Request $request, LoginCaptcha $captcha): RedirectResponse
     {
+        $identityField = $request->missing('identity') && $request->has('email') ? 'email' : 'identity';
         $validated = $request->validate([
-            'email' => ['required', 'email'],
+            $identityField => ['required', 'string', 'max:255', ...($identityField === 'email' ? ['email'] : [])],
             'password' => ['required', 'string'],
             'captcha_id' => ['required', 'string', 'size:32', 'alpha_num:ascii'],
             'captcha' => ['required', 'string', 'size:6', 'alpha_num:ascii'],
         ], [
+            'identity.required' => __('Masukkan NIK, username, atau email.'),
             'email.required' => __('Masukkan alamat email.'),
             'email.email' => __('Masukkan alamat email yang valid.'),
             'password.required' => __('Masukkan kata sandi.'),
@@ -47,15 +49,28 @@ class AccountSessionController extends Controller
             throw ValidationException::withMessages(['captcha' => __('Kode CAPTCHA salah atau sudah kedaluwarsa. Masukkan kode pada gambar baru.')]);
         }
 
-        $credentials = Arr::only($validated, ['email', 'password']) + ['is_active' => true];
+        $identity = $validated[$identityField];
+        $credentials = $identityField === 'email'
+            ? ['email' => $identity]
+            : ['id' => $this->findAccountId($identity)];
 
-        if (Auth::guard('web')->attempt($credentials)) {
+        if (Auth::guard('web')->attempt($credentials + ['password' => $validated['password'], 'is_active' => true])) {
             $request->session()->forget(UserImpersonationController::SESSION_KEY);
 
             return redirect()->intended(route('dashboard'));
         }
 
-        throw ValidationException::withMessages(['email' => __('Email atau kata sandi tidak cocok dengan akun aktif.')]);
+        throw ValidationException::withMessages([$identityField => $identityField === 'email'
+            ? __('Email atau kata sandi tidak cocok dengan akun aktif.')
+            : __('Identitas atau kata sandi tidak cocok dengan akun aktif.')]);
+    }
+
+    private function findAccountId(string $identity): ?string
+    {
+        $matches = User::query()->where('username', $identity)->orWhere('employee_code', $identity)
+            ->orWhere('email', $identity)->limit(2)->pluck('id');
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     public function destroy(Request $request): RedirectResponse

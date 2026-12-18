@@ -22,7 +22,7 @@
     </search>
 
     @if ($errors->has('pages') || $errors->has('pages.*'))
-        <p class="alert alert-danger mx-3 mt-3" role="alert" data-matrix-validation-error>{{ __('Pilihan halaman tidak valid.') }}</p>
+        <p class="alert alert-danger mx-3 mt-3" role="alert" data-matrix-validation-error>{{ $errors->first('pages') ?: $errors->first('pages.*') }}</p>
     @endif
 
     <form method="post" action="{{ route('admin.users.permissions.update', $role) }}" aria-labelledby="permissions-heading" data-matrix-form>

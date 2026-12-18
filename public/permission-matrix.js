@@ -196,11 +196,15 @@
                 signal: pageSignal,
             });
             if (!response.ok) {
+                if (response.status === 422) {
+                    const { errors } = await response.json();
+                    showFeedback(Object.values(errors ?? {}).flat()[0] ?? 'Pilihan halaman tidak valid.', true);
+                    return;
+                }
                 const error = {
                     401: 'Sesi berakhir. Masuk kembali untuk menyimpan izin.',
                     403: 'Anda tidak memiliki akses untuk mengubah izin ini.',
                     419: 'Sesi berakhir. Muat ulang halaman sebelum menyimpan lagi.',
-                    422: 'Pilihan halaman tidak valid.',
                 }[response.status] ?? failure;
                 showFeedback(error, true);
                 return;

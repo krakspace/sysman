@@ -72,10 +72,10 @@
                                         @endunless
                                     </div>
                                 </td>
-                                <th scope="row">{{ $account->name }}</th>
-                                <td>{{ $account->username }}</td>
-                                <td>{{ $account->email }}</td>
-                                <td>{{ $account->isAdministrator() ? 'Admin' : ($account->getRoleNames()->implode(', ') ?: 'User') }}</td>
+                                <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $account->name }}</span></th>
+                                <td><span class="app-truncated-text" data-truncated-text>{{ $account->username }}</span></td>
+                                <td><span class="app-truncated-text" data-truncated-text>{{ $account->email }}</span></td>
+                                <td><span class="app-truncated-text" data-truncated-text>{{ $account->isAdministrator() ? 'Admin' : ($account->getRoleNames()->implode(', ') ?: 'User') }}</span></td>
                                 <td><x-status-badge :tone="$account->is_active ? 'success' : 'neutral'">{{ $account->is_active ? __('Aktif') : __('Nonaktif') }}</x-status-badge></td>
                             </tr>
                         @empty

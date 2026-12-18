@@ -660,5 +660,17 @@
     "Urutan nomor per unit": "Number sequences by unit",
     "Kode unit": "Unit code",
     "Belum ada unit kerja.": "No work units available.",
-    "Umum": "General"
+    "Umum": "General",
+    "Username ini sudah terdaftar.": "This username is already registered.",
+    "Email ini sudah terdaftar.": "This email address is already registered.",
+    "Peran yang sama sudah dipilih.": "This role has already been selected.",
+    "Pilihan peran tidak valid.": "The role selection is invalid.",
+    "Izin yang sama sudah dipilih.": "This permission has already been selected.",
+    "Pilihan izin ini sudah tersimpan.": "These permissions are already saved.",
+    "NIK, username, atau email": "Employee ID, username, or email",
+    "Masukkan NIK, username, atau email.": "Enter an employee ID, username, or email address.",
+    "Identitas atau kata sandi tidak cocok dengan akun aktif.": "The sign-in details do not match an active account.",
+    "Anda sudah masuk.": "You are already signed in.",
+    "Sedang keluar": "Signing out",
+    "Anda akan keluar dalam :seconds detik.": "Signing out in :seconds seconds."
 }

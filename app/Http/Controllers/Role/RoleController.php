@@ -32,7 +32,7 @@ class RoleController extends Controller
 
         $role = Role::query()->firstOrCreate(['name' => $validated['name'], 'guard_name' => 'web']);
         if (! $role->wasRecentlyCreated) {
-            throw ValidationException::withMessages(['name' => 'Peran dengan nama ini sudah ada.']);
+            throw ValidationException::withMessages(['name' => __('Peran dengan nama ini sudah ada.')]);
         }
 
         return $this->returnToList($request, $role)
@@ -48,7 +48,7 @@ class RoleController extends Controller
                 Rule::unique(Role::class, 'name')->where('guard_name', 'web')->ignore($role)],
         ], [
             'name.not_in' => 'Nama ini digunakan untuk peran bawaan.',
-            'name.unique' => 'Peran dengan nama ini sudah ada.',
+            'name.unique' => __('Peran dengan nama ini sudah ada.'),
         ]);
 
         try {
@@ -58,7 +58,7 @@ class RoleController extends Controller
                 $role->update(['name' => $validated['name']]);
             });
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['name' => 'Peran dengan nama ini sudah ada.']);
+            throw ValidationException::withMessages(['name' => __('Peran dengan nama ini sudah ada.')]);
         }
 
         return $this->returnToList($request, $role)

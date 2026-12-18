@@ -21,7 +21,7 @@
                 <div class="col-lg">
                     <div class="container-tight">
                         <header class="text-center mb-4">
-                            <img class="auth-brand-mark object-fit-cover d-block mx-auto mb-2" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" width="56" height="60" alt="">
+                            <img class="auth-brand-mark d-block mx-auto mb-2" src="{{ asset('modul-sop-pdf/assets/ihc.png') }}" width="158" height="66" alt="">
                             <p class="fw-semibold mb-0">{{ __('Sistem Manajemen SOP') }}</p>
                             <p class="text-secondary mb-0">{{ __('Rumah Sakit Krakatau Medika') }}</p>
                         </header>
@@ -30,16 +30,23 @@
                             <div class="card-body">
                                 <h1 id="login-title" class="h2 text-center mb-4">{{ __('Masuk ke akun') }}</h1>
 
+                                @auth('web')
+                                    <div class="alert alert-info" role="status">
+                                        {{ __('Anda sudah masuk.') }} <a href="{{ route('dashboard') }}" class="alert-link">{{ __('Beranda') }}</a>
+                                    </div>
+                                @endauth
+
                                 <form action="{{ route('account.login.store') }}" method="post">
                                     @csrf
+                                    @php($identityError = $errors->first('identity') ?: $errors->first('email'))
                                     <div class="mb-3">
-                                        <label for="email" class="form-label">{{ __('Email') }}</label>
-                                        <input class="form-control @error('email') is-invalid @enderror" type="email" id="email" name="email"
-                                            value="{{ old('email') }}" autocomplete="username" placeholder="nama@perusahaan.com" required
-                                            @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
-                                        @error('email')
-                                            <div id="email-error" class="invalid-feedback" role="alert">{{ $message }}</div>
-                                        @enderror
+                                        <label for="identity" class="form-label">{{ __('NIK, username, atau email') }}</label>
+                                        <input @class(['form-control', 'is-invalid' => $identityError]) type="text" id="identity" name="identity"
+                                            value="{{ old('identity', old('email')) }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="255" required
+                                            @if ($identityError) aria-invalid="true" aria-describedby="identity-error" @endif>
+                                        @if ($identityError)
+                                            <div id="identity-error" class="invalid-feedback" role="alert">{{ $identityError }}</div>
+                                        @endif
                                     </div>
 
                                     <div class="mb-4">

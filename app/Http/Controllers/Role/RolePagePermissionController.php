@@ -78,10 +78,13 @@ class RolePagePermissionController extends Controller
         $validated = $request->validate([
             'pages' => ['sometimes', 'array', 'list'],
             'pages.*' => ['required', 'string', 'distinct', Rule::in($pages)],
+        ], [
+            'pages.*.distinct' => __('Izin yang sama sudah dipilih.'),
         ]);
 
-        DB::transaction(function () use ($role, $pages, $validated) {
+        $changed = DB::transaction(function () use ($role, $pages, $validated): bool {
             $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
+            abort_unless($role->guard_name === 'web' && ! in_array($role->name, User::ADMIN_ROLES, true), 403);
             $managedPermissions = array_map(EnsurePageAccess::permission(...), [...$pages, EnsurePageAccess::SOP_LIBRARY_ALL]);
             $permissions = $role->permissions->reject(fn (Permission $permission): bool => $permission->guard_name === 'web'
                 && in_array($permission->name, $managedPermissions, true));
@@ -93,10 +96,16 @@ class RolePagePermissionController extends Controller
                 ]));
             }
 
+            if ($permissions->diff($role->permissions)->isEmpty() && $role->permissions->diff($permissions)->isEmpty()) {
+                return false;
+            }
+
             $role->syncPermissions($permissions);
+
+            return true;
         });
 
-        $message = 'Izin akses peran berhasil diperbarui.';
+        $message = $changed ? 'Izin akses peran berhasil diperbarui.' : 'Pilihan izin ini sudah tersimpan.';
 
         return $request->expectsJson()
             ? response()->json(['message' => $message])

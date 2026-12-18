@@ -205,8 +205,9 @@ class SimsopSchemaTest extends TestCase
         }
         $user->assignRole($role);
 
+        $longTitle = 'Prosedur Laboratorium '.str_repeat('W', 100);
         $sops = [
-            ['id' => 101, 'title' => 'Prosedur Laboratorium', 'code' => 'SOP-LAB', 'revision_number' => 1, 'organization_id' => 10, 'organization_code' => 'LAB', 'procedure' => 'Siapkan sampel.'],
+            ['id' => 101, 'title' => $longTitle, 'code' => 'SOP-LAB', 'revision_number' => 1, 'organization_id' => 10, 'organization_code' => 'LAB', 'procedure' => 'Siapkan sampel.'],
             ['id' => 102, 'title' => 'Revisi Laboratorium', 'code' => 'SOP-LAB', 'revision_number' => 2, 'reference_id' => 101, 'organization_id' => 10],
             ['id' => 103, 'title' => 'SOP Privat Unit Lain', 'code' => 'SOP-PRIVAT', 'organization_id' => 20],
             ['id' => 104, 'title' => 'Arsip Laboratorium', 'code' => 'LAB-ARSIP', 'organization_id' => 10],
@@ -237,8 +238,14 @@ class SimsopSchemaTest extends TestCase
         $status = 'verifikasi.cek-status-sop';
         $verifyPdf = 'verifikasi.periksa-pdf';
         $reference = route('pustaka.detail', 101);
-        $this->get(route($status, ['q' => 'SOP-LAB']))->assertOk()
-            ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('Revisi Laboratorium');
+        foreach ([$status, $verifyPdf] as $verificationPage) {
+            $results = $this->get(route($verificationPage, ['q' => 'SOP-LAB']))->assertOk()
+                ->assertSeeText($longTitle)->assertDontSeeText('Revisi Laboratorium');
+            $html = HTMLDocument::createFromString($results->getContent(), LIBXML_NOERROR);
+            $link = $html->querySelector('table[aria-labelledby="verificationResults"] a.app-truncated-text[data-truncated-text]');
+            $this->assertSame($longTitle, $link?->textContent);
+            $this->assertSame(route($verificationPage, ['version' => 101, 'q' => 'SOP-LAB']), $link?->getAttribute('href'));
+        }
         $this->get(route($status, ['version' => 104]))->assertOk()->assertSeeText('Arsip Laboratorium')
             ->assertSeeText('Diarsipkan')->assertSee(route($verifyPdf, ['version' => 104]));
         $this->get(route($verifyPdf, ['version' => 101]))->assertOk()->assertSeeText('Prosedur Laboratorium')

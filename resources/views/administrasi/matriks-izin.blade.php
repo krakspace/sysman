@@ -35,10 +35,10 @@
                 @forelse ($roles as $role)
                     <li class="d-flex align-items-center gap-2" data-matrix-item="{{ $role->name }}">
                         @include('administrasi.aksi-peran')
-                        <a class="permission-matrix__role d-flex align-items-center gap-2 px-3 py-2 text-break flex-fill"
+                        <a class="permission-matrix__role d-flex align-items-center gap-2 px-3 py-2 flex-fill"
                             href="{{ route('admin.users.permissions.index', ['role' => $role->uuid]) }}" data-app-navigate
-                            data-matrix-role="{{ $role->uuid }}"
-                            @if ($role->is($selectedRole)) aria-current="page" @endif>{{ $role->name }}</a>
+                            data-matrix-role="{{ $role->uuid }}" data-truncated-text
+                            @if ($role->is($selectedRole)) aria-current="page" @endif><span class="app-truncated-text">{{ $role->name }}</span></a>
                     </li>
                 @empty
                     <li class="text-secondary">{{ __('Belum ada peran yang dapat diatur.') }}</li>

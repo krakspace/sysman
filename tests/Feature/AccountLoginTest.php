@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\LoginCaptcha;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class AccountLoginTest extends TestCase
@@ -43,6 +44,42 @@ class AccountLoginTest extends TestCase
         $this->post(route('account.login.store'), $this->credentials($user) + $challenge)
             ->assertSessionHasErrors('captcha');
         $this->assertGuest('web');
+    }
+
+    #[TestWith(['username'])]
+    #[TestWith(['employee_code'])]
+    #[TestWith(['email'])]
+    public function test_sign_in_accepts_the_username_employee_id_or_email(string $field): void
+    {
+        $user = User::factory()->create(['is_active' => true, 'username' => 'pengguna-aktif', 'employee_code' => '001234']);
+        $page = $this->loginPage()->assertSeeText('NIK, username, atau email');
+
+        $this->post(route('account.login.store'), [
+            'identity' => $user->{$field}, 'password' => 'password',
+            'captcha_id' => $page->viewData('captcha')['id'], 'captcha' => self::CODE,
+        ])->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticatedAs($user, 'web');
+    }
+
+    public function test_sign_in_rejects_an_employee_id_that_points_to_multiple_accounts(): void
+    {
+        User::factory()->count(2)->create(['employee_code' => '001234']);
+        $page = $this->loginPage();
+
+        $this->post(route('account.login.store'), [
+            'identity' => '001234', 'password' => 'password',
+            'captcha_id' => $page->viewData('captcha')['id'], 'captcha' => self::CODE,
+        ])->assertSessionHasErrors('identity');
+
+        $this->assertGuest('web');
+    }
+
+    public function test_signed_in_users_see_a_notice_on_the_login_page(): void
+    {
+        $this->actingAs(User::factory()->create(), 'web');
+
+        $this->loginPage()->assertSeeText('Anda sudah masuk.');
     }
 
     public function test_invalid_or_missing_captcha_rejects_correct_credentials(): void

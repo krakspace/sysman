@@ -57,8 +57,9 @@
                                     @endif
                                 </div>
                             </td>
-                            <td><a href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? __('SOP tanpa judul') }}</a></td>
-                            <td>{{ $version->number }}</td><td>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</td>
+                            <td><a class="app-truncated-text" data-truncated-text href="{{ route('pustaka.detail', $version->id) }}">{{ $version->title ?? __('SOP tanpa judul') }}</a></td>
+                            <td>{{ $version->number }}</td>
+                            <td><span class="app-truncated-text" data-truncated-text>{{ ($version->organization_name ?? null) ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</span></td>
                             <td>{{ $version->revision }}</td>
                             <td><x-status-badge :status="$version->document_status" /></td>
                         </tr>

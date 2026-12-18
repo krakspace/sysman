@@ -53,7 +53,7 @@
                                         @include('administrasi.aksi-peran')
                                     @endif
                                 </td>
-                                <th scope="row">{{ $role->name }}</th>
+                                <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $role->name }}</span></th>
                             </tr>
                         @empty
                             <tr><td colspan="2">{{ __('Belum ada peran terdaftar.') }}</td></tr>

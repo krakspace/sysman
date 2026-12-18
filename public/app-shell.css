@@ -201,8 +201,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    inline-size: 2.25rem;
-    block-size: 2.25rem;
+    inline-size: 3.75rem;
+    block-size: 2.75rem;
     background: var(--blue-soft);
     border-radius: .5rem;
 }
@@ -263,10 +263,10 @@
 }
 
 .sidebar-logo {
-    width: 1.55rem;
-    height: 1.55rem;
+    width: 3.25rem;
+    height: auto;
     object-fit: contain;
-    object-position: left center;
+    mix-blend-mode: multiply;
 }
 
 :root[data-bs-theme="dark"] .sidebar-logo-frame {
@@ -274,8 +274,6 @@
 }
 
 :root[data-bs-theme="dark"] .sidebar-logo {
-    width: 100%;
-    height: auto;
     /* Map the PNG's white background to black so screen blending hides it. */
     filter: invert(1) hue-rotate(180deg) brightness(1.45);
     mix-blend-mode: screen;

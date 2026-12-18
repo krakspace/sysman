@@ -43,6 +43,42 @@
 
     window.appConfirm = appConfirm;
 
+    async function waitForLogout(source) {
+        const seconds = Number(source.logoutCountdown);
+        if (!seconds || !window.Swal) return true;
+
+        const message = (remaining) => source.logoutCountdownMessage.replace(':seconds', remaining);
+        let tick;
+        try {
+            const result = await window.Swal.fire({
+                titleText: source.logoutCountdownTitle,
+                text: message(seconds),
+                timer: seconds * 1000,
+                timerProgressBar: true,
+                showConfirmButton: false,
+                showCancelButton: true,
+                cancelButtonText: window.__i18n?.cancelButton || 'Batal',
+                allowOutsideClick: false,
+                theme: getTheme(),
+                customClass: { cancelButton: 'btn btn-secondary' },
+                buttonsStyling: false,
+                didOpen: (popup) => {
+                    const timer = popup.querySelector('.swal2-html-container');
+                    timer.setAttribute('role', 'timer');
+                    tick = setInterval(() => {
+                        const remaining = Math.max(1, Math.ceil(window.Swal.getTimerLeft() / 1000));
+                        const next = message(remaining);
+                        if (timer.textContent !== next) timer.textContent = next;
+                    }, 100);
+                },
+            });
+
+            return result.dismiss === window.Swal.DismissReason.timer;
+        } finally {
+            clearInterval(tick);
+        }
+    }
+
     document.addEventListener('submit', async (event) => {
         const form = event.target;
         if (!(form instanceof HTMLFormElement) || form === replayingForm) {
@@ -71,6 +107,7 @@
                 icon: source.confirmIcon || '',
                 target: form.closest('dialog[open], .modal.show'),
             });
+            if (confirmed) confirmed = await waitForLogout(source);
         } finally {
             confirming = false;
         }

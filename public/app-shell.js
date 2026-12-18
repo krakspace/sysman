@@ -12,6 +12,86 @@
         }
     }
 
+    function mountTruncatedText() {
+        const Tooltip = window.tabler?.Tooltip;
+        if (!Tooltip) return;
+
+        const tooltips = new Map();
+        const observer = new ResizeObserver((entries) => {
+            for (const { target } of entries) {
+                const trigger = target.closest('[data-truncated-text]');
+                const clipped = target.scrollWidth > target.clientWidth;
+                if (trigger.matches('span')) {
+                    if (clipped) trigger.tabIndex = 0;
+                    else trigger.removeAttribute('tabindex');
+                }
+                if (!clipped) tooltips.get(trigger).hide();
+            }
+        });
+
+        const signal = window.appPageSignal;
+        for (const trigger of document.querySelectorAll('[data-truncated-text]')) {
+            const text = trigger.querySelector('.app-truncated-text') ?? trigger;
+            const tooltip = Tooltip.getOrCreateInstance(trigger, {
+                container: document.body,
+                title: () => text.textContent.trim(),
+                customClass: 'app-text-tooltip',
+                trigger: 'manual',
+                animation: false,
+            });
+            let popup;
+            let leaveTimer;
+            const cancelHide = () => clearTimeout(leaveTimer);
+            const hide = () => {
+                cancelHide();
+                tooltip.hide();
+                popup = null;
+            };
+            const show = () => {
+                cancelHide();
+                if (!popup && text.scrollWidth > text.clientWidth) tooltip.show();
+            };
+            const scheduleHide = () => {
+                cancelHide();
+                leaveTimer = setTimeout(() => {
+                    if (!trigger.matches(':hover, :focus-within') && !popup?.matches(':hover')) hide();
+                }, 160);
+            };
+
+            trigger.addEventListener('inserted.bs.tooltip', () => {
+                popup = document.getElementById(trigger.getAttribute('aria-describedby'));
+                if (!popup) return;
+                // Assistive technology already receives the full text from the trigger.
+                popup.setAttribute('aria-hidden', 'true');
+                trigger.removeAttribute('aria-describedby');
+                popup.addEventListener('pointerenter', cancelHide);
+                popup.addEventListener('pointerleave', scheduleHide);
+            }, { signal });
+            trigger.addEventListener('focusin', show, { signal });
+            trigger.addEventListener('focusout', scheduleHide, { signal });
+            trigger.addEventListener('pointerenter', show, { signal });
+            trigger.addEventListener('pointerleave', scheduleHide, { signal });
+            tooltips.set(trigger, { tooltip, hide, isOpen: () => Boolean(popup) });
+            observer.observe(text);
+        }
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            for (const instance of tooltips.values()) {
+                if (!instance.isOpen()) continue;
+                event.preventDefault();
+                instance.hide();
+            }
+        }, { capture: true, signal });
+        signal?.addEventListener('abort', () => {
+            observer.disconnect();
+            for (const instance of tooltips.values()) {
+                instance.hide();
+                instance.tooltip.dispose();
+            }
+        }, { once: true });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         const sidebar = document.getElementById('app-sidebar');
         const toggle = document.getElementById('sidebar-toggle');
@@ -78,5 +158,8 @@
         });
 
         updateSidebar(root.dataset.sidebarOpen === 'true');
+        mountTruncatedText();
     });
+
+    document.addEventListener('app:page-changed', mountTruncatedText);
 })();

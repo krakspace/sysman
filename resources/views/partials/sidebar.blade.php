@@ -67,7 +67,9 @@
             <form class="app-sidebar-logout" method="post" action="{{ route('account.logout') }}" data-app-native
                 data-confirm-title="{{ __('Keluar dari akun?') }}"
                 data-confirm-detail="{{ __('Anda perlu masuk kembali untuk melanjutkan.') }}"
-                data-confirm-label="{{ __('Keluar') }}" data-confirm-variant="danger" data-confirm-icon="warning">
+                data-confirm-label="{{ __('Keluar') }}" data-confirm-variant="danger" data-confirm-icon="warning"
+                data-logout-countdown="3" data-logout-countdown-title="{{ __('Sedang keluar') }}"
+                data-logout-countdown-message="{{ __('Anda akan keluar dalam :seconds detik.') }}">
                 @csrf
                 <x-button type="submit" class="btn-ghost-danger w-100 justify-content-start">
                     @include('partials.icon', ['path' => 'M10 4H5v16h5m4-12 4 4-4 4m4-4H9'])
