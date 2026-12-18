@@ -20,8 +20,8 @@
                 <template data-page-tab-close-icon>
                     @include('partials.icon', ['name' => 'x'])
                 </template>
-                <button class="app-page-tabs__add" type="button" aria-label="{{ __('Buka halaman dari menu') }}" title="{{ __('Buka halaman dari menu') }}">
-                    <span aria-hidden="true">+</span>
+                <button class="app-page-tabs__add" type="button" aria-label="{{ __('Tambah tab') }}" title="{{ __('Tambah tab') }}">
+                    @include('partials.icon', ['name' => 'plus'])
                 </button>
             </nav>
         @endif

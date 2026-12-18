@@ -255,7 +255,10 @@
             main.removeAttribute('aria-busy');
             form.setAttribute('aria-busy', 'true');
             form.querySelector(':scope > [data-app-form-error]')?.remove();
-            if (submitter) submitter.disabled = true;
+            if (submitter) {
+                submitter.disabled = true;
+                submitter.classList.add('btn-loading');
+            }
 
             let redirect;
             let error = 'Hasil penyimpanan belum dapat dikonfirmasi. Periksa hasilnya sebelum mencoba lagi.';
@@ -297,7 +300,10 @@
                 if (pending === request) pending = undefined;
                 submission = undefined;
                 form.removeAttribute('aria-busy');
-                if (submitter) submitter.disabled = false;
+                if (submitter) {
+                    submitter.disabled = false;
+                    submitter.classList.remove('btn-loading');
+                }
             }
         }
 
@@ -403,7 +409,7 @@
             try {
                 const saved = JSON.parse(sessionStorage.getItem(storageKey));
                 if (Array.isArray(saved)) {
-                    return new Map(saved.filter(tab => typeof tab?.id === 'string' && tab.id.startsWith('/') &&
+                    return new Map(saved.filter(tab => typeof tab?.id === 'string' && (tab.id.startsWith('/') || tab.id.startsWith('tab:')) &&
                         typeof tab.title === 'string' && typeof tab.href === 'string' &&
                         URL.canParse(tab.href) && new URL(tab.href).origin === location.origin).map(tab => {
                             const url = new URL(tab.href);
@@ -434,7 +440,7 @@
 
         function render(focusId) {
             const items = [...tabs.values()].map(tab => {
-                const title = tab.locale === window.__locale ? tab.title : (menuTitles.get(tab.id) ?? window.appText(tab.title));
+                const title = tab.locale === window.__locale ? tab.title : (menuTitles.get(tab.id) ?? menuTitles.get(new URL(tab.href).pathname) ?? window.appText(tab.title));
                 const item = document.createElement('li');
                 const link = document.createElement('a');
                 const close = document.createElement('button');
@@ -524,14 +530,16 @@
         });
 
         menuButton.addEventListener('click', () => {
-            const toggle = document.getElementById('sidebar-toggle');
-            if (toggle.getAttribute('aria-expanded') === 'false') toggle.click();
-            else (menu.querySelector('[aria-current="page"]:not(.collapse:not(.show) *)') ?? menu.querySelector('a[href]')).focus();
+            const id = `tab:${Date.now()}-${Math.random()}`;
+            changeTab(homeUrl, { id, focus: true });
         });
 
         const url = new URL(location.href);
         const destination = tabUrl(url);
-        const existing = [...tabs.values()].find(tab => tab.href === destination.href);
+        const restored = tabs.get(history.state?.sysmanPage?.tabId);
+        const existing = restored?.href === destination.href
+            ? restored
+            : [...tabs.values()].find(tab => tab.href === destination.href);
         bar.hidden = false;
         show(url, { id: existing?.id ?? destination.pathname });
         window.addEventListener('pagehide', remember);
@@ -541,7 +549,14 @@
             focus, remember, show,
             has: id => tabs.has(id),
             open(url) {
-                const tab = tabs.get(url.pathname) ?? [...tabs.values()].find(item => new URL(item.href).pathname === url.pathname);
+                const current = tabs.get(activeId);
+                if (current?.id.startsWith('tab:') && location.pathname === homeUrl.pathname) {
+                    changeTab(tabUrl(url), { id: activeId });
+                    return;
+                }
+                const tab = current && new URL(current.href).pathname === url.pathname
+                    ? current
+                    : tabs.get(url.pathname) ?? [...tabs.values()].find(item => new URL(item.href).pathname === url.pathname);
                 const destination = tabUrl(tab ? new URL(tab.id === activeId ? location.href : tab.href) : url);
                 changeTab(destination, { id: tab?.id ?? url.pathname });
             },

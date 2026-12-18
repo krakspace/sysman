@@ -61,10 +61,8 @@
             @endpush
         @endif
     @else
-        <section class="card" aria-labelledby="verificationResults">
-            <div class="card-header"><h2 id="verificationResults" class="card-title">{{ __('SOP terbit di pustaka') }}</h2></div>
-            <div class="table-responsive">
-                <table class="table card-table" aria-labelledby="verificationResults">
+        <x-card :title="__('SOP terbit di pustaka')" heading-id="verificationResults">
+            <x-data-table labelledby="verificationResults">
                     <thead><tr><th scope="col">{{ __('Judul') }}</th><th scope="col">{{ __('Nomor') }}</th><th scope="col">{{ __('Revisi') }}</th><th scope="col">{{ __('Status') }}</th></tr></thead>
                     <tbody>
                         @forelse ($documents as $versionRow)
@@ -77,14 +75,13 @@
                                 <td><x-status-badge :status="$versionRow->document_status" /></td>
                             </tr>
                         @empty
-                            <tr><td colspan="4">{{ __('Dokumen tidak ditemukan.') }}</td></tr>
+                            <tr><td colspan="4" class="p-0"><x-empty-state>{{ __('Dokumen tidak ditemukan.') }}</x-empty-state></td></tr>
                         @endforelse
                     </tbody>
-                </table>
-            </div>
+            </x-data-table>
             @if ($documents->hasPages())
                 <div class="card-footer">{{ $documents->links() }}</div>
             @endif
-        </section>
+        </x-card>
     @endif
 @endsection

@@ -53,33 +53,8 @@
   const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
   const ORG_NAME = typeof FIXED_ORGANIZATION === "string" ? FIXED_ORGANIZATION : "PT Krakatau Medika";
 
-  const glyphs = {
-    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2q-1.2.7-1.2 2.1m0 3h.01"/>',
-    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
-    file: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 3h5"/>',
-    edit: '<path d="M12 4H5v16h14v-8M10 14l1-4 7-7 3 3-7 7z"/>',
-    id: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M5.5 15q3-4 6 0M14 10h4m-4 4h3"/>',
-    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"/>',
-    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="2.7"/>',
-    expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/>',
-    left: '<path d="m14 6-6 6 6 6"/>',
-    right: '<path d="m10 6 6 6-6 6"/>',
-    x: '<path d="m6 6 12 12M18 6 6 18"/>',
-    check: '<path d="m8.5 12 2.4 2.5 4.8-5"/><circle cx="12" cy="12" r="9"/>',
-    save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    trash: '<path d="M4 7h16M9 7V4h6v3m-7 3v7m4-7v7m4-7v7M6 7l1 13h10l1-13"/>',
-    send: '<path d="m21 3-6.5 18-3.5-7-7-3.5z"/><path d="M21 3 11 10.5"/>',
-    alert: '<path d="M12 3 2.5 20h19z"/><path d="M12 9v5m0 3.2h.01"/>',
-    folder: '<path d="M3 6.5h6l2 2.5h10v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
-    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>'
-  };
-
   const get = (id) => document.getElementById(id);
-  function icon(name) {
-    return '<svg class="sop-ico" viewBox="0 0 24 24" aria-hidden="true">' + (glyphs[name] || "") + "</svg>";
-  }
+  const icon = window.sopIcon;
 
   function hydrateIcons(scope = document) {
     scope.querySelectorAll("[data-icon]").forEach((el) => {
@@ -613,20 +588,20 @@
     const box = document.createElement("div");
     box.className = "col-12";
     const inner = document.createElement("div");
-    inner.className = "row g-2 p-2 rounded-3 bg-light border mx-0";
+    inner.className = "row g-2 p-2 rounded-3 bg-surface-secondary border mx-0";
 
     const colOrg = document.createElement("div");
     colOrg.className = "col-12 col-sm-7";
     colOrg.innerHTML =
-      '<div class="text-muted" style="font-size:0.75rem;"></div>' +
-      '<div class="fw-semibold small text-dark" id="fixedOrgDisplay"></div>';
+      '<div class="small text-body-secondary"></div>' +
+      '<div class="fw-semibold small text-body" id="fixedOrgDisplay"></div>';
     colOrg.firstElementChild.textContent = t("Instansi (Tetap)");
     colOrg.querySelector("#fixedOrgDisplay").textContent = ORG_NAME;
 
     const colRev = document.createElement("div");
     colRev.className = "col-12 col-sm-5";
     colRev.innerHTML =
-      '<div class="text-muted" style="font-size:0.75rem;"></div>' +
+      '<div class="small text-body-secondary"></div>' +
       '<div class="fw-semibold small text-primary" id="systemRevisionDisplay"></div>';
     colRev.firstElementChild.textContent = t("Nomor Revisi (Otomatis Sistem)");
     colRev.querySelector("#systemRevisionDisplay").textContent = t("Revisi :revision", { revision: normalizeRevision(data.revision) });
@@ -646,7 +621,7 @@
     form.replaceChildren();
 
     const heading = document.createElement("h3");
-    heading.className = "h6 fw-bold mb-3 text-dark";
+    heading.className = "h3 mb-3 text-body";
     heading.textContent = t(section.title);
 
     const grid = document.createElement("div");
@@ -663,15 +638,12 @@
       wrap.className = (isHalf ? "col-12 col-md-6" : "col-12") + " sop-field";
 
       const label = document.createElement("label");
-      label.className = "form-label fw-semibold mb-1";
+      label.className = "form-label";
       label.htmlFor = id;
       const organizationField = id === "unit" && pageMode === "draft" && Object.keys(organizationOptions).length > 0;
       label.textContent = t(organizationField ? "Organisasi" : name);
       if (required && !(id === "number" && pageMode === "draft")) {
-        const star = document.createElement("em");
-        star.textContent = " *";
-        star.setAttribute("aria-hidden", "true");
-        label.append(star);
+        label.classList.add("required");
       }
 
       if (type === "quill") {
@@ -1141,6 +1113,7 @@
       const privateVisibility = submissionForm.querySelector("[data-private-visibility]");
       error.hidden = true;
       submit.disabled = cancel.disabled = true;
+      submit.classList.add("btn-loading");
       unitFields.inert = privateVisibility.disabled = true;
       approverFields.forEach(select => { select.disabled = true; });
       try {
@@ -1174,6 +1147,7 @@
         unitFields.inert = privateVisibility.disabled = false;
         approverFields.forEach(select => { select.disabled = false; });
         submit.disabled = cancel.disabled = false;
+        submit.classList.remove("btn-loading");
       }
     };
   }
@@ -1313,7 +1287,13 @@
 
   function appendEmptyRow(tbody, message) {
     const row = document.createElement("tr");
-    const cell = tableCell(t(message), "text-center text-muted py-4 small");
+    const empty = document.createElement("div");
+    empty.className = "empty py-4";
+    const description = document.createElement("p");
+    description.className = "empty-subtitle text-secondary mb-0";
+    description.textContent = t(message);
+    empty.append(description);
+    const cell = tableCell(empty, "p-0");
     cell.colSpan = 5;
     row.append(cell);
     tbody.append(row);
@@ -2529,6 +2509,7 @@
       editor.inert = true;
       editor.setAttribute("aria-busy", "true");
       save.disabled = edit.disabled = true;
+      save.classList.add("btn-loading");
       saveLabel.textContent = t("Menyimpan…");
       feedback(saveFeedback, "Menyimpan perubahan…");
       let saved = false;
@@ -2554,6 +2535,7 @@
         editor.inert = false;
         editor.removeAttribute("aria-busy");
         saveLabel.textContent = t("Simpan");
+        save.classList.remove("btn-loading");
         if (!saved) save.disabled = edit.disabled = false;
       }
     });

@@ -9,16 +9,13 @@
                 <x-button :href="$archiveUrl" class="mb-3" data-app-navigate>{{ __('Arsip SOP per unit') }}</x-button>
             @endif
             <form method="get" class="row g-2">
-                <div class="col-md">
-                    <label class="form-label" for="q">{{ __('Cari judul, nomor, organisasi, atau status') }}</label>
+                <x-form-field class="col-md" field-id="q" :label="__('Cari judul, nomor, organisasi, atau status')">
                     <input class="form-control" id="q" name="q" value="{{ $search }}" maxlength="180">
-                </div>
-                <div class="col-md">
-                    <label class="form-label" for="organization">{{ __('ID organisasi') }}</label>
+                </x-form-field>
+                <x-form-field class="col-md" field-id="organization" :label="__('ID organisasi')">
                     <input class="form-control" id="organization" name="organization" value="{{ request()->query('organization') }}">
-                </div>
-                <div class="col-md">
-                    <label class="form-label" for="status">{{ __('Keberlakuan') }}</label>
+                </x-form-field>
+                <x-form-field class="col-md" field-id="status" :label="__('Keberlakuan')">
                     <select class="form-select" id="status" name="status" data-library-filter="{{ $filter }}">
                         @foreach ($filters as $option)
                             <option value="{{ $option }}" @selected($option === $filter)>{{ [
@@ -28,12 +25,11 @@
                             ][$option] }}</option>
                         @endforeach
                     </select>
-                </div>
+                </x-form-field>
                 <div class="col-auto align-self-end"><x-button variant="primary" type="submit">{{ __('Cari') }}</x-button></div>
             </form>
         </div>
-        <div class="table-responsive" tabindex="0" role="region" aria-label="{{ __('Daftar SOP') }}">
-            <table class="table card-table">
+        <x-data-table :label="__('Daftar SOP')">
                 <thead>
                     <tr>
                         <th scope="col">{{ __('Aksi') }}</th>
@@ -64,11 +60,10 @@
                             <td><x-status-badge :status="$version->document_status" /></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">{{ __('Dokumen tidak ditemukan.') }}</td></tr>
+                        <tr><td colspan="6" class="p-0"><x-empty-state>{{ __('Dokumen tidak ditemukan.') }}</x-empty-state></td></tr>
                     @endforelse
                 </tbody>
-            </table>
-        </div>
+        </x-data-table>
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </div>
     @include('partials.sop.dialogs')

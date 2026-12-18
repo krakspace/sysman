@@ -13,13 +13,12 @@
 
 @section('content')
     @isset($folder)
-        <a class="btn btn-link p-0 mb-3" href="{{ route('sop.versions.archives') }}" data-app-navigate>{{ __('Semua folder unit') }}</a>
+        <x-button variant="link" class="p-0 mb-3" :href="route('sop.versions.archives')" data-app-navigate>{{ __('Semua folder unit') }}</x-button>
         <div class="card">
             @if ($versions->isEmpty())
-                <p class="card-body text-secondary mb-0">{{ __('Belum ada versi SOP yang diarsipkan di folder ini.') }}</p>
+                <x-empty-state>{{ __('Belum ada versi SOP yang diarsipkan di folder ini.') }}</x-empty-state>
             @else
-                <div class="table-responsive">
-                    <table class="table card-table">
+                <x-data-table :label="__('Arsip SOP per unit')">
                         <thead>
                             <tr>
                                 <th scope="col">{{ __('Judul SOP') }}</th>
@@ -34,8 +33,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table>
-                </div>
+                </x-data-table>
             @endif
             @if ($versions->hasPages())
                 <div class="card-footer">{{ $versions->links() }}</div>

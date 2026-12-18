@@ -13,8 +13,8 @@
         @endif
         @foreach (['title' => __('Judul acuan'), 'organization_id' => __('Organisasi (opsional)'), 'sop_id' => __('ID SOP (opsional)')] as $field => $label)
             @php($value = $open ? old($field, $masterEntry->{$field} ?? '') : ($masterEntry->{$field} ?? ''))
-            <div class="mb-3">
-                <label class="form-label @if ($field === 'title') required @endif" for="{{ $id }}-{{ $field }}">{{ $label }}</label>
+            <x-form-field class="mb-3" :field-id="$id.'-'.$field" :label="$label" :required="$field === 'title'"
+                :error="$errors->getBag($errorBag)->first($field)">
                 <input class="form-control @error($field, $errorBag) is-invalid @enderror" id="{{ $id }}-{{ $field }}"
                     name="{{ $field }}" value="{{ is_scalar($value) ? $value : '' }}"
                     @switch($field)
@@ -23,8 +23,7 @@
                         @default inputmode="numeric" maxlength="19"
                     @endswitch
                     @error($field, $errorBag) aria-invalid="true" aria-describedby="{{ $id }}-{{ $field }}-error" @enderror>
-                @error($field, $errorBag)<div class="invalid-feedback" id="{{ $id }}-{{ $field }}-error">{{ $message }}</div>@enderror
-            </div>
+            </x-form-field>
         @endforeach
     </form>
     <x-slot:footer>

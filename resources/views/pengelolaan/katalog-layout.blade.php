@@ -2,9 +2,7 @@
 
 @section('title', __($label))
 
-@push('styles')
-    <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}">
-@endpush
+@include('partials.sop.styles')
 
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [

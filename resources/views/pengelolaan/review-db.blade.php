@@ -36,9 +36,9 @@
             <section class="partinjau-panel" aria-labelledby="partinjau-title">
                 <header class="partinjau-header">
                     @if ($fromSubmissions)
-                        <h2 id="partinjau-title">{{ __('Pratinjau') }}</h2>
+                        <h2 class="card-title" id="partinjau-title">{{ __('Pratinjau') }}</h2>
                     @else
-                        <h1 id="partinjau-title">{{ __('Pratinjau') }}</h1>
+                        <h1 class="page-title" id="partinjau-title">{{ __('Pratinjau') }}</h1>
                         <x-button class="btn-sm partinjau-back" :href="route('pengelolaan.dalam-pengajuan', $search === '' ? [] : ['q' => $search])" data-app-navigate>{{ __('Kembali') }}</x-button>
                     @endif
                 </header>
@@ -134,7 +134,7 @@
             <section class="partinjau-panel partinjau-document-panel" aria-label="{{ __('Dokumen SOP') }}">
                 <div class="partinjau-workspace" data-partinjau-preview-pane>
                     <header class="partinjau-header flex-wrap">
-                        <h2 id="partinjau-preview-title" tabindex="-1">{{ __('Preview PDF') }}</h2>
+                        <h2 id="partinjau-preview-title" class="card-title" tabindex="-1">{{ __('Preview PDF') }}</h2>
                         <div class="d-flex flex-wrap gap-2">
                             <a class="btn" data-partinjau-pdf-link target="_blank" rel="noopener" hidden>
                                 <x-action-icon name="external-link" />
@@ -152,13 +152,13 @@
                     <div class="partinjau-editor" data-partinjau-editor hidden></div>
                     <footer class="partinjau-footer">
                         <p class="partinjau-feedback mb-0" data-partinjau-save-feedback role="status" hidden></p>
-                        <x-action-button class="partinjau-save" icon="device-floppy" label="Simpan" :icon-only="false" data-partinjau-save disabled />
+                        <x-action-button class="partinjau-save" variant="primary" icon="device-floppy" label="Simpan" :icon-only="false" data-partinjau-save disabled />
                     </footer>
                 </div>
                 @if ($fromSubmissions)
                     <div class="partinjau-workspace" data-partinjau-details-pane hidden>
                         <header class="partinjau-header">
-                            <h2 tabindex="-1" data-partinjau-details-title>{{ __('Detail SOP') }}</h2>
+                            <h2 class="card-title" tabindex="-1" data-partinjau-details-title>{{ __('Detail SOP') }}</h2>
                             <x-button class="btn-sm" icon="x" data-partinjau-details-close>{{ __('Tutup') }}</x-button>
                         </header>
                         <div class="partinjau-details-body" data-partinjau-details-body></div>
@@ -167,7 +167,7 @@
             </section>
 
             <section class="partinjau-panel partinjau-tracking" aria-labelledby="partinjau-tracking-title">
-                <header class="partinjau-header"><h2 id="partinjau-tracking-title">{{ __('Tracking') }}</h2></header>
+                <header class="partinjau-header"><h2 id="partinjau-tracking-title" class="card-title">{{ __('Tracking') }}</h2></header>
                 <ol class="partinjau-timeline" data-partinjau-timeline>
                     @foreach (['Diajukan', 'Ditinjau', 'Disetujui', 'Selesai'] as $stage)
                         <li data-stage="pending" data-stage-name="{{ $stage }}">

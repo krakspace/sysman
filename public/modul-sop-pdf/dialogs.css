@@ -6,7 +6,7 @@
     --tblr-modal-border-radius: var(--tblr-border-radius-lg);
     --tblr-modal-header-border-color: var(--tblr-border-color);
     --tblr-modal-header-border-width: var(--tblr-border-width);
-    --tblr-modal-padding: 1.25rem;
+    --tblr-modal-padding: var(--tblr-spacer-4);
     position: fixed;
     inset: 0;
     margin: auto;
@@ -17,6 +17,10 @@
     overflow: auto;
     overscroll-behavior: contain;
     box-shadow: var(--tblr-box-shadow-lg);
+    background-color: var(--tblr-modal-bg);
+    color: var(--tblr-modal-color);
+    border: var(--tblr-modal-border-width) solid var(--tblr-modal-border-color);
+    border-radius: var(--tblr-modal-border-radius);
 }
 
 .sop-dialog:not([open]) {
@@ -30,9 +34,9 @@
 .sop-dialog-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: .75rem;
-    padding: .5rem var(--tblr-modal-padding) var(--tblr-modal-padding);
+    justify-content: flex-end;
+    gap: var(--tblr-spacer-2);
+    padding: var(--tblr-modal-padding);
 }
 
 .sop-dialog.sop-dialog-lg {

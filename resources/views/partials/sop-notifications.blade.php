@@ -10,10 +10,10 @@
     </button>
     <div class="dropdown-menu dropdown-menu-end dropdown-menu-card sop-notification-menu" id="sop-notification-menu" aria-labelledby="sop-notification-heading">
         <section class="card">
-            <header class="card-header">
+            <header class="card-header py-2">
                 <h2 class="card-title" id="sop-notification-heading">{{ __('Notifikasi SOP') }}</h2>
             </header>
-            <p class="px-3 pt-3 mb-0 text-secondary" role="status" data-notification-status>{{ __('Memuat notifikasi…') }}</p>
+            <p class="card-body py-2 mb-0 text-secondary" role="status" data-notification-status>{{ __('Memuat notifikasi…') }}</p>
             <ul class="list-group list-group-flush sop-notification-list mb-0" data-notification-list></ul>
             <footer class="card-footer d-none justify-content-between gap-2" data-notification-pages>
                 <x-button class="btn-sm" data-notification-prev>{{ __('Sebelumnya') }}</x-button>

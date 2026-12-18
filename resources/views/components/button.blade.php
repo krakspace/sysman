@@ -5,6 +5,9 @@
         'default' => 'btn',
         'primary' => 'btn btn-primary',
         'danger' => 'btn btn-danger',
+        'warning' => 'btn btn-outline-warning',
+        'outline-danger' => 'btn btn-outline-danger',
+        'link' => 'btn btn-link',
     };
 
     if ($icon !== null) {

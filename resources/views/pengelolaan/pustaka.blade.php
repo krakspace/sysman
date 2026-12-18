@@ -39,8 +39,7 @@
             </form>
         </div>
 
-        <div class="table-responsive">
-            <table class="table table-hover table-vcenter card-table">
+        <x-data-table :label="__('Daftar SOP')">
                 <thead>
                     <tr>
                         <th scope="col">{{ __('Aksi') }}</th>
@@ -76,11 +75,10 @@
                         </tr>
                     @endforeach
                     <tr id="catalogEmpty" @if ($documents->isNotEmpty()) hidden @endif>
-                        <td colspan="{{ $filter === 'berlaku' ? 5 : 6 }}" class="text-center text-muted py-4">{{ __('Dokumen tidak ditemukan.') }}</td>
+                        <td colspan="{{ $filter === 'berlaku' ? 5 : 6 }}" class="p-0"><x-empty-state>{{ __('Dokumen tidak ditemukan.') }}</x-empty-state></td>
                     </tr>
                 </tbody>
-            </table>
-        </div>
+        </x-data-table>
 
         <dialog id="catalogLineage" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="catalogLineageTitle">
             <div class="modal-header flex-wrap justify-content-between gap-2">

@@ -12,24 +12,20 @@
     ]])
 @endsection
 
-@section('page-actions')
-    <x-button variant="primary" :href="route('admin.users.create')" :data-bs-toggle="$editingUser ? null : 'modal'"
-        :data-bs-target="$editingUser ? null : '#user-create-modal'" :data-app-navigate="$editingUser ? 'true' : null"
-        aria-haspopup="dialog" :aria-controls="$editingUser ? null : 'user-create-modal'">
-        <x-action-icon name="user-plus" />
-        {{ __('Tambah Pengguna') }}
-    </x-button>
-@endsection
-
 @section('content')
     <div class="d-grid gap-3">
         @if (session('status'))
             <div class="alert alert-success mb-0" role="status">{{ __(session('status')) }}</div>
         @endif
 
-        <div class="card">
-            <div class="table-responsive">
-                <table class="table table-hover table-vcenter card-table" aria-label="{{ __('Daftar pengguna') }}">
+        <x-card :title="__('Daftar pengguna')" heading-id="users-heading">
+            <x-slot:actions>
+                <x-action-button variant="primary" class="btn-sm" icon="user-plus" label="Tambah Pengguna"
+                    :href="route('admin.users.create')" :data-bs-toggle="$editingUser ? null : 'modal'"
+                    :data-bs-target="$editingUser ? null : '#user-create-modal'" :data-app-navigate="$editingUser ? 'true' : null"
+                    aria-haspopup="dialog" :aria-controls="$editingUser ? null : 'user-create-modal'" />
+            </x-slot:actions>
+            <x-data-table :label="__('Daftar pengguna')">
                     <thead>
                         <tr>
                             <th scope="col">{{ __('Aksi') }}</th>
@@ -66,7 +62,7 @@
                                                 data-confirm-icon="warning">
                                                 @csrf
                                                 @method('DELETE')
-                                                <x-action-button class="btn-sm text-danger" icon="trash" label="Hapus"
+                                                <x-action-button class="btn-sm" variant="outline-danger" icon="trash" label="Hapus"
                                                     :aria-label="__('Hapus pengguna').' '.$account->name" type="submit" />
                                             </form>
                                         @endunless
@@ -79,15 +75,14 @@
                                 <td><x-status-badge :tone="$account->is_active ? 'success' : 'neutral'">{{ $account->is_active ? __('Aktif') : __('Nonaktif') }}</x-status-badge></td>
                             </tr>
                         @empty
-                            <tr><td colspan="6">{{ __('Belum ada pengguna pada halaman ini.') }}</td></tr>
+                            <tr><td colspan="6" class="p-0"><x-empty-state>{{ __('Belum ada pengguna pada halaman ini.') }}</x-empty-state></td></tr>
                         @endforelse
                     </tbody>
-                </table>
-            </div>
+            </x-data-table>
             @if ($users->hasPages())
-                <div class="card-footer">{{ $users->links('pagination::bootstrap-5') }}</div>
+                <div class="card-footer">{{ $users->links() }}</div>
             @endif
-        </div>
+        </x-card>
 
     </div>
 
