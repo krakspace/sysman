@@ -77,6 +77,7 @@
         changes.textContent = window.appText(saving ? 'Menyimpan izin…' : summary, { count: changed });
         reset.disabled = saving || roleRequest !== null || changed === 0;
         save.disabled = saving || roleRequest !== null;
+        save.classList.toggle('btn-loading', saving);
     }
 
     function notifyRole(message, failed = false) {

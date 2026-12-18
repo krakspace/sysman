@@ -10,8 +10,7 @@
                 data-bs-toggle="modal" data-bs-target="#master-create-modal" aria-haspopup="dialog" aria-controls="master-create-modal" />
         @endif
     </header>
-    <div class="table-responsive">
-        <table class="table table-vcenter card-table" aria-labelledby="master-references-heading">
+    <x-data-table labelledby="master-references-heading">
             <thead>
                 <tr>
                     @if ($canManageEntries)<th scope="col" class="w-1">{{ __('Aksi') }}</th>@endif
@@ -37,7 +36,7 @@
                                         data-confirm-label="{{ __('Ya, hapus acuan') }}" data-confirm-variant="danger">
                                         @csrf
                                         @method('DELETE')
-                                        <x-action-button class="btn-sm text-danger" type="submit" icon="trash" label="Hapus acuan"
+                                        <x-action-button variant="outline-danger" class="btn-sm" type="submit" icon="trash" label="Hapus acuan"
                                             :aria-label="__('Hapus acuan').' '.$entry->title" />
                                     </form>
                                 </div>
@@ -49,13 +48,12 @@
                         <td><x-status-badge :status="$entry->availability" /></td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $canManageEntries ? 5 : 4 }}" class="text-secondary py-4">{{ __('Daftar acuan masih kosong.') }}</td></tr>
+                    <tr><td colspan="{{ $canManageEntries ? 5 : 4 }}" class="p-0"><x-empty-state>{{ __('Daftar acuan masih kosong.') }}</x-empty-state></td></tr>
                 @endforelse
             </tbody>
-        </table>
-    </div>
+    </x-data-table>
     @if ($entries->hasPages())
-        <footer class="card-footer">{{ $entries->links('pagination::bootstrap-5') }}</footer>
+        <footer class="card-footer">{{ $entries->links() }}</footer>
     @endif
 </section>
 
@@ -63,8 +61,7 @@
     <header class="card-header">
         <h2 class="card-title" id="master-documents-heading">{{ __('Dokumen dari SIMSOP') }}</h2>
     </header>
-    <div class="table-responsive">
-        <table class="table table-vcenter card-table" aria-labelledby="master-documents-heading">
+    <x-data-table labelledby="master-documents-heading">
             <thead>
                 <tr>
                     <th scope="col">{{ __('Judul SOP') }}</th>
@@ -89,13 +86,12 @@
                         <td><x-status-badge :status="$document->availability" /></td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $canManageEntries ? 5 : 4 }}" class="text-secondary py-4">{{ __('Belum ada dokumen SOP.') }}</td></tr>
+                    <tr><td colspan="{{ $canManageEntries ? 5 : 4 }}" class="p-0"><x-empty-state>{{ __('Belum ada dokumen SOP.') }}</x-empty-state></td></tr>
                 @endforelse
             </tbody>
-        </table>
-    </div>
+    </x-data-table>
     @if ($documents->hasPages())
-        <footer class="card-footer">{{ $documents->links('pagination::bootstrap-5') }}</footer>
+        <footer class="card-footer">{{ $documents->links() }}</footer>
     @endif
 </section>
 

@@ -13,7 +13,7 @@
         data-confirm-label="{{ __('Hapus') }}" data-confirm-variant="danger" data-confirm-icon="warning">
         @csrf
         @method('DELETE')
-        <x-button type="submit" class="btn-sm btn-icon text-danger" :aria-label="__('Hapus peran').' '.$role->name" :title="__('Hapus peran')">
+        <x-button type="submit" variant="outline-danger" class="btn-sm btn-icon" :aria-label="__('Hapus peran').' '.$role->name" :title="__('Hapus peran')">
             <x-action-icon name="trash" />
         </x-button>
     </form>

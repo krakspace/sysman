@@ -8,7 +8,7 @@
 <dialog id="large" class="modal-content sop-dialog sop-dialog-lg" aria-label="{{ __('Pratinjau PDF') }}">
     <div class="modal-header flex-wrap justify-content-between gap-2">
         <h2 id="pdfModalTitle" class="modal-title">{{ __('Pratinjau Dokumen PDF') }}</h2>
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="btn-list">
             <x-button id="modalDownloadPdfBtn" variant="primary" class="btn-sm d-inline-flex align-items-center gap-1">
                 <i data-icon="download"></i>
                 <span>{{ __('Unduh PDF') }}</span>
@@ -100,7 +100,7 @@
             <p id="reviewFeedback" class="small text-danger" role="status" hidden></p>
             <div class="d-flex flex-wrap justify-content-end gap-2">
                 <x-button variant="danger" :data-review-decision="\App\Services\Sop\SopReviewStatus::Rejected->value">Tolak</x-button>
-                <button type="button" class="btn btn-outline-warning text-dark" data-review-decision="{{ \App\Services\Sop\SopReviewStatus::Revision->value }}">{{ __('Perlu revisi') }}</button>
+                <x-button variant="warning" :data-review-decision="\App\Services\Sop\SopReviewStatus::Revision->value">{{ __('Perlu revisi') }}</x-button>
                 <x-button variant="primary" :data-review-decision="\App\Services\Sop\SopReviewStatus::Approved->value">Setujui</x-button>
             </div>
         </div>

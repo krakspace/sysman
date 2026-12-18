@@ -27,16 +27,14 @@
             <div class="alert alert-success mb-0" role="status">{{ __(session('status')) }}</div>
         @endif
 
-        <div class="card">
-            <header class="card-header d-flex justify-content-between gap-2">
-                <h2 class="card-title">{{ __('Peran') }}</h2>
+        <x-card :title="__('Peran')" heading-id="roles-heading">
+            <x-slot:actions>
                 <x-button class="btn-sm btn-icon d-none" data-role-open
                     aria-haspopup="dialog" aria-controls="role-offcanvas" aria-label="{{ __('Tambah peran') }}" title="{{ __('Tambah peran') }}">
                     @include('partials.icon', ['path' => 'M12 5v14M5 12h14'])
                 </x-button>
-            </header>
-            <div class="table-responsive">
-                <table class="table table-vcenter card-table" aria-label="{{ __('Peran terdaftar') }}">
+            </x-slot:actions>
+            <x-data-table :label="__('Peran terdaftar')">
                     <thead>
                         <tr>
                             <th scope="col" class="w-1">{{ __('Aksi') }}</th>
@@ -56,15 +54,14 @@
                                 <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $role->name }}</span></th>
                             </tr>
                         @empty
-                            <tr><td colspan="2">{{ __('Belum ada peran terdaftar.') }}</td></tr>
+                            <tr><td colspan="2" class="p-0"><x-empty-state>{{ __('Belum ada peran terdaftar.') }}</x-empty-state></td></tr>
                         @endforelse
                     </tbody>
-                </table>
-            </div>
+            </x-data-table>
             @if ($roles->hasPages())
-                <div class="card-footer">{{ $roles->links('pagination::bootstrap-5') }}</div>
+                <div class="card-footer">{{ $roles->links() }}</div>
             @endif
             @include('administrasi.editor-peran')
-        </div>
+        </x-card>
     </div>
 @endsection

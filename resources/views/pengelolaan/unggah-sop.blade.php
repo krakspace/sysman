@@ -20,12 +20,8 @@
         <p class="alert alert-success" role="status">{{ __(session('status')) }}</p>
     @endif
 
-    <section class="card" aria-labelledby="sop-uploads-heading">
-        <header class="card-header">
-            <h2 class="card-title" id="sop-uploads-heading">{{ __('Daftar unggahan SOP') }}</h2>
-        </header>
-        <div class="table-responsive">
-            <table class="table table-vcenter card-table" aria-labelledby="sop-uploads-heading">
+    <x-card :title="__('Daftar unggahan SOP')" heading-id="sop-uploads-heading">
+        <x-data-table labelledby="sop-uploads-heading">
                 <thead>
                     <tr>
                         <th scope="col" class="w-1">{{ __('Aksi') }}</th>
@@ -51,35 +47,30 @@
                             <td class="text-nowrap"><time datetime="{{ $uploadedAt->toAtomString() }}">{{ $uploadedAt->format('d/m/Y H:i') }} WIB</time></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="text-secondary py-4">{{ __('Belum ada berkas SOP yang diunggah.') }}</td></tr>
+                        <tr><td colspan="5" class="p-0"><x-empty-state>{{ __('Belum ada berkas SOP yang diunggah.') }}</x-empty-state></td></tr>
                     @endforelse
                 </tbody>
-            </table>
-        </div>
+        </x-data-table>
         @if ($uploads->hasPages())
-            <div class="card-footer">{{ $uploads->links('pagination::bootstrap-5') }}</div>
+            <div class="card-footer">{{ $uploads->links() }}</div>
         @endif
-    </section>
+    </x-card>
 
     <x-modal id="sop-upload-modal" :title="__('Unggah PDF SOP')" :open="$errors->getBag('sopUpload')->any()">
         <form id="sop-upload-form" method="post" action="{{ route('pengelolaan.unggah-sop.store') }}" enctype="multipart/form-data">
             @csrf
-            <div class="mb-3">
-                <label class="form-label required" for="sop-upload-title">{{ __('Judul SOP') }}</label>
+            <x-form-field class="mb-3" field-id="sop-upload-title" :label="__('Judul SOP')" required :error="$errors->getBag('sopUpload')->first('title')">
                 <input class="form-control @error('title', 'sopUpload') is-invalid @enderror" id="sop-upload-title"
                     name="title" value="{{ is_string(old('title')) ? old('title') : '' }}" maxlength="150" required
                     @error('title', 'sopUpload') aria-invalid="true" aria-describedby="sop-upload-title-error" @enderror>
-                @error('title', 'sopUpload')<div class="invalid-feedback" id="sop-upload-title-error">{{ $message }}</div>@enderror
-            </div>
-            <div>
-                <label class="form-label required" for="sop-upload-file">{{ __('Berkas PDF') }}</label>
+            </x-form-field>
+            <x-form-field field-id="sop-upload-file" :label="__('Berkas PDF')" required :error="$errors->getBag('sopUpload')->first('file')"
+                :hint="__('Gunakan berkas PDF dengan ukuran maksimal 10 MB.')">
                 <input class="form-control @error('file', 'sopUpload') is-invalid @enderror" id="sop-upload-file"
                     type="file" name="file" accept=".pdf,application/pdf" required
                     @error('file', 'sopUpload') aria-invalid="true" @enderror
                     aria-describedby="{{ $errors->getBag('sopUpload')->has('file') ? 'sop-upload-file-error sop-upload-file-help' : 'sop-upload-file-help' }}">
-                @error('file', 'sopUpload')<div class="invalid-feedback" id="sop-upload-file-error">{{ $message }}</div>@enderror
-                <div class="form-hint" id="sop-upload-file-help">{{ __('Gunakan berkas PDF dengan ukuran maksimal 10 MB.') }}</div>
-            </div>
+            </x-form-field>
         </form>
         <x-slot:footer>
             <x-button data-bs-dismiss="modal">{{ __('Batal') }}</x-button>

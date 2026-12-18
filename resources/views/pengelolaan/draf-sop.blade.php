@@ -91,17 +91,16 @@
                 </section>
             @endif
 
-            <section class="card mb-3" aria-labelledby="draftTableTitle">
-                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <h2 id="draftTableTitle" class="card-title">{{ __('Draf tersimpan di browser ini') }}</h2>
+            <x-card class="mb-3" :title="__('Draf tersimpan di browser ini')" heading-id="draftTableTitle">
+                <x-slot:actions>
                     <div id="draftSearch" class="sop-draft-search" hidden>
                         <label for="draftSearchInput" class="visually-hidden">{{ __('Cari draf SOP') }}</label>
                         <input id="draftSearchInput" type="search" class="form-control form-control-sm" placeholder="{{ __('Cari judul, nomor, atau unit') }}">
                     </div>
-                </div>
-                <p id="draftEmpty" class="empty text-secondary mb-0" role="status" hidden></p>
+                </x-slot:actions>
+                <p id="draftEmpty" class="empty text-secondary py-4 mb-0" role="status" hidden></p>
                 <ul id="draftList" class="list-group list-group-flush mb-0"></ul>
-            </section>
+            </x-card>
         </div>
 
         <div id="draftEditorView" hidden>

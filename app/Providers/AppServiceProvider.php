@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
 use App\Services\Sop\SopQueries;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View as ViewFacade;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Paginator::useBootstrapFive();
+
         ViewFacade::composer([
             'dashboard',
             'pengelolaan.dalam-pengajuan',

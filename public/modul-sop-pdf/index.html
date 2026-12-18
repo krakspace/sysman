@@ -1,34 +1,143 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#124d3a"><title>Penyusun SOP · Sysman</title>
-<link rel="stylesheet" href="assets/quill/quill.snow.css">
-<link rel="stylesheet" href="../theme.css">
-<link rel="stylesheet" href="style.css">
-<script defer src="assets/quill/quill.js"></script>
-<script defer src="assets/logo-data.js"></script><script defer src="template.js"></script>
-<script defer src="procedure.js"></script><script defer src="layout.js"></script><script defer src="export.js"></script><script defer src="app.js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Penyusun SOP · Sysman</title>
+    <script src="../app-theme.js"></script>
+    <link rel="stylesheet" href="../tabler/tabler.min.css">
+    <link rel="stylesheet" href="../theme.css">
+    <link rel="stylesheet" href="assets/quill/quill.snow.css">
+    <link rel="stylesheet" href="blade-sop.css">
+    <link rel="stylesheet" href="dialogs.css">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="assets/quill/quill.js"></script>
+    <script defer src="assets/logo-data.js"></script>
+    <script defer src="template.js"></script>
+    <script defer src="procedure.js"></script>
+    <script defer src="layout.js"></script>
+    <script defer src="export.js"></script>
+    <script defer src="icons.js"></script>
+    <script defer src="app.js"></script>
 </head>
-<body>
-<header class="topbar"><div class="topinner"><div class="branding"><span class="brandicon"><i data-icon="layers"></i></span><strong>Sysman</strong><span class="divider"></span><span class="branddesc">Manajemen Dokumen</span></div>
-<button id="guide" class="quiet"><i data-icon="help"></i>Panduan</button></div></header>
-<main>
-<nav class="crumb" aria-label="Lokasi"><i data-icon="grid"></i>Ruang kerja <b>/</b> <strong>Penyusun SOP</strong></nav>
-<div class="hero"><div><h1>Penyusun SOP</h1><p>Lengkapi formulir, periksa pratinjau, lalu unduh SOP dalam format PDF.</p></div>
-<button id="export" class="primary"><i data-icon="download"></i>Unduh PDF</button></div>
-<div class="workspace"><section class="editor panel" aria-labelledby="editorTitle"><div class="panelhead"><h2 id="editorTitle"><span class="iconbox"><i data-icon="edit"></i></span>Editor formulir</h2><span class="save" id="save" role="status"></span></div>
-<div id="steps" class="steps" aria-label="Bagian formulir">
-<button data-step="0"><i data-icon="id"></i>Identitas</button><button data-step="1"><i data-icon="list"></i>Isi SOP</button></div>
-<form id="fields" novalidate></form>
-<div class="editorfoot"><span id="stepLabel"></span><button id="next" class="secondary"></button></div></section>
-<section class="preview panel" aria-labelledby="previewTitle"><div class="panelhead"><h2 id="previewTitle"><span class="iconbox sky"><i data-icon="eye"></i></span>Pratinjau PDF</h2><button class="square" id="expand" aria-label="Perbesar pratinjau" title="Perbesar pratinjau"><i data-icon="expand"></i></button></div>
-<div class="tray"><div class="paper" id="paper"></div></div>
-<div class="paging"><span class="paperformat"><i data-icon="file"></i>Letter <b>·</b> Potret</span><div class="pager"><button data-page="-1" aria-label="Halaman sebelumnya"><i data-icon="left"></i></button><span class="pagecount"></span><button data-page="1" aria-label="Halaman berikutnya"><i data-icon="right"></i></button></div></div></section></div>
-</main>
-<dialog id="large" aria-label="Pratinjau PDF">
-<div class="dialoghead"><h2>Pratinjau PDF</h2><a id="pdfTab" class="pdf-link" target="_blank" rel="noopener" hidden>Buka di tab baru</a><button class="square close" aria-label="Tutup"><i data-icon="x"></i></button></div>
-<p id="pdfStatus" role="status"></p><iframe id="pdfViewer" title="Dokumen SOP dalam format PDF" hidden></iframe></dialog>
-<dialog id="helpDialog" aria-labelledby="helpTitle"><div class="dialoghead"><h2 id="helpTitle">Panduan penyusunan</h2><button class="square close" aria-label="Tutup"><i data-icon="x"></i></button></div><ol class="helpsteps"><li><strong>Lengkapi identitas dokumen.</strong> Ganti data contoh dengan judul, nomor, revisi, dan unit penyusun SOP Anda.</li><li><strong>Tulis isi SOP.</strong> Di kolom Prosedur, gunakan toolbar untuk memberi penekanan atau membuat daftar langkah.</li><li><strong>Periksa lalu unduh.</strong> Telusuri halaman pratinjau. Pilih Unduh PDF untuk menyimpan dokumen yang siap dicetak.</li></ol><p class="helpnote">Draf tersimpan otomatis pada browser dan perangkat ini jika penyimpanan lokal tersedia.</p></dialog>
-<div id="feedback" role="status" class="toast" hidden></div>
-</body></html>
+<body class="sop-module sop-standalone">
+    <a class="visually-hidden-focusable" href="#main">Lewati ke konten utama</a>
+    <div class="page">
+        <header class="navbar sticky-top d-print-none">
+            <div class="container-xl">
+                <div class="navbar-brand gap-2">
+                    <span class="avatar avatar-sm bg-primary-lt"><i data-icon="layers"></i></span>
+                    <strong>Sysman</strong>
+                    <span class="text-secondary small d-none d-sm-inline">Manajemen Dokumen</span>
+                </div>
+                <div class="btn-list ms-auto">
+                    <button class="btn btn-ghost-secondary app-theme-toggle" type="button" data-theme-toggle aria-pressed="false"
+                        aria-label="Mode gelap" title="Mode gelap" data-dark-label="Mode gelap" data-light-label="Mode terang">
+                        <span data-theme-icon="dark"><i data-icon="moon"></i></span>
+                        <span data-theme-icon="light"><i data-icon="sun"></i></span>
+                    </button>
+                    <button id="guide" class="btn" type="button" aria-haspopup="dialog"><i data-icon="help"></i>Panduan</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="page-wrapper" id="main" tabindex="-1">
+            <header class="page-header">
+                <div class="container-xl">
+                    <nav aria-label="Lokasi" class="mb-2">
+                        <ol class="breadcrumb">
+                            <li class="breadcrumb-item">Ruang kerja</li>
+                            <li class="breadcrumb-item active" aria-current="page">Penyusun SOP</li>
+                        </ol>
+                    </nav>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div>
+                            <h1 class="page-title">Penyusun SOP</h1>
+                            <p class="text-secondary mb-0 mt-1">Lengkapi formulir, periksa pratinjau, lalu unduh SOP dalam format PDF.</p>
+                        </div>
+                        <button id="export" class="btn btn-primary" type="button"><i data-icon="download"></i>Unduh PDF</button>
+                    </div>
+                </div>
+            </header>
+
+            <div class="page-body">
+                <div class="container-xl">
+                    <div class="row row-cards align-items-start">
+                        <div class="col-12 col-xl-6">
+                            <section class="card" aria-labelledby="editorTitle">
+                                <header class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="avatar avatar-sm bg-primary-lt"><i data-icon="edit"></i></span>
+                                        <h2 class="card-title" id="editorTitle">Editor formulir</h2>
+                                    </div>
+                                    <span class="sop-save-status" id="save" role="status"></span>
+                                </header>
+                                <div class="card-body">
+                                    <nav id="steps" class="nav nav-pills nav-fill gap-2 mb-3" aria-label="Bagian formulir">
+                                        <button type="button" class="nav-link d-flex align-items-center justify-content-center gap-1" data-step="0"><i data-icon="id"></i>Identitas</button>
+                                        <button type="button" class="nav-link d-flex align-items-center justify-content-center gap-1" data-step="1"><i data-icon="list"></i>Isi SOP</button>
+                                    </nav>
+                                    <form id="fields" novalidate></form>
+                                </div>
+                                <footer class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <span id="stepLabel" class="small text-secondary"></span>
+                                    <button id="next" type="button" class="btn btn-primary"></button>
+                                </footer>
+                            </section>
+                        </div>
+                        <div class="col-12 col-xl-6">
+                            <section class="card" aria-labelledby="previewTitle">
+                                <header class="card-header d-flex align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="avatar avatar-sm bg-success-lt"><i data-icon="eye"></i></span>
+                                        <h2 class="card-title" id="previewTitle">Pratinjau PDF</h2>
+                                    </div>
+                                    <button class="btn btn-icon btn-sm" id="expand" type="button" aria-label="Perbesar pratinjau" title="Perbesar pratinjau"><i data-icon="expand"></i></button>
+                                </header>
+                                <div class="tray sop-tray"><div class="sop-paper" id="paper"></div></div>
+                                <footer class="card-footer d-flex align-items-center flex-wrap justify-content-between gap-2">
+                                    <span class="small text-secondary d-inline-flex align-items-center gap-1"><i data-icon="file"></i>Letter · Potret</span>
+                                    <div class="btn-list">
+                                        <button class="btn btn-icon btn-sm" type="button" data-page="-1" aria-label="Halaman sebelumnya"><i data-icon="left"></i></button>
+                                        <span class="pagecount sop-pagecount small text-secondary"></span>
+                                        <button class="btn btn-icon btn-sm" type="button" data-page="1" aria-label="Halaman berikutnya"><i data-icon="right"></i></button>
+                                    </div>
+                                </footer>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <dialog id="large" class="modal-content sop-dialog sop-dialog-lg" aria-label="Pratinjau PDF">
+        <div class="modal-header d-flex flex-wrap align-items-center gap-2">
+            <h2 class="modal-title">Pratinjau PDF</h2>
+            <div class="btn-list ms-auto">
+                <a id="pdfTab" class="btn btn-sm" target="_blank" rel="noopener" hidden>Buka di tab baru</a>
+                <button class="btn btn-icon btn-sm close" type="button" aria-label="Tutup"><i data-icon="x"></i></button>
+            </div>
+        </div>
+        <p id="pdfStatus" class="p-4 mb-0 text-secondary" role="status"></p>
+        <iframe id="pdfViewer" class="sop-dialog-pdf-viewer" title="Dokumen SOP dalam format PDF" hidden></iframe>
+    </dialog>
+
+    <dialog id="helpDialog" class="modal-content sop-dialog" aria-labelledby="helpTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="helpTitle">Panduan penyusunan</h2>
+            <button class="btn-close close" type="button" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body">
+            <ol class="mb-3">
+                <li class="mb-2"><strong>Lengkapi identitas dokumen.</strong> Ganti data contoh dengan judul, nomor, revisi, dan unit penyusun SOP Anda.</li>
+                <li class="mb-2"><strong>Tulis isi SOP.</strong> Di kolom Prosedur, gunakan toolbar untuk memberi penekanan atau membuat daftar langkah.</li>
+                <li><strong>Periksa lalu unduh.</strong> Telusuri halaman pratinjau. Pilih Unduh PDF untuk menyimpan dokumen yang siap dicetak.</li>
+            </ol>
+            <p class="alert alert-info mb-0">Draf tersimpan otomatis pada browser dan perangkat ini jika penyimpanan lokal tersedia.</p>
+        </div>
+    </dialog>
+    <div id="feedback" role="status" class="sop-toast" hidden></div>
+</body>
+</html>

@@ -30,13 +30,13 @@
             </div>
             <div class="card-body">
                 <p>{{ $document['number'] }} · {{ __('Revisi :revision', ['revision' => $document['revision']]) }} · {{ __('Efektif :date', ['date' => $document['effective']]) }}</p>
-                <h3 class="h6">{{ __('Riwayat pengesahan') }}</h3>
-                <div class="table-responsive"><table class="table table-sm small">
-                    <thead><tr><th>{{ __('Tindakan') }}</th><th>{{ __('Jabatan') }}</th><th>{{ __('Waktu') }}</th><th>{{ __('UUID tindakan') }}</th></tr></thead>
+                <h3 class="h3" id="verification-history-heading">{{ __('Riwayat pengesahan') }}</h3>
+                <x-data-table labelledby="verification-history-heading" :card="false" :hover="false" class="mb-3">
+                    <thead><tr><th scope="col">{{ __('Tindakan') }}</th><th scope="col">{{ __('Jabatan') }}</th><th scope="col">{{ __('Waktu') }}</th><th scope="col">{{ __('UUID tindakan') }}</th></tr></thead>
                     <tbody>@foreach ($document['decisions'] as $decision)
                         <tr><td>{{ __($decision['action']) }}</td><td>{{ $decision['role'] }}</td><td>{{ $decision['at'] }}</td><td>{{ $decision['uuid'] }}</td></tr>
                     @endforeach</tbody>
-                </table></div>
+                </x-data-table>
                 <a href="{{ route('pustaka.sop-berlaku', ['q' => $document['number'], 'status' => $document['status'] === 'Berlaku' ? 'berlaku' : 'tidak-berlaku']) }}">{{ __('Lihat dokumen di pustaka') }}</a>
             </div>
         </section>

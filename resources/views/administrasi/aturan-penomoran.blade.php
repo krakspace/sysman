@@ -91,8 +91,7 @@
                     <h2 class="card-title" id="number-sequence-heading">{{ __('Urutan nomor per unit') }}</h2>
                 </header>
                 @if ($units !== [])
-                    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="number-sequence-heading">
-                        <table class="table table-vcenter card-table">
+                    <x-data-table labelledby="number-sequence-heading" :hover="false">
                             <thead>
                                 <tr>
                                     <th scope="col">{{ __('Unit kerja') }}</th>
@@ -115,10 +114,9 @@
                                     </tr>
                                 @endforeach
                             </tbody>
-                        </table>
-                    </div>
+                    </x-data-table>
                 @else
-                    <p class="card-body text-secondary mb-0">{{ __('Belum ada unit kerja.') }}</p>
+                    <x-empty-state>{{ __('Belum ada unit kerja.') }}</x-empty-state>
                 @endif
             </section>
         </div>

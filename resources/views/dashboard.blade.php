@@ -38,7 +38,7 @@
             role="list"
         >
             @foreach ($metrics as $label => $count)
-                <li><div class="card dashboard-metric h-100"><div class="card-body">
+                <li><div class="card h-100"><div class="card-body">
                     <h2 class="card-title">
                         @if (isset($links[$label]))
                             <a href="{{ $links[$label][1] }}">{{ __($label) }}</a>
@@ -62,18 +62,15 @@
         <x-button variant="primary" :href="route('account.login')">{{ __('Masuk untuk melihat ringkasan SOP') }}</x-button>
     @endif
     @if ($completion->isNotEmpty())
-        <div class="card"><div class="card-body">
-            <h2>{{ __('Kelengkapan SOP per organisasi') }}</h2>
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead><tr><th>{{ __('Organisasi') }}</th><th>{{ __('Tersedia') }}</th><th>{{ __('Target') }}</th><th>{{ __('Kelengkapan') }}</th></tr></thead>
+        <x-card :title="__('Kelengkapan SOP per organisasi')" heading-id="completion-heading">
+            <x-data-table labelledby="completion-heading" :hover="false">
+                    <thead><tr><th scope="col">{{ __('Organisasi') }}</th><th scope="col">{{ __('Tersedia') }}</th><th scope="col">{{ __('Target') }}</th><th scope="col">{{ __('Kelengkapan') }}</th></tr></thead>
                     <tbody>
                         @foreach ($completion as $row)
                             <tr><td>{{ $row->organization_id }}</td><td>{{ $row->available }}</td><td>{{ $row->total }}</td><td>{{ round(100 * $row->available / $row->total) }}%</td></tr>
                         @endforeach
                     </tbody>
-                </table>
-            </div>
-        </div></div>
+            </x-data-table>
+        </x-card>
     @endif
 @endsection

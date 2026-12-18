@@ -29,8 +29,7 @@
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover table-vcenter card-table">
+            <x-data-table labelledby="revisionTableTitle">
                     <thead>
                         <tr>
                             <th scope="col" class="ps-3">{{ __('Aksi') }}</th>
@@ -41,8 +40,7 @@
                         </tr>
                     </thead>
                     <tbody id="revisionListBody"></tbody>
-                </table>
-            </div>
+            </x-data-table>
         </section>
 
         <dialog id="revisionEditor" class="modal-content sop-dialog sop-dialog-editor" aria-labelledby="revisionEditorTitle">
@@ -52,7 +50,7 @@
             </div>
             <div class="modal-body">
                 <div class="alert alert-warning">
-                    <h3 class="h6">{{ __('Catatan pemeriksa') }}</h3>
+                    <h3 class="h3">{{ __('Catatan pemeriksa') }}</h3>
                     <p id="revisionEditorNote" class="mb-1 sop-note"></p>
                     <p id="revisionEditorReviewer" class="small mb-0"></p>
                 </div>

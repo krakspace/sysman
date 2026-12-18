@@ -3,8 +3,8 @@
     @pushOnce('styles')
         <link rel="stylesheet" href="{{ asset('modul-sop-pdf/assets/quill/quill.snow.css') }}">
         <link rel="stylesheet" href="{{ asset('modul-sop-pdf/assets/select2/select2.min.css') }}">
-        <link rel="stylesheet" href="{{ asset('modul-sop-pdf/blade-sop.css') }}?v={{ filemtime(public_path('modul-sop-pdf/blade-sop.css')) }}">
     @endPushOnce
+    @include('partials.sop.styles')
 @endunless
 
 @pushOnce('scripts')
@@ -29,5 +29,6 @@
         <script defer data-app-shared src="{{ asset('modul-sop-pdf/layout.js') }}"></script>
         <script defer data-app-shared src="{{ asset('modul-sop-pdf/export.js') }}"></script>
     @endunless
+    <script defer data-app-shared src="{{ asset('modul-sop-pdf/icons.js') }}?v={{ filemtime(public_path('modul-sop-pdf/icons.js')) }}"></script>
     <script defer src="{{ asset('modul-sop-pdf/blade-sop.js') }}?v={{ filemtime(public_path('modul-sop-pdf/blade-sop.js')) }}"></script>
 @endPushOnce

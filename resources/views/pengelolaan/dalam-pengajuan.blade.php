@@ -35,8 +35,7 @@
             </div>
         </div>
 
-        <div class="table-responsive sop-submissions-table" tabindex="0" role="region" aria-labelledby="reviewTableTitle">
-            <table class="table table-hover table-vcenter card-table">
+        <x-data-table class="sop-submissions-table" labelledby="reviewTableTitle">
                 <thead>
                     <tr>
                         <th scope="col">{{ __('Aksi') }}</th>
@@ -96,7 +95,7 @@
                             <td>{{ $version->created_at }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">{{ __('Belum ada pengajuan yang cocok.') }}</td></tr>
+                        <tr><td colspan="5" class="p-0"><x-empty-state>{{ __('Belum ada pengajuan yang cocok.') }}</x-empty-state></td></tr>
                     @endforelse
                     <tr id="reviewExpansion" hidden>
                         <td colspan="5" class="p-0">
@@ -110,8 +109,7 @@
                         </td>
                     </tr>
                 </tbody>
-            </table>
-        </div>
+        </x-data-table>
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </section>
     </div>

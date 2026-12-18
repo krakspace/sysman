@@ -13,7 +13,7 @@
     @csrf
     <input type="hidden" name="from_submission" value="{{ $inModal ? 1 : 0 }}">
     <input type="hidden" name="event_id" value="{{ $simsopEventId ?? ($history ?? null)?->first()?->id ?? 0 }}">
-    <label class="form-label" for="reviewTitle">{{ __('Judul SOP') }}</label>
+    <label class="form-label required" for="reviewTitle">{{ __('Judul SOP') }}</label>
     <input class="form-control mb-2" id="reviewTitle" name="fields[title]" required maxlength="{{ isset($simsopAction) ? 150 : 180 }}" value="{{ old('fields.title', $document->title ?? '') }}">
     <label class="form-label" for="reviewUnit">{{ __('Unit penyusun') }}</label>
     <input class="form-control mb-2" id="reviewUnit" name="fields[unit]" maxlength="110" value="{{ old('fields.unit', $fields['unit'] ?? '') }}">
@@ -24,11 +24,11 @@
     @endforeach
     </select>
     @foreach (['definition' => 'Pengertian', 'purpose' => 'Tujuan', 'policy' => 'Kebijakan', 'procedure' => 'Prosedur'] as $field => $label)
-    <label class="form-label" for="review-{{ $field }}">{{ __($label) }}</label>
+    <label @class(['form-label', 'required' => $field === 'procedure']) for="review-{{ $field }}">{{ __($label) }}</label>
     <textarea class="form-control mb-2" id="review-{{ $field }}" name="fields[{{ $field }}]" rows="{{ $field === 'procedure' ? 8 : 3 }}" maxlength="30000" @if ($field === 'procedure') required @endif>{{ old('fields.'.$field, $field === 'procedure' ? ($procedure ?? '') : ($fields[$field] ?? '')) }}</textarea>
     @endforeach
     <div class="mb-2">
-        <label class="form-label" for="review-related">{{ __('Unit terkait') }}</label>
+        <label class="form-label required" for="review-related">{{ __('Unit terkait') }}</label>
         <select class="form-select" id="review-related" name="related_units[]" data-related-units required multiple>
             @foreach ($relatedChoices as $unit)
                 <option value="{{ $unit }}" @selected(in_array($unit, $selectedRelatedUnits, true))>{{ $unit }}</option>
