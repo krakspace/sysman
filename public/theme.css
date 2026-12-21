@@ -147,6 +147,20 @@
     --tblr-control-border-color: var(--control-line);
 }
 
+.input-group > :is(.input-group-text, .btn.btn-icon) {
+    --tblr-btn-border-color: var(--control-line);
+    --tblr-btn-hover-border-color: var(--control-line);
+    --tblr-btn-active-border-color: var(--control-line);
+    border-color: var(--control-line);
+}
+
+.input-group:has(.form-control.is-invalid) > :is(.input-group-text, .btn.btn-icon) {
+    --tblr-btn-border-color: var(--tblr-form-invalid-border-color, var(--tblr-danger));
+    --tblr-btn-hover-border-color: var(--tblr-form-invalid-border-color, var(--tblr-danger));
+    --tblr-btn-active-border-color: var(--tblr-form-invalid-border-color, var(--tblr-danger));
+    border-color: var(--tblr-form-invalid-border-color, var(--tblr-danger));
+}
+
 .form-check-input:not(:checked, :indeterminate, .is-invalid, .is-valid, :disabled) {
     --tblr-form-check-border: var(--tblr-border-width) var(--tblr-border-style) var(--control-line);
 }

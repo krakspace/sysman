@@ -13,6 +13,23 @@
     @csrf
     <input type="hidden" name="from_submission" value="{{ $inModal ? 1 : 0 }}">
     <input type="hidden" name="event_id" value="{{ $simsopEventId ?? ($history ?? null)?->first()?->id ?? 0 }}">
+    @if ($partinjau ?? false)
+        <input type="hidden" name="action" value="edit">
+    @elseif ($canResubmit ?? false)
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <x-button type="submit" name="action" value="edit">{{ __('Simpan perubahan') }}</x-button>
+            <x-button variant="primary" type="submit" name="action" value="resubmit"
+                data-confirm-title="{{ __('Ajukan Draft') }}"
+                data-confirm-detail="{{ __('Yakin ingin mengajukan SOP ini?') }}"
+                data-confirm-label="{{ __('Ajukan Draft') }}"
+                data-confirm-icon="question">{{ isset($simsopAction) && $document->workflow_status === 'DRAFT' ? __('Ajukan revisi') : __('Ajukan ulang') }}</x-button>
+        </div>
+    @else
+        <input type="hidden" name="action" value="edit">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <x-button variant="primary" type="submit">{{ __('Simpan perubahan') }}</x-button>
+        </div>
+    @endif
     <label class="form-label required" for="reviewTitle">{{ __('Judul SOP') }}</label>
     <input class="form-control mb-2" id="reviewTitle" name="fields[title]" required maxlength="{{ isset($simsopAction) ? 150 : 180 }}" value="{{ old('fields.title', $document->title ?? '') }}">
     <label class="form-label" for="reviewUnit">{{ __('Unit penyusun') }}</label>
@@ -35,19 +52,4 @@
             @endforeach
         </select>
     </div>
-    @if ($partinjau ?? false)
-        <input type="hidden" name="action" value="edit">
-    @elseif ($canResubmit ?? false)
-        <div class="d-flex flex-wrap gap-2">
-            <x-button type="submit" name="action" value="edit">{{ __('Simpan perubahan') }}</x-button>
-            <x-button variant="primary" type="submit" name="action" value="resubmit"
-                data-confirm-title="{{ __('Ajukan Draft') }}"
-                data-confirm-detail="{{ __('Yakin ingin mengajukan SOP ini?') }}"
-                data-confirm-label="{{ __('Ajukan Draft') }}"
-                data-confirm-icon="question">{{ isset($simsopAction) && $document->workflow_status === 'DRAFT' ? __('Ajukan revisi') : __('Ajukan ulang') }}</x-button>
-        </div>
-    @else
-        <input type="hidden" name="action" value="edit">
-        <x-button variant="primary" type="submit">{{ __('Simpan perubahan') }}</x-button>
-    @endif
 </form>

@@ -56,6 +56,7 @@
                     @include('partials.icon', ['name' => 'x'])
                 </button>
             </div>
+            <div class="sop-toast-progress" aria-hidden="true" data-notification-progress></div>
         </div>
     </template>
 </div>
