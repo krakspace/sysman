@@ -82,10 +82,13 @@ final class SimsopWorkflow
         $canAct = $turn !== null && $this->canAct($request, $turn);
         $canResubmit = $this->canEditRevision($document)
             && $this->drafters->isAssigned($request->user('web'), $document->id);
-        $returned = $events->where('action', 'returned')->last();
+        $returned = $events->where('action', 'returned')->last()
+            ?? $events->where('action', 'revision_started')->filter(fn (stdClass $event): bool => filled($event->note))->last();
         $revision = $returned === null ? null : (object) [
             'version_id' => $document->id, 'actor_id' => $returned->actor_id, 'note' => $returned->note,
-            'action' => (json_decode($returned->changes ?? '', true)['stage'] ?? null) === 'establisher' ? 'return_establishment' : 'return',
+            'action' => $returned->action === 'revision_started'
+                ? 'revision_started'
+                : ((json_decode($returned->changes ?? '', true)['stage'] ?? null) === 'establisher' ? 'return_establishment' : 'return'),
             'position' => null,
         ];
         $currentApprover = $turn === null ? null : [
@@ -428,7 +431,8 @@ final class SimsopWorkflow
         ]);
         DB::table('sop_workflow_states')->where('sop_id', $document->id)->increment('lock_version', 1, ['visibility' => $input['visibility']]);
         $audit['document_fields'] = $changed;
-        $audit['content'] = array_intersect_key($updated, array_flip(['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related']));
+        $contentFields = array_unique(['definition', 'purpose', 'related', ...array_intersect($changed, ['title', 'unit', 'policy', 'procedure'])]);
+        $audit['content'] = array_intersect_key($updated, array_flip($contentFields));
         if ($this->canEditRevision($document)) {
             $this->record($document, $actor, 'review_edited', 'review_edited', [], $audit);
 

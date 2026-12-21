@@ -49,6 +49,15 @@
                                         :data-published-preview="route('pustaka.detail', $version->id)" />
                                     <x-action-button class="btn-sm" icon="file-description" label="Detail proses SOP" aria-haspopup="dialog"
                                         :data-sop-process-detail="route('pustaka.detail.process', $version->id)" />
+                                    @if (($usesSimsop ?? false) && ($revisable ?? collect())->has($version->id))
+                                        <x-action-button variant="danger" class="btn-sm" icon="arrow-back-up"
+                                            label="Buat revisi versi berikutnya" aria-haspopup="dialog"
+                                            data-establisher-revise
+                                            :data-revise-action="route('simsop.revisions.start', $version->id)"
+                                            :data-revise-title="$version->title ?? __('SOP tanpa judul')"
+                                            :data-revise-current="$version->revision"
+                                            :data-revise-next="((int) $version->revision) + 1" />
+                                    @endif
                                     @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
                                         <x-action-button class="btn-sm" icon="file-pencil" label="Tindak lanjut SOP"
                                             :href="route('pustaka.detail', $version->id).'#tindak-lanjut'" />
@@ -68,7 +77,7 @@
         </x-data-table>
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </div>
-    <dialog id="sopProcessDetailDialog" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="sopProcessDetailTitle">
+    <dialog id="sopProcessDetailDialog" class="modal-content sop-dialog" aria-labelledby="sopProcessDetailTitle">
         <div class="modal-header justify-content-between">
             <h2 class="modal-title" id="sopProcessDetailTitle">{{ __('Detail Proses SOP') }}</h2>
             <x-button class="btn-sm sop-dialog-close" icon="x" aria-label="{{ __('Tutup') }}">{{ __('Tutup') }}</x-button>
@@ -78,5 +87,31 @@
             <div data-process-detail-body></div>
         </div>
     </dialog>
+    @if (($usesSimsop ?? false) && ($revisable ?? collect())->isNotEmpty())
+        <dialog id="establisherRevisionDialog" class="modal-content sop-dialog" aria-labelledby="establisherRevisionTitle">
+            <div class="modal-header justify-content-between">
+                <h2 class="modal-title" id="establisherRevisionTitle">{{ __('Buat Revisi SOP') }}</h2>
+                <x-button class="btn-sm sop-dialog-close" icon="x" aria-label="{{ __('Tutup') }}">{{ __('Tutup') }}</x-button>
+            </div>
+            <div class="modal-body">
+                <form id="establisherRevisionForm" method="post">
+                    @csrf
+                    <input type="hidden" name="require_note" value="1">
+                    <p class="mb-2" data-revise-summary></p>
+                    <label class="form-label required" for="establisherRevisionNote">{{ __('Catatan revisi (wajib)') }}</label>
+                    <textarea class="form-control mb-3" id="establisherRevisionNote" name="note" rows="4" maxlength="4000" required></textarea>
+                    <div class="d-flex justify-content-end gap-2">
+                        <x-button class="sop-dialog-close">{{ __('Batal') }}</x-button>
+                        <x-button variant="danger" type="submit" aria-haspopup="dialog" data-revise-submit
+                            data-confirm-title="{{ __('Buat Revisi SOP?') }}"
+                            data-confirm-detail="{{ __('Cabang revisi versi berikutnya akan dibuat terhubung ke versi lama dan dikirim ke Drafter beserta catatan revisi.') }}"
+                            data-confirm-label="{{ __('Ya, buat revisi') }}"
+                            data-confirm-variant="danger"
+                            data-confirm-icon="warning">{{ __('Buat Revisi') }}</x-button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
+    @endif
     @include('partials.sop.dialogs')
 @endsection

@@ -328,7 +328,11 @@ class SopSubmissionController extends Controller
     {
         $id = filter_var($version, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         abort_unless(SopQueries::usesSimsop() && $id !== false, 404);
-        $revision = $simsop->startRevision($request, $queries, $id);
+        $actor = $request->user('web');
+        $requiresNote = $request->boolean('require_note')
+            || (! EnsureSuperAdmin::allows($request) && ! SimsopDrafters::canDraft($actor) && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH));
+        $validated = $request->validate(['note' => [$requiresNote ? 'required' : 'nullable', 'string', 'max:4000']]);
+        $revision = $simsop->startRevision($request, $queries, $id, $validated['note'] ?? null);
 
         return to_route('pengelolaan.dalam-pengajuan', ['q' => $revision['number'], 'workspace' => $revision['id']])
             ->with('review_status', $revision['created'] ? 'Draf revisi berhasil dibuat.' : 'Revisi SOP sudah tersedia.');

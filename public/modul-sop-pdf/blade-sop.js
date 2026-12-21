@@ -1777,7 +1777,7 @@
         ? t("Pratinjau PDF · :title (Rev :revision)", { title: snapshot.title.trim(), revision: snapshot.revision })
         : t("Pratinjau Dokumen PDF");
     }
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     get("pdfStatus").hidden = false;
     get("pdfStatus").textContent = t("Menyiapkan dokumen PDF…");
     try {
@@ -1811,7 +1811,7 @@
       error.hidden = true;
       relatedUnits.destroy(body);
       body.replaceChildren(loading);
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
 
       try {
         const url = new URL(button.dataset.reviewForm, window.location.href);
@@ -1950,7 +1950,46 @@
           if (signal.aborted || !processDetailDialog.open) return;
           const doc = new DOMParser().parseFromString(html, "text/html");
           detailBody?.replaceChildren(...doc.body.childNodes);
-          if (detailBody) bindPreviews(detailBody);
+          if (detailBody) {
+            detailBody.querySelectorAll("[data-published-preview]").forEach(previewBtn => {
+              previewBtn.onclick = async () => {
+                previewBtn.disabled = true;
+                if (detailError) detailError.hidden = true;
+                const pdfDialog = get("large");
+                const viewer = get("pdfViewer");
+                const tab = get("pdfTab");
+                const status = get("pdfStatus");
+                const modalTitle = get("pdfModalTitle");
+                if (pdfDialog) {
+                  if (viewer) viewer.hidden = true;
+                  if (tab) tab.hidden = true;
+                  if (status) {
+                    status.hidden = false;
+                    status.textContent = t("Menyiapkan dokumen PDF…");
+                  }
+                  if (modalTitle) modalTitle.textContent = t("Pratinjau Dokumen PDF");
+                  if (!pdfDialog.open) pdfDialog.showModal();
+                }
+                try {
+                  const content = await fetchPreview(previewBtn.dataset.publishedPreview);
+                  const snapshot = previewSnapshot(content, true);
+                  if (!pageSignal?.aborted && (!pdfDialog || pdfDialog.open)) {
+                    await openPdfModalForData(snapshot, content.approval);
+                  }
+                } catch {
+                  if (pdfDialog && status) {
+                    status.hidden = false;
+                    status.textContent = t("Pratinjau SOP gagal dibuka. Coba kembali.");
+                  } else if (detailError) {
+                    detailError.textContent = t("Pratinjau SOP gagal dibuka. Coba kembali.");
+                    detailError.hidden = false;
+                  }
+                } finally {
+                  previewBtn.disabled = false;
+                }
+              };
+            });
+          }
         } catch (failure) {
           if (signal.aborted) return;
           if (detailBody?.contains(loading)) detailBody.replaceChildren();
@@ -1959,6 +1998,40 @@
             detailError.hidden = false;
           }
         }
+      };
+    });
+  }
+
+  const establisherRevisionDialog = get("establisherRevisionDialog");
+  if (establisherRevisionDialog) {
+    const reviseForm = get("establisherRevisionForm");
+    const reviseNote = get("establisherRevisionNote");
+    const reviseSummary = establisherRevisionDialog.querySelector("[data-revise-summary]");
+    const reviseSubmit = establisherRevisionDialog.querySelector("[data-revise-submit]");
+    establisherRevisionDialog.querySelectorAll(".sop-dialog-close").forEach(btn => {
+      btn.onclick = () => establisherRevisionDialog.close();
+    });
+    root.querySelectorAll("[data-establisher-revise]").forEach(button => {
+      button.onclick = () => {
+        if (!reviseForm) return;
+        reviseForm.action = button.dataset.reviseAction || "";
+        const title = button.dataset.reviseTitle || "";
+        const current = button.dataset.reviseCurrent || "1";
+        const next = button.dataset.reviseNext || "2";
+        if (reviseSummary) {
+          reviseSummary.textContent = t("Buat cabang revisi Versi :next dari Versi :current untuk SOP \":title\". Catatan revisi akan dikirim ke Drafter.", {
+            next,
+            current,
+            title,
+          });
+        }
+        if (reviseSubmit) {
+          reviseSubmit.dataset.confirmTitle = t("Buat Revisi SOP (Versi :next)?", { next });
+          reviseSubmit.dataset.confirmDetail = t("SOP ini akan dibuatkan cabang revisi Versi :next yang terhubung ke Versi :current dan dikirim ke Drafter beserta catatan revisi.", { next, current });
+        }
+        if (reviseNote) reviseNote.value = "";
+        if (!establisherRevisionDialog.open) establisherRevisionDialog.showModal();
+        reviseNote?.focus();
       };
     });
   }

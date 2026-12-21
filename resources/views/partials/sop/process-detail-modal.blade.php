@@ -10,16 +10,19 @@
         <h3 class="h3 mb-2">{{ __('Daftar Draft & Revisi') }}</h3>
         <ul class="list-group list-group-flush border rounded">
             @foreach ($drafts as $draft)
-                <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
                     <div class="text-break">
                         <div class="fw-semibold">{{ $draft['label'] }}</div>
                         @if (filled($draft['meta'] ?? null))
                             <div class="small text-secondary">{{ $draft['meta'] }}</div>
                         @endif
                     </div>
-                    <x-button class="btn-sm" icon="file-type-pdf" aria-haspopup="dialog" :data-published-preview="$draft['preview_url']">
-                        {{ __('Pratinjau PDF') }}
-                    </x-button>
+                    @if (filled($draft['preview_url'] ?? null))
+                        <x-action-button class="btn-sm flex-shrink-0" icon="file-type-pdf" label="Pratinjau PDF" aria-haspopup="dialog"
+                            :data-published-preview="$draft['preview_url']" />
+                    @else
+                        <span class="badge bg-secondary-lt text-secondary flex-shrink-0">{{ __('Isi draf tidak tercatat') }}</span>
+                    @endif
                 </li>
             @endforeach
         </ul>
@@ -42,6 +45,10 @@
     <hr class="my-0">
 
     <section>
-        @include('partials.sop.review.timeline', ['timeline' => $timeline, 'document' => $document])
+        @if (! empty($branchGraph))
+            @include('partials.sop.branch-graph', ['branchGraph' => $branchGraph])
+        @else
+            @include('partials.sop.review.timeline', ['timeline' => $timeline ?? collect(), 'document' => $document])
+        @endif
     </section>
 </div>

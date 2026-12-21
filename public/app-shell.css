@@ -388,6 +388,64 @@ html[data-sidebar-ready] .app-sidebar ~ .page-wrapper {
     }
 }
 
+.sop-branch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .2rem .55rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: .75rem;
+    line-height: 1.2;
+}
+
+.sop-branch-dot {
+    inline-size: .55rem;
+    block-size: .55rem;
+    border-radius: 999px;
+    background: var(--branch-color, var(--blue));
+    flex-shrink: 0;
+}
+
+.sop-branch-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: .1rem .4rem;
+    border-radius: .375rem;
+    background: color-mix(in srgb, var(--branch-color, var(--blue)) 14%, transparent);
+    color: var(--branch-color, var(--blue));
+    font-size: .7rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.sop-git-graph {
+    display: flex;
+    flex-direction: column;
+}
+
+.sop-git-node {
+    display: flex;
+    align-items: stretch;
+    gap: .5rem;
+}
+
+.sop-git-rail {
+    flex: none;
+    align-self: stretch;
+}
+
+.sop-git-content {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding-block: .25rem .85rem;
+}
+
+.sop-git-node:last-child .sop-git-content {
+    padding-block-end: .25rem;
+}
+
 .permission-matrix {
     display: grid;
     align-items: start;
