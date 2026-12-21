@@ -95,6 +95,7 @@ final class SimsopSubmission
                     'draft_key' => $input['draft_key'], 'drafter_id' => $drafter?->id, 'reviewer_ids' => $reviewers, 'establisher_ids' => $establishers,
                     'private_unit_ids' => $units['private'], 'invited_unit_ids' => $units['invitation'], 'shared_unit_ids' => $units['shared'],
                     'definition' => $document['definition'], 'purpose' => $document['purpose'], 'related' => $document['related'],
+                    'title' => $document['title'], 'unit' => $document['unit'], 'policy' => $document['policy'], 'procedure' => $document['procedure'],
                 ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 'recipient_user_ids' => json_encode([$firstReviewer], JSON_THROW_ON_ERROR),
             ]);

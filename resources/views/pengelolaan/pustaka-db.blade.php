@@ -47,6 +47,8 @@
                                 <div class="d-flex flex-wrap gap-2">
                                     <x-action-button class="btn-sm" icon="file-type-pdf" label="Pratinjau PDF" aria-haspopup="dialog"
                                         :data-published-preview="route('pustaka.detail', $version->id)" />
+                                    <x-action-button class="btn-sm" icon="file-description" label="Detail proses SOP" aria-haspopup="dialog"
+                                        :data-sop-process-detail="route('pustaka.detail.process', $version->id)" />
                                     @if ($version->workflow_status === 'ESTABLISHED' && $version->document_status === 'ACTIVE' && $manageable->has($version->id))
                                         <x-action-button class="btn-sm" icon="file-pencil" label="Tindak lanjut SOP"
                                             :href="route('pustaka.detail', $version->id).'#tindak-lanjut'" />
@@ -66,5 +68,15 @@
         </x-data-table>
         @if ($versions->hasPages()) <div class="card-footer">{{ $versions->links() }}</div> @endif
     </div>
+    <dialog id="sopProcessDetailDialog" class="modal-content sop-dialog sop-dialog-lg" aria-labelledby="sopProcessDetailTitle">
+        <div class="modal-header justify-content-between">
+            <h2 class="modal-title" id="sopProcessDetailTitle">{{ __('Detail Proses SOP') }}</h2>
+            <x-button class="btn-sm sop-dialog-close" icon="x" aria-label="{{ __('Tutup') }}">{{ __('Tutup') }}</x-button>
+        </div>
+        <div class="modal-body overflow-auto">
+            <div class="alert alert-danger" data-process-detail-error role="alert" hidden></div>
+            <div data-process-detail-body></div>
+        </div>
+    </dialog>
     @include('partials.sop.dialogs')
 @endsection

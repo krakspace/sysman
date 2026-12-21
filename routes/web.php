@@ -120,6 +120,10 @@ Route::middleware('auth:web')->group(function () {
             ->where('version', config('sop.document_version_pattern'))
             ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail');
 
+        Route::get('/proses', [SopCatalogController::class, 'processDetail'])
+            ->where('version', config('sop.document_version_pattern'))
+            ->middleware(EnsurePageAccess::class.':'.EnsurePageAccess::SOP_LIBRARY)->name('pustaka.detail.process');
+
         Route::post('/tindak-lanjut', [SopSubmissionController::class, 'lifecycle'])
             ->whereUuid('version')->middleware([EnsurePageAccess::class.':'.EnsurePageAccess::SOP_ESTABLISH, RetireLegacySopRoute::class])
             ->name('pustaka.lifecycle');
