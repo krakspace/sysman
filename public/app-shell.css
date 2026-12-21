@@ -351,17 +351,41 @@ html[data-sidebar-ready] .app-sidebar ~ .page-wrapper {
 }
 
 .sop-notification-toasts .toast {
+    --toast-progress-color: var(--blue);
+    --toast-duration: 5000ms;
     width: 100%;
+    overflow: hidden;
     background: var(--surface);
-    border-inline-start: 3px solid var(--blue);
 }
 
 .sop-notification-toasts .sop-feedback-toast {
-    border-inline-start-color: var(--green);
+    --toast-progress-color: var(--green);
 }
 
 .sop-notification-toasts .toast + .toast {
     margin-block-start: .5rem;
+}
+
+.sop-toast-progress {
+    block-size: 3px;
+    inline-size: 100%;
+    background: var(--toast-progress-color);
+    transform-origin: left center;
+    animation: sop-toast-progress var(--toast-duration) linear forwards;
+}
+
+.sop-notification-toasts .toast:is(:hover, :focus-within) .sop-toast-progress {
+    animation-play-state: paused;
+}
+
+@keyframes sop-toast-progress {
+    from {
+        transform: scaleX(1);
+    }
+
+    to {
+        transform: scaleX(0);
+    }
 }
 
 .permission-matrix {

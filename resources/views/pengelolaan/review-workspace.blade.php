@@ -25,7 +25,7 @@
         @include('partials.sop.review.return-form', ['partinjauReturn' => true])
     </div>
 @else
-<div class="nav nav-tabs flex-nowrap overflow-auto px-3 flex-shrink-0" role="tablist" aria-label="{{ __('Detail SOP') }}">
+<div class="nav nav-tabs flex-nowrap overflow-x-auto overflow-y-hidden px-3 flex-shrink-0" role="tablist" aria-label="{{ __('Detail SOP') }}">
     @foreach ($tabs as $tab => $label)
         <button type="button" id="workspace-tab-{{ $tab }}" role="tab"
             @class(['nav-link text-nowrap flex-shrink-0', 'active' => $selectedTab === $tab])

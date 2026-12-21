@@ -1914,6 +1914,55 @@
   }
   bindPreviews(root);
 
+  const processDetailDialog = get("sopProcessDetailDialog");
+  if (processDetailDialog) {
+    const detailBody = processDetailDialog.querySelector("[data-process-detail-body]");
+    const detailError = processDetailDialog.querySelector("[data-process-detail-error]");
+    const detailClose = processDetailDialog.querySelector(".sop-dialog-close");
+    let detailRequest;
+
+    if (detailClose) detailClose.onclick = () => processDetailDialog.close();
+    processDetailDialog.onclose = () => {
+      detailRequest?.abort();
+      detailBody?.replaceChildren();
+      if (detailError) detailError.hidden = true;
+    };
+
+    root.querySelectorAll("[data-sop-process-detail]").forEach(button => {
+      button.onclick = async () => {
+        detailRequest?.abort();
+        detailRequest = new AbortController();
+        const { signal } = detailRequest;
+        if (detailError) detailError.hidden = true;
+        const loading = document.createElement("p");
+        loading.className = "mb-0 text-secondary";
+        loading.setAttribute("role", "status");
+        loading.textContent = t("Memuat detail proses SOP…");
+        detailBody?.replaceChildren(loading);
+        if (!processDetailDialog.open) processDetailDialog.showModal();
+        try {
+          const response = await fetch(button.dataset.sopProcessDetail, {
+            signal,
+            headers: { "X-Requested-With": "XMLHttpRequest", Accept: "text/html" },
+          });
+          if (!response.ok) throw new Error(t("Detail proses SOP gagal dimuat."));
+          const html = await response.text();
+          if (signal.aborted || !processDetailDialog.open) return;
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          detailBody?.replaceChildren(...doc.body.childNodes);
+          if (detailBody) bindPreviews(detailBody);
+        } catch (failure) {
+          if (signal.aborted) return;
+          if (detailBody?.contains(loading)) detailBody.replaceChildren();
+          if (detailError) {
+            detailError.textContent = failure.message || t("Detail proses SOP gagal dimuat.");
+            detailError.hidden = false;
+          }
+        }
+      };
+    });
+  }
+
   const expansion = get("reviewExpansion");
   if (expansion) {
     const body = expansion.querySelector("[data-review-expansion-body]");

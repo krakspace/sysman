@@ -428,7 +428,7 @@ final class SimsopWorkflow
         ]);
         DB::table('sop_workflow_states')->where('sop_id', $document->id)->increment('lock_version', 1, ['visibility' => $input['visibility']]);
         $audit['document_fields'] = $changed;
-        $audit['content'] = array_intersect_key($updated, array_flip(['definition', 'purpose', 'related']));
+        $audit['content'] = array_intersect_key($updated, array_flip(['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related']));
         if ($this->canEditRevision($document)) {
             $this->record($document, $actor, 'review_edited', 'review_edited', [], $audit);
 

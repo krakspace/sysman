@@ -185,6 +185,7 @@
                 message = describe(toast, item);
             }
             const dismiss = () => {
+                if (!toast.isConnected) return;
                 const hadFocus = toast.contains(document.activeElement);
                 toast.remove();
                 if (!toasts.childElementCount) {
@@ -196,17 +197,14 @@
                     (toasts.querySelector('[data-notification-dismiss]') ?? fallback).focus();
                 }
             };
+            const duration = 5000;
+            toast.style.setProperty('--toast-duration', `${duration}ms`);
             toast.querySelector('[data-notification-dismiss]').addEventListener('click', dismiss);
-            if (item.feedback) {
-                const closeWhenIdle = () => {
-                    if (!toast.isConnected) return;
-                    if (toast.contains(document.activeElement)) {
-                        toast.addEventListener('focusout', () => window.setTimeout(closeWhenIdle, 1000), { once: true });
-                    } else {
-                        dismiss();
-                    }
-                };
-                window.setTimeout(closeWhenIdle, 6500);
+            const progress = toast.querySelector('[data-notification-progress]');
+            if (progress) {
+                progress.addEventListener('animationend', dismiss, { once: true });
+            } else {
+                window.setTimeout(dismiss, duration);
             }
             toasts.append(toast);
             return message;
