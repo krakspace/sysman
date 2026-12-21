@@ -108,6 +108,18 @@ final class SimsopSubmission
         }, 3);
     }
 
+    public function isAssignedEstablisher(User $user, int $sopId): bool
+    {
+        $assignment = json_decode(DB::table('sop_activities')->where('sop_id', $sopId)
+            ->whereIn('action', SimsopDocument::ASSIGNMENT_ACTIONS)->latest('id')->value('changes') ?? '', true);
+        if (in_array($user->id, $assignment['establisher_ids'] ?? [], true)) {
+            return true;
+        }
+
+        return DB::table('sop_activities')->where('sop_id', $sopId)
+            ->where('action', 'establishment_approved')->where('actor_id', $user->id)->exists();
+    }
+
     public function revisionDrafter(Request $request, stdClass $document): ?User
     {
         if ($document->document_status !== 'ACTIVE' || blank($document->number) || $document->id > 2147483647) {
@@ -115,24 +127,28 @@ final class SimsopSubmission
         }
         $actor = $request->user('web');
         $isAdmin = EnsureSuperAdmin::allows($request);
-        if (! $isAdmin && ! SimsopDrafters::canDraft($actor)) {
+        $isEstablisher = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH)
+            && $this->isAssignedEstablisher($actor, (int) $document->id);
+        if (! $isAdmin && ! $isEstablisher && ! SimsopDrafters::canDraft($actor)) {
             return null;
         }
 
         $drafter = $this->drafters->forReturn($document);
 
-        return ($isAdmin || $drafter?->is($actor)) ? $drafter : null;
+        return ($isAdmin || $isEstablisher || $drafter?->is($actor)) ? $drafter : null;
     }
 
     /** @return array{id: int, number: string, created: bool} */
-    public function startRevision(Request $request, SopQueries $queries, int $sourceId): array
+    public function startRevision(Request $request, SopQueries $queries, int $sourceId, ?string $note = null): array
     {
-        return DB::transaction(function () use ($request, $queries, $sourceId): array {
+        $note = filled($note) ? trim($note) : null;
+
+        return DB::transaction(function () use ($request, $queries, $sourceId, $note): array {
             DB::table('sop_workflow_states')->where('sop_id', $sourceId)->lockForUpdate()->first();
             $source = $queries->simsopLibrary($request, [true])->where('s.id', $sourceId)->first(SimsopDocument::DETAIL_COLUMNS);
             abort_unless($source, 404);
             $drafter = $this->revisionDrafter($request, $source);
-            abort_unless($drafter, 403, 'Draf revisi hanya dapat dibuka oleh Drafter yang ditugaskan atau Super Admin.');
+            abort_unless($drafter, 403, 'Draf revisi hanya dapat dibuka oleh Establisher yang ditugaskan, Drafter yang ditugaskan, atau Super Admin.');
 
             $id = $this->allocateId();
             $versions = DB::table('sops')->where('code', $source->number);
@@ -177,10 +193,21 @@ final class SimsopSubmission
             $actor = $request->user('web');
             $recipients = $actor->is($drafter) ? [] : [$drafter->id];
             $event = DB::table('sop_activities')->insertGetId(['sop_id' => $id, 'action' => 'revision_started',
-                'actor_id' => $actor->id, 'actor_name' => $actor->name, 'created_at' => $now, 'recipient_user_ids' => json_encode($recipients, JSON_THROW_ON_ERROR),
+                'actor_id' => $actor->id, 'actor_name' => $actor->name, 'note' => $note, 'created_at' => $now, 'recipient_user_ids' => json_encode($recipients, JSON_THROW_ON_ERROR),
                 'changes' => json_encode(Arr::only($snapshot, ['private_unit_ids', 'invited_unit_ids', 'shared_unit_ids']) + [
                     'drafter_id' => $drafter->id, 'reviewer_ids' => $reviewers, 'establisher_ids' => $establishers,
-                ] + Arr::only($content, ['definition', 'purpose', 'related']), JSON_THROW_ON_ERROR),
+                    'source_sop_id' => $sourceId, 'source_revision' => (int) $source->revision,
+                ] + Arr::only($content, ['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related']), JSON_THROW_ON_ERROR),
+            ]);
+            DB::table('sop_activities')->insert([
+                'sop_id' => $sourceId,
+                'action' => 'revision_requested',
+                'actor_id' => $actor->id,
+                'actor_name' => $actor->name,
+                'note' => $note,
+                'created_at' => $now,
+                'recipient_user_ids' => json_encode($recipients, JSON_THROW_ON_ERROR),
+                'changes' => json_encode(['new_sop_id' => $id, 'new_revision' => $revision], JSON_THROW_ON_ERROR),
             ]);
             if ($recipients !== []) {
                 DB::table('sop_notifications')->insert(['event_id' => (string) $event, 'recipient_id' => $drafter->id, 'sop_id' => $id,

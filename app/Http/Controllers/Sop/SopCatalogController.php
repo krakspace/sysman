@@ -50,9 +50,58 @@ class SopCatalogController extends Controller
                     ->orWhereRaw('cast(s.organization_id as varchar) = ?', [$organization])))
                 ->orderBy('s.title')->orderBy('s.id')->paginate(25, SimsopDocument::LIST_COLUMNS)->withQueryString();
 
+            $revisable = collect();
+            if (EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH)) {
+                $activeRows = $versions->getCollection()->filter(fn ($v) => $v->document_status === 'ACTIVE' && filled($v->number));
+                if ($activeRows->isNotEmpty()) {
+                    $inProgressCodes = DB::table('sops')
+                        ->join('sop_workflow_states as state', 'state.sop_id', '=', 'sops.id')
+                        ->whereNull('sops.deleted_at')
+                        ->whereNull('state.document_status')
+                        ->whereIn('state.workflow_status', SopQueries::IN_PROGRESS)
+                        ->whereIn('sops.code', $activeRows->pluck('number')->unique()->all())
+                        ->pluck('sops.code')
+                        ->flip();
+                    $candidates = $activeRows->reject(fn ($v) => $inProgressCodes->has($v->number));
+                    if (EnsureSuperAdmin::allows($request)) {
+                        $revisable = $candidates->pluck('id')->flip();
+                    } elseif ($candidates->isNotEmpty()) {
+                        $userId = $request->user('web')->id;
+                        $candidateIds = $candidates->pluck('id')->all();
+                        $latestAssignments = DB::table('sop_activities')
+                            ->whereIn('sop_id', $candidateIds)
+                            ->whereIn('action', SimsopDocument::ASSIGNMENT_ACTIONS)
+                            ->orderBy('id')
+                            ->get(['sop_id', 'changes'])
+                            ->keyBy('sop_id');
+                        $approvedIds = DB::table('sop_activities')
+                            ->whereIn('sop_id', $candidateIds)
+                            ->where('action', 'establishment_approved')
+                            ->where('actor_id', $userId)
+                            ->pluck('sop_id')
+                            ->map(fn ($id) => (int) $id)
+                            ->all();
+                        $revisable = collect($candidateIds)
+                            ->map(fn ($id) => (int) $id)
+                            ->filter(function (int $sopId) use ($latestAssignments, $approvedIds, $userId): bool {
+                                if (in_array($sopId, $approvedIds, true)) {
+                                    return true;
+                                }
+                                $assignment = json_decode($latestAssignments->get($sopId)?->changes ?? '', true);
+
+                                return in_array($userId, $assignment['establisher_ids'] ?? [], true);
+                            })
+                            ->values()
+                            ->flip();
+                    }
+                }
+            }
+
             return view('pengelolaan.pustaka-db', [
                 'filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search,
                 'manageable' => collect(), 'archiveUrl' => null,
+                'usesSimsop' => true,
+                'revisable' => $revisable,
             ]);
         }
 
@@ -84,7 +133,7 @@ class SopCatalogController extends Controller
 
         $archiveUrl = isset($filters['tidak-berlaku']) ? route('sop.versions.archives') : null;
 
-        return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable, 'archiveUrl' => $archiveUrl]);
+        return view('pengelolaan.pustaka-db', ['filters' => array_keys($filters), 'filter' => $filter, 'versions' => $versions, 'search' => $search, 'manageable' => $manageable, 'archiveUrl' => $archiveUrl, 'revisable' => collect()]);
     }
 
     private function masterList(Request $request, SopQueries $queries): View
@@ -209,6 +258,28 @@ class SopCatalogController extends Controller
 
             $preview = SimsopDocument::preview($document);
             $document->title = $preview['title'];
+            $rawActivities = DB::table('sop_activities')->where('sop_id', $id)
+                ->orderByDesc('created_at')->orderByDesc('id')
+                ->get(['id', 'action', 'actor_id', 'actor_name', 'note', 'created_at', 'changes'])
+                ->map(fn (object $event): array => [
+                    'id' => $event->id,
+                    'action' => $event->action,
+                    'actor_id' => $event->actor_id,
+                    'actor_name' => $event->actor_name,
+                    'note' => $event->note,
+                    'created_at' => $event->created_at,
+                    'changes' => json_decode($event->changes ?? '', true) ?? [],
+                ]);
+
+            $canInspectProcess = $this->canInspectSimsopProcess($request, $document, $rawActivities);
+            $drafts = $this->buildSimsopDrafts($request, $queries, $document, $preview, $rawActivities, $canInspectProcess);
+            if ($request->expectsJson() && $request->has('snapshot')) {
+                $index = (int) $request->query('snapshot');
+                abort_unless(isset($drafts[$index]['snapshot']), 404);
+
+                return response()->json($drafts[$index]['snapshot'], headers: ['Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
+            }
+
             $workspace = $simsopWorkflow->workspace($request, $document);
             $reviewSteps = $workspace['reviewSteps'];
             $establishmentSteps = $workspace['establishmentSteps'];
@@ -216,30 +287,10 @@ class SopCatalogController extends Controller
             $currentApprover = $workspace['currentApprover'];
             $revision = $workspace['revision'];
 
-            $rawActivities = DB::table('sop_activities')->where('sop_id', $id)
-                ->orderByDesc('created_at')->orderByDesc('id')
-                ->get(['id', 'action', 'actor_name', 'note', 'created_at', 'changes'])
-                ->map(fn (object $event): array => [
-                    'id' => $event->id,
-                    'action' => $event->action,
-                    'actor_name' => $event->actor_name,
-                    'note' => $event->note,
-                    'created_at' => $event->created_at,
-                    'changes' => json_decode($event->changes ?? '', true) ?? [],
-                ]);
-
-            $drafts = $this->buildSimsopDrafts($document, $preview, $rawActivities);
-            if ($request->expectsJson() && $request->filled('snapshot')) {
-                $index = (int) $request->query('snapshot');
-                abort_unless(isset($drafts[$index]['snapshot']), 404);
-
-                return response()->json($drafts[$index]['snapshot'], headers: ['Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
-            }
-
-            $timeline = $this->processTimeline($rawActivities);
+            $branchGraph = $this->buildSimsopBranchGraph($request, $queries, $document, $canInspectProcess);
 
             return view('partials.sop.process-detail-modal', compact(
-                'document', 'drafts', 'reviewSteps', 'establishmentSteps', 'current', 'currentApprover', 'revision', 'timeline'
+                'document', 'drafts', 'reviewSteps', 'establishmentSteps', 'current', 'currentApprover', 'revision', 'branchGraph', 'canInspectProcess'
             ));
         }
 
@@ -308,27 +359,218 @@ class SopCatalogController extends Controller
                 ]);
         }
 
-        $timeline = $this->processTimeline($rawActivities);
+        $timeline = $this->processTimeline($rawActivities->reverse()->values());
+        $branchGraph = null;
 
         return view('partials.sop.process-detail-modal', compact(
-            'document', 'drafts', 'reviewSteps', 'establishmentSteps', 'current', 'currentApprover', 'revision', 'timeline'
+            'document', 'drafts', 'reviewSteps', 'establishmentSteps', 'current', 'currentApprover', 'revision', 'timeline', 'branchGraph'
         ));
+    }
+
+    /** @param Collection<int, array<string, mixed>> $activities */
+    private function canInspectSimsopProcess(Request $request, object $document, Collection $activities): bool
+    {
+        if (EnsureSuperAdmin::allows($request)) {
+            return true;
+        }
+        $user = $request->user('web');
+        if ($user === null) {
+            return false;
+        }
+        if (($document->created_by ?? null) === $user->id) {
+            return true;
+        }
+        $latestAssignment = $activities->first(fn (array $event): bool => in_array($event['action'], SimsopDocument::ASSIGNMENT_ACTIONS, true));
+        if ($latestAssignment !== null) {
+            $changes = is_array($latestAssignment['changes'] ?? null) ? $latestAssignment['changes'] : [];
+            $assignedIds = [
+                $changes['drafter_id'] ?? null,
+                ...($changes['reviewer_ids'] ?? []),
+                ...($changes['establisher_ids'] ?? []),
+            ];
+            if (in_array($user->id, $assignedIds, true)) {
+                return true;
+            }
+        }
+
+        return $activities->contains(function (array $event) use ($user): bool {
+            if (in_array($event['action'], ['review_approved', 'establishment_approved', 'returned', 'drafter_assigned'], true)) {
+                if (($event['actor_id'] ?? null) === $user->id) {
+                    return true;
+                }
+                if (($event['changes']['drafter_id'] ?? null) === $user->id) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
+    /**
+     * Build a chronological GitHub-style branch graph across all linked SIMSOP revisions visible to the viewer.
+     *
+     * @return array{max_lanes: int, branches: list<array{id: int, revision: int, label: string, lane: int, status: ?string, workflow_status: ?string, parent_revision: ?int}>, nodes: list<array<string, mixed>>}
+     */
+    private function buildSimsopBranchGraph(Request $request, SopQueries $queries, object $document, bool $canInspectProcess): array
+    {
+        $columns = ['s.id', 's.title', 's.revision_number as revision', 's.reference_id', 's.created_at', 'state.workflow_status', 'state.document_status'];
+        if (filled($document->number ?? null)) {
+            $published = $queries->simsopLibrary($request, [true, false])
+                ->where('s.code', $document->number)
+                ->get($columns);
+            $pending = $queries->simsopPending($request)
+                ->where(fn ($query) => $query->where('s.code', $document->number)->orWhere('s.reference_id', $document->id))
+                ->get($columns);
+            $lineage = $published->concat($pending)
+                ->unique('id')
+                ->sortBy(fn (object $ver): array => [(int) ($ver->revision ?? 1), (int) $ver->id])
+                ->values();
+        } else {
+            $lineage = collect([(object) [
+                'id' => $document->id,
+                'title' => $document->title,
+                'revision' => $document->revision,
+                'reference_id' => $document->reference_id ?? null,
+                'created_at' => $document->created_at,
+                'workflow_status' => $document->workflow_status,
+                'document_status' => $document->document_status,
+            ]]);
+        }
+
+        if ($lineage->where('id', $document->id)->isEmpty()) {
+            $lineage->push($document);
+        }
+
+        $branches = [];
+        $laneBySop = [];
+        $revBySop = [];
+        foreach ($lineage->values() as $idx => $ver) {
+            $lane = $idx;
+            $laneBySop[(int) $ver->id] = $lane;
+            $revBySop[(int) $ver->id] = (int) ($ver->revision ?? ($idx + 1));
+        }
+        foreach ($lineage->values() as $idx => $ver) {
+            $parentId = filled($ver->reference_id ?? null) ? (int) $ver->reference_id : null;
+            $branches[] = [
+                'id' => (int) $ver->id,
+                'revision' => $revBySop[(int) $ver->id],
+                'label' => 'v'.$revBySop[(int) $ver->id],
+                'lane' => $laneBySop[(int) $ver->id],
+                'status' => $ver->document_status,
+                'workflow_status' => $ver->workflow_status,
+                'parent_revision' => $parentId !== null ? ($revBySop[$parentId] ?? null) : null,
+            ];
+        }
+
+        $sopIds = array_keys($laneBySop);
+        $events = DB::table('sop_activities')
+            ->whereIn('sop_id', $sopIds)
+            ->when(! $canInspectProcess, fn ($query) => $query->whereIn('action', ['established', 'archived']))
+            ->orderBy('created_at')->orderBy('id')
+            ->get(['id', 'sop_id', 'action', 'actor_name', 'note', 'created_at', 'changes']);
+
+        $verById = $lineage->keyBy('id');
+        $seenSop = [];
+        $rawNodes = [];
+        $firstIdxByLane = [];
+        $lastIdxByLane = [];
+
+        foreach ($events as $event) {
+            $sopId = (int) $event->sop_id;
+            $changes = json_decode($event->changes ?? '', true) ?? [];
+            if ($event->action === 'revision_requested' && isset($changes['new_sop_id']) && in_array((int) $changes['new_sop_id'], $sopIds, true)) {
+                continue;
+            }
+
+            $lane = $laneBySop[$sopId] ?? 0;
+            $rev = $revBySop[$sopId] ?? 1;
+            $ver = $verById->get($sopId);
+
+            $isFirstForSop = ! isset($seenSop[$sopId]);
+            $seenSop[$sopId] = true;
+
+            $parentId = filled($ver?->reference_id ?? null) ? (int) $ver->reference_id : null;
+            $parentLane = ($isFirstForSop && $parentId !== null && isset($laneBySop[$parentId]) && $laneBySop[$parentId] !== $lane)
+                ? $laneBySop[$parentId]
+                : null;
+            $parentRev = $parentLane !== null ? ($revBySop[$parentId] ?? null) : null;
+
+            $idx = count($rawNodes);
+            if (! isset($firstIdxByLane[$lane])) {
+                $firstIdxByLane[$lane] = $idx;
+            }
+            $lastIdxByLane[$lane] = $idx;
+
+            $rawNodes[] = [
+                'id' => (int) $event->id,
+                'sop_id' => $sopId,
+                'revision' => $rev,
+                'branch_label' => 'v'.$rev,
+                'lane' => $lane,
+                'parent_lane' => $parentLane,
+                'parent_branch_label' => $parentRev !== null ? 'v'.$parentRev : null,
+                'is_branch_start' => $parentLane !== null,
+                'action' => $event->action,
+                'name' => $event->actor_name,
+                'note' => $event->note,
+                'changes' => $changes,
+                'time' => Carbon::parse($event->created_at)->setTimezone('Asia/Jakarta'),
+            ];
+        }
+
+        $lastNeededByLane = $lastIdxByLane;
+        foreach ($rawNodes as $idx => $node) {
+            if ($node['parent_lane'] !== null) {
+                $parentLane = $node['parent_lane'];
+                $lastNeededByLane[$parentLane] = max($lastNeededByLane[$parentLane] ?? -1, $idx);
+            }
+        }
+
+        $allLanes = array_values(array_unique($laneBySop));
+        $nodes = [];
+        foreach ($rawNodes as $idx => $node) {
+            $lanesBefore = [];
+            $lanesAfter = [];
+            foreach ($allLanes as $l) {
+                $first = $firstIdxByLane[$l] ?? PHP_INT_MAX;
+                $last = $lastNeededByLane[$l] ?? -1;
+                if ($first < $idx && $idx <= $last) {
+                    $lanesBefore[] = $l;
+                }
+                if ($first <= $idx && $idx < $last) {
+                    $lanesAfter[] = $l;
+                }
+            }
+            $parentEndsAtFork = $node['parent_lane'] !== null && $idx === ($lastNeededByLane[$node['parent_lane']] ?? -1);
+
+            $nodes[] = $node + [
+                'lanes_before' => $lanesBefore,
+                'lanes_after' => $lanesAfter,
+                'parent_ends_at_fork' => $parentEndsAtFork,
+            ];
+        }
+
+        return [
+            'max_lanes' => max(1, count($allLanes)),
+            'branches' => $branches,
+            'nodes' => $nodes,
+        ];
     }
 
     /**
      * @param  array<string, mixed>  $finalPreview
      * @param  Collection<int, array<string, mixed>>  $activities
-     * @return list<array{label: string, meta: ?string, preview_url: string, snapshot: ?array<string, mixed>}>
+     * @return list<array{label: string, meta: ?string, preview_url: ?string, snapshot: ?array<string, mixed>, incomplete: bool}>
      */
-    private function buildSimsopDrafts(object $document, array $finalPreview, Collection $activities): array
+    private function buildSimsopDrafts(Request $request, SopQueries $queries, object $document, array $finalPreview, Collection $activities, bool $canInspectProcess): array
     {
         $drafts = [];
         $chronological = $activities->reverse()->values();
         $draftNumber = 1;
 
         if (filled($document->reference_id ?? null)) {
-            $previous = DB::table('sops as s')
-                ->leftJoin('sop_workflow_states as state', 'state.sop_id', '=', 's.id')
+            $previous = (clone $queries->simsopLibrary($request, [true, false]))
                 ->where('s.id', $document->reference_id)
                 ->first(SimsopDocument::DETAIL_COLUMNS);
 
@@ -339,72 +581,102 @@ class SopCatalogController extends Controller
                     'meta' => $previous->created_at ? Carbon::parse($previous->created_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : null,
                     'preview_url' => route('pustaka.detail.process', ['version' => $document->id, 'snapshot' => count($drafts)]),
                     'snapshot' => $prevPreview,
+                    'incomplete' => false,
                 ];
             }
         }
 
-        $baseDraft = [
-            ...$finalPreview,
-            'approvalDate' => '',
-            'approverName' => '',
-            'approverTitle' => '',
-            'approvals' => [],
-        ];
-
-        $initial = $chronological->first(fn (array $event): bool => in_array($event['action'], SimsopDocument::CONTENT_ACTIONS, true));
-        if ($initial) {
-            $changes = is_array($initial['changes'] ?? null) ? $initial['changes'] : [];
-            foreach (['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related'] as $key) {
-                if (isset($changes[$key])) {
-                    $baseDraft[$key] = $changes[$key];
+        if ($canInspectProcess) {
+            $initial = $chronological->first(fn (array $event): bool => in_array($event['action'], SimsopDocument::CONTENT_ACTIONS, true));
+            $hasFullSnapshot = false;
+            $runningDraft = null;
+            if ($initial) {
+                $changes = is_array($initial['changes'] ?? null) ? $initial['changes'] : [];
+                $hasFullSnapshot = isset($changes['title'], $changes['policy'], $changes['procedure']);
+                $timeStr = Carbon::parse($initial['created_at'])->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB';
+                if ($hasFullSnapshot) {
+                    $runningDraft = [
+                        ...$finalPreview,
+                        'approvalDate' => '',
+                        'approverName' => '',
+                        'approverTitle' => '',
+                        'approvals' => [],
+                    ];
+                    foreach (['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related'] as $key) {
+                        if (isset($changes[$key])) {
+                            $runningDraft[$key] = $changes[$key];
+                        }
+                    }
+                    $drafts[] = [
+                        'label' => __('Draft :number', ['number' => $draftNumber++]).(filled($initial['actor_name'] ?? null) ? ' · '.$initial['actor_name'] : ''),
+                        'meta' => $timeStr,
+                        'preview_url' => route('pustaka.detail.process', ['version' => $document->id, 'snapshot' => count($drafts)]),
+                        'snapshot' => $runningDraft,
+                        'incomplete' => false,
+                    ];
+                } else {
+                    $drafts[] = [
+                        'label' => __('Draft :number', ['number' => $draftNumber++]).(filled($initial['actor_name'] ?? null) ? ' · '.$initial['actor_name'] : ''),
+                        'meta' => $timeStr,
+                        'preview_url' => null,
+                        'snapshot' => null,
+                        'incomplete' => true,
+                    ];
                 }
             }
-            $drafts[] = [
-                'label' => __('Draft :number', ['number' => $draftNumber++]).(filled($initial['actor_name'] ?? null) ? ' · '.$initial['actor_name'] : ''),
-                'meta' => Carbon::parse($initial['created_at'])->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
-                'preview_url' => route('pustaka.detail.process', ['version' => $document->id, 'snapshot' => count($drafts)]),
-                'snapshot' => $baseDraft,
-            ];
-        }
 
-        $runningDraft = $baseDraft;
-        $pendingReturnBy = null;
-        foreach ($chronological as $event) {
-            if (in_array($event['action'], ['returned', 'rejected'], true)) {
-                $pendingReturnBy = $event['actor_name'] ?: null;
+            $pendingReturnBy = null;
+            foreach ($chronological as $event) {
+                if (in_array($event['action'], ['returned', 'rejected'], true)) {
+                    $pendingReturnBy = $event['actor_name'] ?: null;
 
-                continue;
-            }
-            if ($event['action'] !== 'review_edited') {
-                continue;
-            }
-            $content = is_array($event['changes']['content'] ?? null) ? $event['changes']['content'] : [];
-            foreach (['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related'] as $key) {
-                if (isset($content[$key])) {
-                    $runningDraft[$key] = $content[$key];
+                    continue;
+                }
+                if ($event['action'] !== 'review_edited') {
+                    continue;
+                }
+                $content = is_array($event['changes']['content'] ?? null) ? $event['changes']['content'] : [];
+                $actor = $event['actor_name'] ?: __('Pengguna');
+                $stage = $event['changes']['stage'] ?? null;
+                $timeStr = Carbon::parse($event['created_at'])->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB';
+                if ($pendingReturnBy !== null || $stage === 'drafter') {
+                    $label = __('Draft :number · Revisi oleh :name', [
+                        'number' => $draftNumber++,
+                        'name' => $actor,
+                    ]);
+                    $meta = $timeStr.($pendingReturnBy ? ' · '.__('Menindaklanjuti catatan dari :reviewer', ['reviewer' => $pendingReturnBy]) : '');
+                    $pendingReturnBy = null;
+                } else {
+                    $label = __('Draft :number · Diedit oleh :name', [
+                        'number' => $draftNumber++,
+                        'name' => $actor,
+                    ]);
+                    $meta = $timeStr;
+                }
+
+                if ($hasFullSnapshot && $runningDraft !== null) {
+                    foreach (['title', 'unit', 'definition', 'purpose', 'policy', 'procedure', 'related'] as $key) {
+                        if (isset($content[$key])) {
+                            $runningDraft[$key] = $content[$key];
+                        }
+                    }
+                    $drafts[] = [
+                        'label' => $label,
+                        'meta' => $meta,
+                        'preview_url' => route('pustaka.detail.process', ['version' => $document->id, 'snapshot' => count($drafts)]),
+                        'snapshot' => $runningDraft,
+                        'incomplete' => false,
+                    ];
+                } else {
+                    $drafts[] = [
+                        'label' => $label,
+                        'meta' => $meta,
+                        'preview_url' => null,
+                        'snapshot' => null,
+                        'incomplete' => true,
+                    ];
                 }
             }
-            $actor = $event['actor_name'] ?: __('Pengguna');
-            $stage = $event['changes']['stage'] ?? null;
-            if ($pendingReturnBy !== null || $stage === 'drafter') {
-                $label = __('Draft :number · Revisi dari :name', [
-                    'number' => $draftNumber++,
-                    'name' => $pendingReturnBy ?? $actor,
-                ]);
-                $pendingReturnBy = null;
-            } else {
-                $label = __('Draft :number · Edited by :name', [
-                    'number' => $draftNumber++,
-                    'name' => $actor,
-                ]);
-            }
-
-            $drafts[] = [
-                'label' => $label,
-                'meta' => Carbon::parse($event['created_at'])->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
-                'preview_url' => route('pustaka.detail.process', ['version' => $document->id, 'snapshot' => count($drafts)]),
-                'snapshot' => $runningDraft,
-            ];
         }
 
         $drafts[] = [
@@ -412,6 +684,7 @@ class SopCatalogController extends Controller
             'meta' => filled($finalPreview['approvalDate'] ?? null) ? __('Ditetapkan :date', ['date' => $finalPreview['approvalDate']]) : null,
             'preview_url' => route('pustaka.detail', $document->id),
             'snapshot' => $finalPreview,
+            'incomplete' => false,
         ];
 
         return $drafts;

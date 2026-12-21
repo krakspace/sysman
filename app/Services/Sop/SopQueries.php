@@ -134,13 +134,15 @@ class SopQueries
                 ->orWhere(fn (Builder $draft) => $draft->where('state.workflow_status', 'DRAFT')
                     ->whereExists((clone $activities)->where('action', 'revision_started')))
                 ->orWhere(fn (Builder $published) => $published->where('state.document_status', 'ACTIVE')
+                    ->whereNull('draft.id')
                     ->whereExists((clone $activities)->where('action', 'revision_requested'))))
             ->where(fn (Builder $unfinished) => $unfinished->whereNull('draft.id')
                 ->orWhere(fn (Builder $open) => $open->where('draft_state.workflow_status', 'DRAFT')->whereNull('draft_state.document_status')))
             ->select(['s.id', 's.code as number', 'state.workflow_status'])
             ->selectRaw("coalesce(draft.title, s.title) as title, coalesce(draft.revision_number, case when state.workflow_status in ('DRAFT', 'NEEDS_REVISION') then s.revision_number else s.revision_number + 1 end) as revision_number")
             ->selectSub(SimsopDrafters::assignedDrafter(), 'drafter_id')
-            ->selectSub((clone $activities)->select('note')->whereIn('action', ['returned', 'rejected', 'revision_requested'])
+            ->selectSub((clone $activities)->select('note')->whereIn('action', ['returned', 'rejected', 'revision_requested', 'revision_started'])
+                ->whereNotNull('note')->where('note', '<>', '')
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(1), 'return_note');
 
         if (! EnsureSuperAdmin::allows($request)) {

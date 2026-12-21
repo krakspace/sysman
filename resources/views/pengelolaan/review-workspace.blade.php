@@ -39,9 +39,9 @@
     @unless ($progressOnly)
     <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit'])
         role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
-        @if ($revision && $document->workflow_status === 'NEEDS_REVISION')
+        @if ($revision && in_array($document->workflow_status, ['NEEDS_REVISION', 'DRAFT'], true) && filled($revision->note))
             <div class="alert alert-warning">
-                <strong>{{ __('Catatan revisi dari :role', ['role' => $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer']) }} {{ $revision->position ?? '' }}</strong>
+                <strong>{{ $revision->action === 'revision_started' ? __('Catatan revisi') : __('Catatan revisi dari :role', ['role' => $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer']).' '.($revision->position ?? '') }}</strong>
                 <p class="mb-0 text-break">{{ $revision->note }}</p>
             </div>
         @endif

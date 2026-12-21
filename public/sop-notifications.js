@@ -197,14 +197,35 @@
                     (toasts.querySelector('[data-notification-dismiss]') ?? fallback).focus();
                 }
             };
-            const duration = 5000;
-            toast.style.setProperty('--toast-duration', `${duration}ms`);
             toast.querySelector('[data-notification-dismiss]').addEventListener('click', dismiss);
             const progress = toast.querySelector('[data-notification-progress]');
-            if (progress) {
-                progress.addEventListener('animationend', dismiss, { once: true });
-            } else {
-                window.setTimeout(dismiss, duration);
+            if (item.feedback) {
+                const duration = 5000;
+                toast.style.setProperty('--toast-duration', `${duration}ms`);
+                const closeWhenIdle = () => {
+                    if (!toast.isConnected) return;
+                    if (toast.matches(':hover')) {
+                        toast.addEventListener('mouseleave', () => window.setTimeout(closeWhenIdle, 500), { once: true });
+                    } else if (toast.contains(document.activeElement)) {
+                        toast.addEventListener('focusout', () => window.setTimeout(closeWhenIdle, 1000), { once: true });
+                    } else {
+                        dismiss();
+                    }
+                };
+                if (progress) {
+                    progress.addEventListener('animationend', closeWhenIdle, { once: true });
+                }
+                window.setTimeout(() => {
+                    if (!toast.isConnected) return;
+                    const animName = progress ? window.getComputedStyle(progress).animationName : 'none';
+                    if (animName === 'none' || !progress) {
+                        closeWhenIdle();
+                    } else if (!toast.matches(':hover') && !toast.contains(document.activeElement)) {
+                        closeWhenIdle();
+                    }
+                }, duration + 300);
+            } else if (progress) {
+                progress.hidden = true;
             }
             toasts.append(toast);
             return message;
