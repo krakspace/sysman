@@ -159,6 +159,10 @@ class SimsopSchemaTest extends TestCase
                 'Dalam proses' => 1,
                 'Total SOP' => 2,
             ]);
+        $details = $this->get(route('dashboard', ['metric' => 'total']))->assertOk();
+        $this->assertSame([101, 103], $details->viewData('dashboardDocuments')->pluck('id')->map(fn ($id): int => (int) $id)->all());
+        $due = $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'perlu-ditinjau']))->assertOk();
+        $this->assertSame([101], $due->viewData('versions')->pluck('id')->map(fn ($id): int => (int) $id)->all());
     }
 
     public function test_draft_page_reads_revision_notes_from_simsop_for_the_drafters_unit(): void
@@ -224,9 +228,11 @@ class SimsopSchemaTest extends TestCase
             DB::table('sop_workflow_states')->insert($state);
         }
         DB::table('sop_reviewers')->insert(['id' => 201, 'sop_id' => 102, 'employee_name' => 'Pemeriksa Laboratorium']);
+        $this->freezeTime();
+        DB::table('sop_activities')->insert(['sop_id' => 102, 'actor_id' => $user->id, 'actor_name' => $user->name, 'action' => 'submitted', 'created_at' => now()->subHours(3)]);
 
         $this->actingAs($user)->get(route('pengelolaan.dalam-pengajuan', ['q' => 'LAB']))->assertOk()
-            ->assertSeeText('Revisi Laboratorium')->assertSeeText('Pemeriksa Laboratorium');
+            ->assertSeeText('Revisi Laboratorium')->assertSeeText('Pemeriksa Laboratorium')->assertSeeText('Menunggu 3 jam');
         $this->getJson(route('sop.submissions.preview', 102))->assertOk()->assertJsonPath('revision', 2);
         $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'semua', 'organization' => 'LAB']))->assertOk()
             ->assertSeeText('Prosedur Laboratorium')->assertDontSeeText('SOP Privat Unit Lain');
@@ -235,6 +241,35 @@ class SimsopSchemaTest extends TestCase
         $this->get(route('pustaka.detail', 101))->assertOk()->assertSeeText('Siapkan sampel.');
         $this->getJson(route('pustaka.detail', 101))->assertOk()->assertJsonPath('procedure.ops.0.insert', 'Siapkan sampel.');
         $this->getJson(route('pustaka.detail', 103))->assertNotFound();
+        $download = $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku', 'organization' => '10', 'export' => 'xlsx']))
+            ->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $path = $download->baseResponse->getFile()->getPathname();
+        try {
+            $zip = file_get_contents($path);
+            $footer = strrpos($zip, "PK\x05\x06");
+            $directory = unpack('ventries/Vsize/Voffset', substr($zip, $footer + 10, 10));
+            $offset = $directory['offset'];
+            for ($entry = 0; $entry < $directory['entries']; $entry++) {
+                $this->assertSame("PK\x01\x02", substr($zip, $offset, 4));
+                $versions = unpack('vmadeBy/vrequired', substr($zip, $offset + 4, 4));
+                $this->assertGreaterThanOrEqual(20, $versions['madeBy'] & 0xFF);
+                $this->assertGreaterThanOrEqual(20, $versions['required']);
+                $localOffset = unpack('Voffset', substr($zip, $offset + 42, 4))['offset'];
+                $this->assertSame("PK\x03\x04", substr($zip, $localOffset, 4));
+                $this->assertSame($versions['required'], unpack('vversion', substr($zip, $localOffset + 4, 2))['version']);
+                $lengths = unpack('vname/vextra/vcomment', substr($zip, $offset + 28, 6));
+                $offset += 46 + $lengths['name'] + $lengths['extra'] + $lengths['comment'];
+            }
+            $archive = new \PharData($path);
+            $sheet = $archive['xl/worksheets/sheet1.xml']->getContent();
+            $this->assertStringContainsString($longTitle, $sheet);
+            $this->assertStringNotContainsString('SOP Privat Unit Lain', $sheet);
+            $this->assertStringNotContainsString('Arsip Laboratorium', $sheet);
+            $this->assertStringContainsString('inlineStr', $sheet);
+        } finally {
+            unset($archive);
+            unlink($path);
+        }
         $status = 'verifikasi.cek-status-sop';
         $verifyPdf = 'verifikasi.periksa-pdf';
         $reference = route('pustaka.detail', 101);
@@ -271,6 +306,28 @@ class SimsopSchemaTest extends TestCase
         $this->get(route('sop.notifications.document', $notifications[103]))->assertNotFound();
     }
 
+    public function test_revision_comparison_only_includes_visible_previous_versions(): void
+    {
+        $this->migrateNewSchema();
+        $user = User::factory()->create(['is_active' => true, 'organization_id' => '10']);
+        $role = Role::findOrCreate('Penyusun', 'web');
+        $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY), 'web'));
+        $user->assignRole($role);
+        DB::table('sops')->insert([
+            ['id' => 101, 'code' => 'SOP-001', 'title' => 'SOP Lama', 'revision_number' => 1, 'organization_id' => 10, 'procedure' => 'Prosedur lama', 'reference_id' => null],
+            ['id' => 102, 'code' => 'SOP-001', 'title' => 'SOP Baru', 'revision_number' => 2, 'organization_id' => 10, 'procedure' => 'Prosedur baru', 'reference_id' => 101],
+        ]);
+        DB::table('sop_workflow_states')->insert([
+            ['sop_id' => 101, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ARCHIVED', 'published_at' => now()],
+            ['sop_id' => 102, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => now()],
+        ]);
+        $this->actingAs($user)->get(route('pustaka.detail', 102))->assertOk()->assertViewHas('comparison', null)->assertDontSeeText('Prosedur lama');
+        $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission(EnsurePageAccess::SOP_LIBRARY_ARCHIVE), 'web'));
+        $user->unsetRelation('roles');
+        $result = $this->get(route('pustaka.detail', 102))->assertOk()->assertSeeText('Prosedur lama')->assertSeeText('Perbandingan dengan revisi 1');
+        $this->assertSame(['before' => 'Prosedur lama', 'after' => 'Prosedur baru'], $result->viewData('comparison')['changes']['Prosedur']);
+    }
+
     public function test_super_admin_can_manage_master_list_references_without_changing_sop_versions(): void
     {
         $this->migrateNewSchema();
@@ -290,7 +347,7 @@ class SimsopSchemaTest extends TestCase
         $store = route('sop.master.store');
         $data = ['title' => 'Acuan audit', 'organization_id' => 'QA', 'sop_id' => 102];
 
-        $catalog = $this->get($library)->assertOk()->assertDontSee($index);
+        $catalog = $this->get($library)->assertOk()->assertSee($index);
         $catalogPage = HTMLDocument::createFromString($catalog->getContent(), LIBXML_NOERROR);
         $this->assertSame($library, $catalogPage->querySelector('nav[aria-label="Pustaka SOP"] a[aria-current="page"]')?->getAttribute('href'));
         $this->assertNull($catalogPage->querySelector('#sidebar-nav a[href="'.$legacy.'"]'));
@@ -300,6 +357,7 @@ class SimsopSchemaTest extends TestCase
         $master = $this->get($index)->assertOk();
         $masterPage = HTMLDocument::createFromString($master->getContent(), LIBXML_NOERROR);
         $this->assertSame($library, $masterPage->querySelector('nav[aria-label="Pustaka SOP"] a')?->getAttribute('href'));
+        $this->assertSame($index, $masterPage->querySelector('nav[aria-label="Pustaka SOP"] a[aria-current="page"]')?->getAttribute('href'));
         $this->assertNotNull($masterPage->querySelector('section[aria-labelledby="master-references-heading"] > header button[data-bs-target="#master-create-modal"]'));
         $this->from($index)->post($store, [...$data, 'organization_id' => 'ICT'])
             ->assertRedirect($index)->assertSessionHasErrors('sop_id', errorBag: 'master-create');
@@ -365,9 +423,15 @@ class SimsopSchemaTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['reviewers', 'establishers']);
         $this->assertDatabaseCount('sops', 0);
 
-        $receipt = $this->postJson($submit, $draft)->assertOk()->assertJsonPath('number', null)
+        $backup = ['version' => 0, 'data' => $draft['document'] + ['number' => '', 'revision' => '1', 'organization' => 'PT Krakatau Medika']];
+        $url = route('account-drafts.save', $draft['draft_key']);
+        $this->putJson($url, $backup)->assertOk()->assertJsonPath('version', 1);
+        $this->postJson($submit, $draft)->assertConflict();
+        $receipt = $this->postJson($submit, [...$draft, 'backup_version' => 1])->assertOk()->assertJsonPath('number', null)
             ->assertJsonPath('awaiting_reviewer', false)->json();
         $this->postJson($submit, $draft)->assertOk()->assertExactJson($receipt);
+        $this->getJson(route('account-drafts.index'))->assertExactJson([]);
+        $this->putJson($url, $backup)->assertConflict();
         $this->assertDatabaseCount('sops', 1);
         $this->assertDatabaseCount('sop_drafters', 0);
         $this->assertDatabaseCount('sop_reviewers', 1);
@@ -378,6 +442,66 @@ class SimsopSchemaTest extends TestCase
         $this->actingAs($reviewer)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()->assertSeeText('Serah Terima SOP');
         $this->getJson(route('sop.submissions.preview', $receipt['sop_id']))->assertOk()
             ->assertJsonPath('definition', $draft['document']['definition'])->assertJsonPath('related', 'Unit Laboratorium');
+    }
+
+    public function test_account_draft_is_available_across_sessions_and_scoped_to_its_owner(): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+        $owner = auth()->user();
+        $url = route('account-drafts.save', 'account-draft');
+        $payload = ['version' => 0, 'data' => [
+            'title' => '', 'number' => '', 'revision' => '1', 'unit' => '', 'organization' => 'RS',
+            'definition' => '', 'purpose' => '', 'policy' => '', 'related' => '',
+            'procedure' => ['ops' => [['insert' => "\n"]]], 'organizationId' => 'ICT',
+            'unitSettings' => ['visibility' => 'Private', 'private_unit_ids' => ['ICT']],
+        ]];
+        $this->withCredentials()->withCookie(config('session.cookie'), Str::random(40));
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('version', 1);
+        $this->get(route('dashboard'))->assertViewHas('metrics', fn (array $metrics): bool => $metrics['Draf SOP'] === 1);
+        $this->withCredentials()->withCookie(config('session.cookie'), Str::random(40));
+        $this->getJson(route('account-drafts.index'))->assertJsonPath('0.data.unitSettings.private_unit_ids.0', 'ICT');
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('version', 1);
+        $payload['data']['title'] = 'Draf diperbarui';
+        $this->putJson($url, $payload)->assertConflict();
+        $payload['version'] = 1;
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('version', 2);
+        $this->authenticateSuperAdmin();
+        $this->getJson(route('account-drafts.index'))->assertExactJson([]);
+        $this->get(route('dashboard'))->assertViewHas('metrics', fn (array $metrics): bool => $metrics['Draf SOP'] === 0);
+        $this->deleteJson($url, ['version' => 2])->assertConflict();
+        $this->actingAs($owner)->deleteJson($url, ['version' => 1])->assertConflict();
+        $this->deleteJson($url, ['version' => 2])->assertOk();
+        $this->getJson(route('account-drafts.index'))->assertExactJson([]);
+    }
+
+    public function test_review_reminders_are_sent_once_to_active_document_owners_with_access(): void
+    {
+        $this->migrateNewSchema();
+        $this->authenticateSuperAdmin();
+        $owner = auth()->user();
+        $this->travelTo(Carbon::parse('2026-12-21 17:30:00', 'UTC'));
+        $today = today('Asia/Jakarta');
+        DB::table('sops')->insert([
+            ['id' => 101, 'title' => 'Perlu ditinjau', 'revision_number' => 1, 'created_by' => $owner->id],
+            ['id' => 102, 'title' => 'Belum jatuh tempo', 'revision_number' => 1, 'created_by' => $owner->id],
+            ['id' => 103, 'title' => 'Arsip', 'revision_number' => 1, 'created_by' => $owner->id],
+        ]);
+        DB::table('sop_workflow_states')->insert([
+            ['sop_id' => 101, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => now(), 'review_date' => $today->copy()->addDays(30)->toDateString()],
+            ['sop_id' => 102, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => now(), 'review_date' => $today->copy()->addDays(31)->toDateString()],
+            ['sop_id' => 103, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ARCHIVED', 'published_at' => now(), 'review_date' => $today->copy()->subDay()->toDateString()],
+        ]);
+        $this->artisan('sop:review-reminders')->assertSuccessful();
+        $this->artisan('sop:review-reminders')->assertSuccessful();
+        $this->assertDatabaseCount('sop_notifications', 1);
+        $this->assertDatabaseHas('sop_notifications', ['recipient_id' => $owner->id, 'sop_id' => 101, 'action' => 'review_due']);
+        $this->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'perlu-ditinjau']))->assertOk()
+            ->assertSeeText('Perlu ditinjau')->assertSee(route('pustaka.detail', 101))->assertDontSee(route('pustaka.detail', 102));
+        $notification = DB::table('sop_notifications')->sole();
+        $this->getJson(route('sop.notifications.index'))->assertOk()->assertJsonPath('items.0.action', 'SOP perlu ditinjau');
+        $this->get(route('sop.notifications.document', $notification->id))->assertRedirect(route('pustaka.detail', 101));
+        $this->travelBack();
     }
 
     #[TestWith([true])]

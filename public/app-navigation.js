@@ -12,13 +12,14 @@
         const scrollPositions = new Map();
         let nextEntry = 0;
         let currentEntry = nextEntry;
+        let currentPosition = 0;
         let currentPath = location.pathname;
         let rendering = Promise.resolve();
         let pending;
         let submission;
         const pageTabs = mountPageTabs(menu, changeTab);
 
-        history.replaceState({ ...history.state, sysmanPage: { documentId, entry: currentEntry, tabId: pageTabs?.activeId } }, '');
+        history.replaceState({ ...history.state, sysmanPage: { documentId, entry: currentEntry, position: currentPosition, tabId: pageTabs?.activeId } }, '');
         history.scrollRestoration = 'manual';
 
         function openRequestedModal() {
@@ -103,10 +104,12 @@
         function recordNavigation(url, historyEntry, tabId = pageTabs?.activeId) {
             if (historyEntry === undefined) {
                 historyEntry = ++nextEntry;
-                history.pushState({ sysmanPage: { documentId, entry: historyEntry, tabId } }, '', url);
+                currentPosition++;
+                history.pushState({ sysmanPage: { documentId, entry: historyEntry, position: currentPosition, tabId } }, '', url);
             } else if (url.href !== location.href || history.state?.sysmanPage?.tabId !== tabId) {
-                history.replaceState({ ...history.state, sysmanPage: { documentId, entry: historyEntry, tabId } }, '', url);
+                history.replaceState({ ...history.state, sysmanPage: { documentId, entry: historyEntry, position: history.state?.sysmanPage?.position ?? currentPosition, tabId } }, '', url);
             }
+            currentPosition = history.state?.sysmanPage?.position ?? currentPosition;
             currentEntry = historyEntry;
             currentPath = url.pathname;
         }
@@ -130,6 +133,7 @@
             const sources = [...nextMain.querySelectorAll('script'), ...nextScripts.querySelectorAll('script')];
             sources.forEach(script => script.remove());
 
+            main.setAttribute('data-app-replacing', '');
             pageLifetime.abort();
             pageLifetime = new AbortController();
             window.appPageSignal = pageLifetime.signal;
@@ -142,6 +146,7 @@
                 instance?.dispose();
             }
             main.replaceChildren(...nextMain.childNodes);
+            main.removeAttribute('data-app-replacing');
             menu.querySelectorAll('.sidebar-submenu').forEach(item => window.tabler?.Collapse?.getInstance(item)?.dispose());
             menu.replaceChildren(...nextMenu.childNodes);
             pageScripts.replaceChildren(...nextScripts.childNodes);
@@ -287,6 +292,7 @@
                 if (signal.aborted) return;
                 if (redirect) {
                     // Follow the resulting GET only. Never repeat an attempted write.
+                    form.setAttribute('data-app-submitted', '');
                     location.assign(redirect.href);
                     return;
                 }
@@ -319,6 +325,7 @@
                 !main.contains(form) || form.hasAttribute('data-app-native')) return;
 
             const submitter = event.submitter;
+            if (submitter?.hasAttribute('data-app-native')) return;
             const method = (submitter?.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toLowerCase();
             const target = submitter?.getAttribute('formtarget') ?? form.getAttribute('target');
             const enctype = submitter?.getAttribute('formenctype') ?? form.getAttribute('enctype');
@@ -334,6 +341,7 @@
 
             const data = new FormData(form, submitter);
             if (method === 'get') {
+                if (!main.dispatchEvent(new Event('app:before-tab-change', { cancelable: true }))) return;
                 url.search = encodeForm(data).toString();
                 window.appNavigate(url);
                 return;
@@ -365,12 +373,17 @@
                 pending?.abort();
                 return;
             }
+            if (!main.dispatchEvent(new Event('app:before-tab-change', { cancelable: true }))) return;
             navigate(url);
         });
 
         window.addEventListener('popstate', (event) => {
             const entry = event.state?.sysmanPage;
             if (entry?.documentId === documentId && entry.entry !== currentEntry) {
+                if (submission || !main.dispatchEvent(new Event('app:before-tab-change', { cancelable: true }))) {
+                    history.go(currentPosition - entry.position);
+                    return;
+                }
                 const tabChange = pageTabs?.has(entry.tabId) ? { id: entry.tabId } : undefined;
                 navigate(new URL(location.href), entry.entry, tabChange);
                 return;
@@ -386,7 +399,6 @@
         if (!bar) return null;
 
         const list = bar.querySelector('ul');
-        const menuButton = bar.querySelector('.app-page-tabs__add');
         const closeIcon = bar.querySelector('[data-page-tab-close-icon]').content;
         const homeUrl = new URL(menu.querySelector('a[href]').href);
         const menuTitles = new Map([...menu.querySelectorAll('a[href]')].map(link => [new URL(link.href).pathname, link.textContent.trim()]));
@@ -400,8 +412,10 @@
             if (!home) return url;
 
             const destination = new URL(home);
-            const page = url.searchParams.get('page');
-            if (page) destination.searchParams.set('page', page);
+            for (const key of ['q', 'role', 'status', 'page']) {
+                const value = url.searchParams.get(key);
+                if (value) destination.searchParams.set(key, value);
+            }
             return destination;
         }
 
@@ -529,11 +543,6 @@
             focus(target);
         });
 
-        menuButton.addEventListener('click', () => {
-            const id = `tab:${Date.now()}-${Math.random()}`;
-            changeTab(homeUrl, { id, focus: true });
-        });
-
         const url = new URL(location.href);
         const destination = tabUrl(url);
         const restored = tabs.get(history.state?.sysmanPage?.tabId);
@@ -554,9 +563,10 @@
                     changeTab(tabUrl(url), { id: activeId });
                     return;
                 }
-                const tab = current && new URL(current.href).pathname === url.pathname
-                    ? current
-                    : tabs.get(url.pathname) ?? [...tabs.values()].find(item => new URL(item.href).pathname === url.pathname);
+                const matchingTabs = [...tabs.values()].filter(item => new URL(item.href).pathname === url.pathname);
+                const tab = matchingTabs.find(item => item.id === activeId)
+                    ?? matchingTabs.find(item => item.id === url.pathname)
+                    ?? matchingTabs[0];
                 const destination = tabUrl(tab ? new URL(tab.id === activeId ? location.href : tab.href) : url);
                 changeTab(destination, { id: tab?.id ?? url.pathname });
             },

@@ -20,3 +20,21 @@
 - [x] Untuk akun selain **Super Admin**, buat password secara otomatis dan sembunyikan dari UI. Data pengguna akan disinkronkan ke SSO.
 - [ ] **Tahap berikutnya** — Tampilkan badge **SSO** pada pengguna yang login melalui SSO.
 - [x] Tampilkan hitung mundur 3 detik setelah pengguna mengonfirmasi logout. Pengguna bisa membatalkan logout selama hitung mundur.
+
+## Peningkatan bertahap
+
+- [x] Cari pengguna berdasarkan nama, username, email, atau NIK dan filter peran serta status.
+- [x] Tampilkan indikator loading saat menyimpan, mengajukan, dan mengunggah SOP.
+- [x] Beri peringatan saat meninggalkan formulir yang belum disimpan.
+- [x] Tampilkan durasi menunggu persetujuan Reviewer atau Establisher.
+- [x] Hubungkan kartu statistik dasbor dengan daftar SOP sesuai status.
+- [x] Periksa konsistensi komponen tabel, tooltip, dropdown dan modal pada mode terang dan gelap.
+- [x] Simpan draf ke database agar dapat dilanjutkan dari perangkat lain.
+  - Draf SIMSOP baru disimpan otomatis ke akun. Draf browser lama dapat dipindahkan melalui tombol **Simpan ke akun**.
+- [x] Kirim pengingat peninjauan SOP melalui notifikasi aplikasi.
+  - Pengingat mengikuti tanggal peninjauan yang tercatat pada SOP. Perintah `sop:review-reminders` dijadwalkan setiap hari pukul 08.00 WIB. Scheduler berjalan melalui `composer run dev` di lingkungan pengembangan.
+- [x] Tampilkan perbandingan revisi SOP.
+- [x] Ekspor laporan SOP ke Excel berdasarkan organisasi dan status.
+- [x] Catat audit aktivitas admin saat pengguna, peran, atau izin berubah.
+  - Menu **Administrasi > Aktivitas Admin** memerlukan migrasi tabel `admin_activities`.
+  - Riwayat juga mencatat login, logout, dan aktivitas Masuk sebagai yang dilakukan admin.

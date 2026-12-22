@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminActivityController;
 use App\Http\Controllers\DraftBackup\DraftBackupController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Role\RoleController;
@@ -32,6 +33,7 @@ Route::middleware('auth:web')->group(function () {
     Route::post('/keluar', [AccountSessionController::class, 'destroy'])->name('account.logout');
 
     Route::prefix('administrasi')->middleware(EnsureSuperAdmin::class)->group(function () {
+        Route::get('/aktivitas-admin', AdminActivityController::class)->name('administrasi.aktivitas-admin');
         Route::prefix('pengguna')->name('admin.users.')->controller(UserController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/tambah', 'create')->name('create');
@@ -180,6 +182,13 @@ Route::get('/verify/{uuid}', function (string $uuid) {
     ]);
 })->whereUuid('uuid')->name('verifikasi.publik');
 
+Route::middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
+    ->prefix('pengelolaan/draf-akun')->name('account-drafts.')->group(function () {
+        Route::get('/', [DraftBackupController::class, 'accountIndex'])->name('index');
+        Route::put('/{key}', [DraftBackupController::class, 'accountSave'])->where('key', '[A-Za-z0-9_-]{1,80}')->name('save');
+        Route::delete('/{key}', [DraftBackupController::class, 'accountDelete'])->where('key', '[A-Za-z0-9_-]{1,80}')->name('delete');
+    });
+
 if (app()->environment('local', 'testing')) {
     Route::middleware(['auth:web', EnsurePageAccess::class.':pengelolaan.draf-sop'])
         ->prefix('pengelolaan/simpanan-draf')->name('draft-backups.')->group(function () {
@@ -194,6 +203,7 @@ $dedicatedRoutes = [
     'admin.users.permissions.index',
     'administrasi.rute-persetujuan',
     'administrasi.aturan-penomoran',
+    'administrasi.aktivitas-admin',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
     'pengelolaan.unggah-sop',

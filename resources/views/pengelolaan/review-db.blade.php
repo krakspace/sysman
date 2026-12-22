@@ -76,17 +76,20 @@
                                     $submittedAt = $version->revision_submitted_at ?? $version->created_at;
                                     $date = $submittedAt && (! $fromSubmissions || $version->workflow_status !== 'DRAFT')
                                         ? \Illuminate\Support\Carbon::parse($submittedAt)->setTimezone('Asia/Jakarta') : null;
+                                    $waitingAt = $waitingSince[$version->id] ?? $submittedAt;
+                                    $waitingMinutes = $fromSubmissions && in_array($version->workflow_status, ['IN_REVIEW', 'WAITING_ESTABLISHMENT'], true) && $waitingAt
+                                        ? max(0, (int) \Illuminate\Support\Carbon::parse($waitingAt)->diffInMinutes(now())) : null;
                                 @endphp
                                 <article class="partinjau-document">
                                     <button class="partinjau-select" type="button" aria-pressed="{{ (int) $version->id === $workspaceId ? 'true' : 'false' }}"
-                                        data-partinjau-document="{{ $version->id }}"
+                                        data-partinjau-document="{{ $version->id }}" data-truncated-text
                                         data-workspace-url="{{ route('sop.submissions.workspace', ['version' => $version->id, 'partinjau' => 1]) }}">
-                                        <strong>{{ $version->title ?? __('SOP tanpa judul') }}</strong>
+                                        <strong class="app-truncated-text">{{ $version->title ?? __('SOP tanpa judul') }}</strong>
                                         @if ($version->number || ! $fromSubmissions)
                                             <span class="partinjau-document-info">{{ $version->number ?: '' }}</span>
                                         @endif
                                         @if ($fromSubmissions)
-                                            <span class="partinjau-document-info">{{ $version->organization_name ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</span>
+                                            <span class="partinjau-document-info text-break">{{ $version->organization_name ?: ($organizationNames[$version->organization_code ?? $version->organization_id] ?? $version->organization_code ?? $version->organization_id) }}</span>
                                         @endif
                                         @if ($date)
                                             <span class="partinjau-document-info">
@@ -97,6 +100,15 @@
                                             <span class="partinjau-document-info">{{ __('Belum diajukan') }}</span>
                                         @endif
                                         <x-status-badge class="partinjau-badge" :tone="$statusTone">{{ __($status) }}</x-status-badge>
+                                        @if ($waitingMinutes !== null)
+                                            <span class="partinjau-document-info" title="{{ \Illuminate\Support\Carbon::parse($waitingAt)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB">
+                                                {{ __('Menunggu :duration', ['duration' => match (true) {
+                                                    $waitingMinutes >= 1440 => __(':count hari', ['count' => intdiv($waitingMinutes, 1440)]),
+                                                    $waitingMinutes >= 60 => __(':count jam', ['count' => intdiv($waitingMinutes, 60)]),
+                                                    default => __(':count menit', ['count' => $waitingMinutes]),
+                                                }]) }}
+                                            </span>
+                                        @endif
                                         @if ($reviewerNames)
                                             <span class="partinjau-document-info">Reviewer {{ $reviewerNames }}</span>
                                         @endif

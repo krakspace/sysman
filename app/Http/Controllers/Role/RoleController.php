@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AdminActivity;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,10 +31,15 @@ class RoleController extends Controller
             'name.not_in' => 'Nama ini digunakan untuk peran Admin.',
         ]);
 
-        $role = Role::query()->firstOrCreate(['name' => $validated['name'], 'guard_name' => 'web']);
-        if (! $role->wasRecentlyCreated) {
-            throw ValidationException::withMessages(['name' => __('Peran dengan nama ini sudah ada.')]);
-        }
+        $role = DB::transaction(function () use ($request, $validated): Role {
+            $role = Role::query()->firstOrCreate(['name' => $validated['name'], 'guard_name' => 'web']);
+            if (! $role->wasRecentlyCreated) {
+                throw ValidationException::withMessages(['name' => __('Peran dengan nama ini sudah ada.')]);
+            }
+            AdminActivity::record($request->user('web'), 'role', $role->uuid, $role->name, 'created', after: ['name' => $role->name]);
+
+            return $role;
+        });
 
         return $this->returnToList($request, $role)
             ->with('status', 'Peran berhasil didaftarkan.');
@@ -52,10 +58,12 @@ class RoleController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($role, $validated): void {
+            DB::transaction(function () use ($request, $role, $validated): void {
                 $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
                 abort_unless($role->canBeRenamed(), 403);
+                $before = $role->name;
                 $role->update(['name' => $validated['name']]);
+                AdminActivity::record($request->user('web'), 'role', $role->uuid, $role->name, 'updated', ['name' => $before], ['name' => $role->name]);
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['name' => __('Peran dengan nama ini sudah ada.')]);
@@ -67,9 +75,10 @@ class RoleController extends Controller
 
     public function destroy(Request $request, Role $role): RedirectResponse
     {
-        DB::transaction(function () use ($role) {
+        DB::transaction(function () use ($request, $role): void {
             $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
             abort_unless($role->guard_name === 'web' && ! in_array($role->name, User::ADMIN_ROLES, true), 403);
+            AdminActivity::record($request->user('web'), 'role', $role->uuid, $role->name, 'deleted', ['name' => $role->name, 'permissions' => $role->permissions()->orderBy('name')->pluck('name')->all()]);
 
             $role->delete();
         });

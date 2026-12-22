@@ -21,6 +21,10 @@
                 href="{{ route($pageAccess::SOP_LIBRARY) }}" @unless ($viewingMasterList) aria-current="page" @endunless data-app-navigate>
                 {{ __('Daftar SOP') }}
             </a>
+            <a @class(['nav-link', 'active' => $viewingMasterList])
+                href="{{ route($pageAccess::SOP_LIBRARY, ['tab' => 'master-list']) }}" @if ($viewingMasterList) aria-current="page" @endif data-app-navigate>
+                {{ __('Master List SOP') }}
+            </a>
         </nav>
     @endif
 

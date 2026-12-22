@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\User;
 use App\Services\LoginCaptcha;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,6 +31,24 @@ class AccountLoginTest extends TestCase
 
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertNotSame($previousSession, $response->getCookie($cookieName)->getValue());
+        $this->assertDatabaseCount('admin_activities', 0);
+    }
+
+    public function test_admin_sign_in_and_sign_out_are_recorded_in_activity_history(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(Role::findOrCreate(User::SUPER_ADMIN_ROLE, 'web'));
+        $page = $this->loginPage();
+        $this->post(route('account.login.store'), $this->credentials($admin) + [
+            'captcha_id' => $page->viewData('captcha')['id'], 'captcha' => self::CODE,
+        ])->assertRedirect(route('dashboard'));
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_id' => $admin->id, 'target_type' => 'session', 'action' => 'login']);
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'session']))->assertOk()->assertSeeText($admin->name);
+
+        $this->post(route('account.logout'))->assertRedirect(route('account.login'));
+        $this->assertGuest('web');
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_id' => $admin->id, 'target_type' => 'session', 'action' => 'logout']);
+        $this->assertDatabaseCount('admin_activities', 2);
     }
 
     public function test_wrong_password_keeps_the_visitor_signed_out_and_consumes_the_captcha(): void

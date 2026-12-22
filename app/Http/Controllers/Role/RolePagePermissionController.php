@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AdminActivity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,7 +83,7 @@ class RolePagePermissionController extends Controller
             'pages.*.distinct' => __('Izin yang sama sudah dipilih.'),
         ]);
 
-        $changed = DB::transaction(function () use ($role, $pages, $validated): bool {
+        $changed = DB::transaction(function () use ($request, $role, $pages, $validated): bool {
             $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
             abort_unless($role->guard_name === 'web' && ! in_array($role->name, User::ADMIN_ROLES, true), 403);
             $managedPermissions = array_map(EnsurePageAccess::permission(...), [...$pages, EnsurePageAccess::SOP_LIBRARY_ALL]);
@@ -100,7 +101,9 @@ class RolePagePermissionController extends Controller
                 return false;
             }
 
+            $before = $role->permissions->pluck('name')->sort()->values()->all();
             $role->syncPermissions($permissions);
+            AdminActivity::record($request->user('web'), 'permission', $role->uuid, $role->name, 'updated', ['permissions' => $before], ['permissions' => $permissions->pluck('name')->sort()->values()->all()]);
 
             return true;
         });

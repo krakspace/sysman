@@ -37,7 +37,7 @@
         id="sop-module-root"
         class="sop-module"
         data-page-mode="draft"
-        @if ($usesSimsop) data-local-draft-save @endif
+        @if ($usesSimsop) data-local-draft-save data-account-drafts-url="{{ route('account-drafts.index') }}" data-csrf="{{ csrf_token() }}" @endif
         data-related-unit-options="{{ json_encode($relatedUnitOptions, JSON_THROW_ON_ERROR) }}"
         data-organization-options="{{ json_encode($organizations) }}"
         data-organization-scope="{{ array_key_exists(request()->user()->organization_id ?? '', $organizationNames) ? request()->user()->id : '' }}"
@@ -91,7 +91,7 @@
                 </section>
             @endif
 
-            <x-card class="mb-3" :title="__('Draf tersimpan di browser ini')" heading-id="draftTableTitle">
+            <x-card class="mb-3" :title="$usesSimsop ? __('Draf tersimpan') : __('Draf tersimpan di browser ini')" heading-id="draftTableTitle">
                 <x-slot:actions>
                     <div id="draftSearch" class="sop-draft-search" hidden>
                         <label for="draftSearchInput" class="visually-hidden">{{ __('Cari draf SOP') }}</label>
@@ -99,6 +99,10 @@
                     </div>
                 </x-slot:actions>
                 <p id="draftEmpty" class="empty text-secondary py-4 mb-0" role="status" hidden></p>
+                @if ($usesSimsop)
+                    <div id="accountDraftStatus" class="text-secondary p-3" role="status" hidden></div>
+                    <button id="retryAccountDrafts" type="button" class="btn btn-outline-secondary m-3" hidden>{{ __('Coba lagi') }}</button>
+                @endif
                 <ul id="draftList" class="list-group list-group-flush mb-0"></ul>
             </x-card>
         </div>

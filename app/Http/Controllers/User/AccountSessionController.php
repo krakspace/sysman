@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AdminActivity;
 use App\Services\LoginCaptcha;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -56,6 +57,10 @@ class AccountSessionController extends Controller
 
         if (Auth::guard('web')->attempt($credentials + ['password' => $validated['password'], 'is_active' => true])) {
             $request->session()->forget(UserImpersonationController::SESSION_KEY);
+            $user = $request->user('web');
+            if ($user->isAdministrator()) {
+                AdminActivity::record($user, 'session', $user->id, $user->name, 'login');
+            }
 
             return redirect()->intended(route('dashboard'));
         }
@@ -75,10 +80,21 @@ class AccountSessionController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        $user = $request->user('web');
+        $impersonatingAdminId = $request->session()->get(UserImpersonationController::SESSION_KEY);
+        $admin = is_string($impersonatingAdminId) ? User::find($impersonatingAdminId) : ($user->isAdministrator() ? $user : null);
+
         Auth::guard('web')->logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         $request->session()->put('locale', app()->getLocale());
+
+        if ($admin) {
+            if (is_string($impersonatingAdminId)) {
+                AdminActivity::record($admin, 'session', $user->id, $user->name, 'impersonation_end');
+            }
+            AdminActivity::record($admin, 'session', $admin->id, $admin->name, 'logout');
+        }
 
         return redirect()->route('account.login');
     }

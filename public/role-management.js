@@ -14,7 +14,7 @@
 
         editForm.action = button.dataset.roleAction;
         editRole.value = button.dataset.roleId;
-        editName.value = button.dataset.roleName;
+        editName.defaultValue = editName.value = button.dataset.roleName;
         editName.classList.remove('is-invalid');
         editName.removeAttribute('aria-invalid');
         editName.removeAttribute('aria-describedby');
@@ -37,7 +37,7 @@
     add.classList.remove('d-none');
     add.addEventListener('click', () => {
         staged = false;
-        name.value = draft.hidden ? '' : draftName.value;
+        name.defaultValue = name.value = draft.hidden ? '' : draftName.value;
         name.setCustomValidity('');
         offcanvas.show(add);
     });
@@ -60,6 +60,7 @@
         }
 
         draftName.value = draftLabel.textContent = value;
+        name.defaultValue = value;
         draft.querySelector('[data-role-error]')?.remove();
         draft.hidden = false;
         staged = true;

@@ -52,6 +52,8 @@
       if (stage === "reviewer") payload.set("action", "initial");
 
       cancel.disabled = submit.disabled = true;
+      form.setAttribute("aria-busy", "true");
+      submit.classList.add("btn-loading");
       error.hidden = true;
       try {
         const endpoint = new URL(url, window.location.href);
@@ -81,6 +83,8 @@
         error.hidden = false;
       } finally {
         cancel.disabled = submit.disabled = false;
+        form.removeAttribute("aria-busy");
+        submit.classList.remove("btn-loading");
       }
     };
 

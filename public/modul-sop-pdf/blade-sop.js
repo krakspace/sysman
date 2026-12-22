@@ -12,6 +12,7 @@
     return;
   }
   const canSaveLocalDraft = pageMode === "draft" && root.hasAttribute("data-local-draft-save");
+  const accountDraftsUrl = root.dataset.accountDraftsUrl;
   const summaryPage = pageMode === "dashboard";
   const submissionsPage = pageMode === "submissions";
   const publishedPdfPage = pageMode === "published-pdf";
@@ -95,6 +96,7 @@
     if (Object.hasOwn(organizationOptions, raw.organizationId)) {
       clean.organizationId = raw.organizationId;
     }
+    if (typeof raw.reviewDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.reviewDate)) clean.reviewDate = raw.reviewDate;
     if (raw.unitSettings && ["Private", "Public"].includes(raw.unitSettings.visibility)) {
       clean.unitSettings = { visibility: raw.unitSettings.visibility };
       for (const field of ["private_unit_ids", "invited_unit_ids"]) {
@@ -215,7 +217,7 @@
   function saveRecords(list) {
     try {
       if (localStorage.getItem(STORAGE_KEY) !== lastStoredSnapshot) return false;
-      const snapshot = JSON.stringify(list);
+      const snapshot = JSON.stringify(list.filter(record => !record.backup?.account));
       localStorage.setItem(STORAGE_KEY, snapshot);
       lastStoredSnapshot = snapshot;
       return true;
@@ -256,7 +258,7 @@
       return;
     }
     const previous = findRecord(activeRecordId);
-    records = loadRecords();
+    records = [...records.filter(record => record.backup?.account), ...loadRecords()];
     if (pageMode === "draft") {
       const current = findRecord(activeRecordId);
       if (previous && (current?.status !== sopStatus.draft || previous.updatedAt !== current.updatedAt)) {
@@ -303,10 +305,25 @@
   let searchQuery = "";
   let hasUnsavedDraftChanges = false;
   let hasDraftConflict = false;
+  let accountSaveTimer;
+  let accountSavePromise;
+  let pendingAccountDraft;
+
+  if (pageMode === "draft" || revisionDraft) {
+    window.addEventListener("beforeunload", event => {
+      if (!hasUnsavedDraftChanges) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }, { signal: pageSignal });
+    root.closest("#app-main")?.addEventListener("app:before-tab-change", event => {
+      if (hasUnsavedDraftChanges && !window.confirm(t("Buang perubahan SOP yang belum disimpan?"))) event.preventDefault();
+    }, { signal: pageSignal });
+  }
 
   pageSignal?.addEventListener("abort", () => {
     clearTimeout(timer);
     clearTimeout(feedbackTimer);
+    clearTimeout(accountSaveTimer);
   }, { once: true });
 
   function recordsByStatus(status) {
@@ -401,6 +418,69 @@
     }
   }
 
+  async function sendAccountDraft(key, method, payload) {
+    const response = await fetch(`${accountDraftsUrl}/${encodeURIComponent(key)}`, {
+      method,
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": root.dataset.csrf },
+      body: JSON.stringify(payload),
+      signal: pageSignal
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) {
+      const error = new Error(Object.values(result?.errors || {}).flat().join(" ") || result?.message || t("Draf gagal disimpan. Coba lagi."));
+      error.conflict = response.status === 409;
+      throw error;
+    }
+    return result;
+  }
+
+  function accountSaveStatus(message, failed = false) {
+    get("save").textContent = t(message);
+    get("save").classList.toggle("text-danger", failed);
+  }
+
+  function queueAccountDraft(record) {
+    pendingAccountDraft = record;
+    hasUnsavedDraftChanges = true;
+    accountSaveStatus("Menyimpan…");
+    clearTimeout(accountSaveTimer);
+    accountSaveTimer = setTimeout(flushAccountDraft, 350);
+  }
+
+  async function flushAccountDraft() {
+    clearTimeout(accountSaveTimer);
+    if (accountSavePromise) return accountSavePromise;
+    if (!pendingAccountDraft) return !hasUnsavedDraftChanges;
+    accountSavePromise = (async () => {
+      while (pendingAccountDraft && !pageSignal?.aborted) {
+        const record = pendingAccountDraft;
+        pendingAccountDraft = null;
+        const version = findRecord(record.id)?.backup?.version ?? 0;
+        try {
+          const result = await sendAccountDraft(record.id, "PUT", { version, data: record.data });
+          if (pageSignal?.aborted) return false;
+          record.backup = { account: true, version: result.version };
+          records = [record, ...records.filter(item => item.id !== record.id)];
+        } catch (error) {
+          if (pageSignal?.aborted) return false;
+          pendingAccountDraft ??= record;
+          accountSaveStatus(error.conflict ? "Draf berubah di perangkat lain. Muat ulang sebelum melanjutkan." : "Draf gagal disimpan. Coba lagi.", true);
+          hasDraftConflict = Boolean(error.conflict);
+          return false;
+        }
+      }
+      hasUnsavedDraftChanges = false;
+      accountSaveStatus("Tersimpan di akun");
+      return true;
+    })();
+    try {
+      return await accountSavePromise;
+    } finally {
+      accountSavePromise = null;
+      clearTimeout(accountSaveTimer);
+    }
+  }
+
   function persistActiveEdit() {
     if (revisionDraft) {
       hasUnsavedDraftChanges = true;
@@ -424,6 +504,18 @@
       updatedAt: now,
       data: structuredClone(data)
     };
+    if (accountDraftsUrl && (!existing || existing.backup?.account)) {
+      if (hasDraftConflict) return false;
+      record.backup = existing?.backup ?? { account: true, version: 0 };
+      if (!activeRecordId) {
+        activeRecordId = record.id;
+        setDraftUrl(record.id);
+        records = [record, ...records];
+      }
+      queueAccountDraft(record);
+      updateActiveDocBadge();
+      return true;
+    }
     const next = existing ? records.map(item => item.id === record.id ? record : item) : [record, ...records];
     const ok = !hasDraftConflict && saveRecords(next);
     hasUnsavedDraftChanges = !ok;
@@ -845,6 +937,7 @@
     const name = document.createElement("div");
     name.className = "sop-document-name";
     name.append(documentTitle(item.data, item.data.unit));
+    if (accountDraftsUrl) name.append(statusBadge(item.backup?.account ? "Akun" : "Browser", "neutral"));
 
     const updated = document.createElement("time");
     updated.className = "small text-muted";
@@ -860,6 +953,10 @@
     const remove = makeButton("Hapus draf", () => deleteLocalDraft(item), "danger", "trash");
     remove.setAttribute("aria-label", t("Hapus draf :title", { title }));
     actions.append(open, remove);
+    if (accountDraftsUrl && !item.backup?.account) {
+      const move = makeButton("Simpan ke akun", event => moveDraftToAccount(item, event.currentTarget), "default");
+      actions.append(move);
+    }
     row.append(actions, name, updated);
     return row;
   }
@@ -867,7 +964,7 @@
   async function deleteLocalDraft(draft) {
     const confirmed = await window.appConfirm({
       title: t("Hapus draf ini?"),
-      detail: t("Draf “:title” akan dihapus dari browser ini.", { title: draft.data.title.trim() || t("Draf tanpa judul") }),
+      detail: t(draft.backup?.account ? "Draf “:title” akan dihapus dari akun Anda." : "Draf “:title” akan dihapus dari browser ini.", { title: draft.data.title.trim() || t("Draf tanpa judul") }),
       label: t("Hapus"),
       variant: "danger"
     });
@@ -880,14 +977,51 @@
     }
 
     const remaining = records.filter(item => item.id !== draft.id);
-    if (!saveRecords(remaining)) {
+    if (draft.backup?.account) {
+      try {
+        await sendAccountDraft(draft.id, "DELETE", { version: draft.backup.version });
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+      if (pageSignal?.aborted) return;
+    } else if (!saveRecords(remaining)) {
       notify("Draf gagal dihapus. Muat ulang halaman lalu coba lagi.");
       return;
     }
 
-    records = remaining;
+    records = records.filter(item => item.id !== draft.id);
     renderDraftList();
     get("draftListHeading").focus();
+  }
+
+  async function moveDraftToAccount(draft, button) {
+    const confirmed = await window.appConfirm({
+      title: t("Simpan draf ke akun Anda?"),
+      detail: t("Draf dari browser ini akan tersedia pada perangkat lain setelah disimpan ke akun Anda."),
+      label: t("Simpan ke akun")
+    });
+    if (!confirmed || pageSignal?.aborted) return;
+    const current = findRecord(draft.id);
+    if (!current || current.updatedAt !== draft.updatedAt || current.backup?.account) return;
+    const controls = [...button.parentElement.querySelectorAll('button')];
+    controls.forEach(control => { control.disabled = true; });
+    button.classList.add("btn-loading");
+    try {
+      const saved = await sendAccountDraft(draft.id, "PUT", { version: 0, data: draft.data });
+      if (pageSignal?.aborted) return;
+      const accountDraft = { ...draft, backup: { account: true, version: saved.version } };
+      const next = [accountDraft, ...records.filter(item => item.id !== draft.id)];
+      if (!saveRecords(next)) throw new Error(t("Draf tersimpan di akun. Muat ulang untuk memperbarui daftar."));
+      records = next;
+      renderDraftList();
+      notify("Draf SOP tersimpan di akun.", true);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      controls.forEach(control => { control.disabled = false; });
+      button.classList.remove("btn-loading");
+    }
   }
 
   function makeButton(label, handler, variant = "default", iconName = null) {
@@ -910,7 +1044,8 @@
   function documentTitle(documentData, extra = "") {
     const name = document.createElement("div");
     const title = document.createElement("strong");
-    title.className = "text-body";
+    title.className = "text-body app-truncated-text";
+    title.dataset.truncatedText = "";
     title.textContent = documentData.title.trim() || t("Draf tanpa judul");
     const meta = document.createElement("div");
     meta.className = "small text-muted";
@@ -953,13 +1088,15 @@
     get("draftEditorView").hidden = false;
     get("draftEditorHeading").hidden = false;
     get("draftEditorHeading").textContent = t(heading);
-    get("save").textContent = t(id ? "Tersimpan di browser" : "Perubahan disimpan otomatis di browser");
+    get("save").textContent = t(id ? (findRecord(id)?.backup?.account ? "Tersimpan di akun" : "Tersimpan di browser") : (accountDraftsUrl ? "Perubahan disimpan otomatis ke akun" : "Perubahan disimpan otomatis di browser"));
     get("save").classList.remove("text-danger");
     setDraftUrl(id);
   }
 
   function showDraftList(focusTarget = "draftListHeading") {
     clearTimeout(timer);
+    clearTimeout(accountSaveTimer);
+    pendingAccountDraft = null;
     activeRecordId = null;
     hasUnsavedDraftChanges = false;
     hasDraftConflict = false;
@@ -985,7 +1122,7 @@
     refreshPreview();
   }
 
-  function submitCurrentSop() {
+  async function submitCurrentSop() {
     trimEditorFields();
     if (!valid()) return;
     if (pageMode === "needs_revision") return submitRevision();
@@ -994,8 +1131,8 @@
       return;
     }
 
-    if (!persistActiveEdit()) {
-      notify("Draf gagal disimpan. Periksa penyimpanan browser dan coba lagi.");
+    if (!persistActiveEdit() || (findRecord(activeRecordId)?.backup?.account && !await flushAccountDraft())) {
+      notify("Draf gagal disimpan. Coba lagi.");
       return;
     }
     prepareSubmission();
@@ -1108,6 +1245,7 @@
         establishers: form.getAll("establishers")
       };
       if (form.has("private_unit_ids_present")) payload.private_unit_ids = form.getAll("private_unit_ids[]");
+      if (data.reviewDate) payload.review_date = data.reviewDate;
       if (form.has("invited_unit_ids_present")) payload.invited_unit_ids = form.getAll("invited_unit_ids[]");
       const unitFields = submissionForm.querySelector("[data-unit-fields]");
       const privateVisibility = submissionForm.querySelector("[data-private-visibility]");
@@ -1117,6 +1255,10 @@
       unitFields.inert = privateVisibility.disabled = true;
       approverFields.forEach(select => { select.disabled = true; });
       try {
+        if (findRecord(draftId)?.backup?.account) {
+          if (!await flushAccountDraft()) throw new Error(t("Draf gagal disimpan. Coba lagi."));
+          payload.backup_version = findRecord(draftId).backup.version;
+        }
         const response = await fetch(submissionForm.action, {
           method: "POST",
           headers: { "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": form.get("_token") },
@@ -1560,14 +1702,15 @@
 
   const nextBtn = get("next");
   if (nextBtn) {
-    nextBtn.onclick = () => {
+    nextBtn.onclick = async () => {
       if (step === 0) {
         switchStep(1, true);
       } else if (canSaveLocalDraft) {
         trimEditorFields();
-        if (persistActiveEdit()) {
+        const accountDraft = findRecord(activeRecordId)?.backup?.account;
+        if (persistActiveEdit() && (!accountDraft || await flushAccountDraft())) {
           showDraftList();
-          notify("Draf SOP tersimpan di browser.", true);
+          notify(accountDraft ? "Draf SOP tersimpan di akun." : "Draf SOP tersimpan di browser.", true);
         }
       }
     };
@@ -1591,9 +1734,17 @@
       get("draftSearchInput").value = searchQuery = "";
       startFreshDraft();
     };
-    get("backToDrafts").onclick = () => {
-      if (hasUnsavedDraftChanges && !persistActiveEdit() &&
-          !window.confirm("Perubahan belum tersimpan. Kembali ke daftar dan buang perubahan ini?")) return;
+    get("backToDrafts").onclick = async () => {
+      const accountDraft = findRecord(activeRecordId)?.backup?.account;
+      if (hasUnsavedDraftChanges && (!persistActiveEdit() || (accountDraft && !await flushAccountDraft()))) {
+        if (!window.confirm(t("Buang perubahan SOP yang belum disimpan?"))) return;
+        if (accountDraft) {
+          records = records.filter(record => record.id !== activeRecordId);
+          showDraftList();
+          await loadAccountDrafts();
+          return;
+        }
+      }
       showDraftList();
     };
   }
@@ -1633,6 +1784,9 @@
       if (trimEditorFields()) hasUnsavedDraftChanges = true;
       if (submit && !valid()) return;
       editor.inert = true;
+      const button = submit ? submitSopBtn : get("saveRevisionBtn");
+      button.classList.add("btn-loading");
+      editor.setAttribute("aria-busy", "true");
       error.hidden = true;
       try {
         if (hasUnsavedDraftChanges) {
@@ -1658,6 +1812,8 @@
         }
       } finally {
         editor.inert = false;
+        editor.removeAttribute("aria-busy");
+        button.classList.remove("btn-loading");
       }
     }
 
@@ -1852,6 +2008,8 @@
           if (submit.disabled || !dialog.open) return;
           const payload = new FormData(form);
           close.disabled = submit.disabled = true;
+          form.setAttribute("aria-busy", "true");
+          submit.classList.add("btn-loading");
           error.hidden = true;
           try {
             const response = await fetch(url, {
@@ -1882,6 +2040,8 @@
             error.hidden = false;
           } finally {
             close.disabled = submit.disabled = false;
+            form.removeAttribute("aria-busy");
+            submit.classList.remove("btn-loading");
           }
         };
         dialog.oncancel = event => {
@@ -2185,7 +2345,37 @@
     modalDownloadPdfBtn.onclick = () => downloadPDF(modalPreviewData || data);
   }
 
-  if (pageMode === "draft") {
+  async function loadAccountDrafts() {
+    const status = get("accountDraftStatus");
+    const retry = get("retryAccountDrafts");
+    status.hidden = false;
+    status.textContent = t("Memuat draf…");
+    retry.hidden = true;
+    get("newDraftBtn").disabled = true;
+    try {
+      const response = await fetch(accountDraftsUrl, { headers: { Accept: "application/json" }, signal: pageSignal });
+      if (!response.ok) throw Error();
+      const incoming = await response.json();
+      if (pageSignal?.aborted) return;
+      const accountIds = new Set(incoming.map(record => record.id));
+      records = [...records.filter(record => !record.backup?.account && !accountIds.has(record.id)), ...incoming.map(record => ({
+        ...record, status: sopStatus.draft, backup: { account: true, version: record.version },
+        updatedAt: new Date(record.updatedAt).toISOString(), data: sanitizeData(record.data)
+      }))];
+      status.hidden = true;
+      openInitialDraft();
+    } catch (error) {
+      if (!pageSignal?.aborted) {
+        status.textContent = t("Draf akun gagal dimuat. Coba lagi.");
+        retry.hidden = false;
+        renderDraftList();
+      }
+    } finally {
+      if (!pageSignal?.aborted) get("newDraftBtn").disabled = false;
+    }
+  }
+
+  function openInitialDraft() {
     const params = new URLSearchParams(window.location.search);
     const editId = params.get("edit");
     const targetFromUrl = editId ? findRecord(editId) : null;
@@ -2196,6 +2386,13 @@
       setDraftUrl(null);
       renderDraftList();
     }
+  }
+
+  if (pageMode === "draft") {
+    if (accountDraftsUrl) {
+      get("retryAccountDrafts").onclick = loadAccountDrafts;
+      loadAccountDrafts();
+    } else openInitialDraft();
   } else if (localSubmissions) {
     renderLocalSubmissions();
   } else if (pageMode === "in_review") {
@@ -2566,6 +2763,7 @@
       const body = new FormData(form);
       form.setAttribute("aria-busy", "true");
       submit.disabled = true;
+      submit.classList.add("btn-loading");
       feedback(errorMessage, "");
 
       try {
@@ -2585,6 +2783,7 @@
       } finally {
         form.removeAttribute("aria-busy");
         submit.disabled = false;
+        submit.classList.remove("btn-loading");
       }
     });
     edit.addEventListener("click", () => {

@@ -150,8 +150,11 @@ class SopSubmissionController extends Controller
             $simsopReviewers = DB::table('sop_reviewers')->whereNull('deleted_at')->whereIn('sop_id', $versions->pluck('id'))
                 ->whereNotNull('employee_name')->orderBy('sort')->orderBy('id')->get(['sop_id', 'employee_name'])->groupBy('sop_id');
             $simsopTurns = $simsop->turns($request, $versions->getCollection());
+            $waitingSince = DB::table('sop_activities')->whereIn('sop_id', $versions->pluck('id'))
+                ->whereIn('action', ['submitted', 'revision_submitted', 'resubmitted', 'review_approved', 'establishment_approved', 'review_edited', 'approvers_changed'])
+                ->selectRaw('sop_id, max(created_at) as waiting_since')->groupBy('sop_id')->pluck('waiting_since', 'sop_id');
 
-            $view = view('pengelolaan.review-db', compact('versions', 'search', 'workspaceId', 'simsopReviewers', 'simsopTurns') + [
+            $view = view('pengelolaan.review-db', compact('versions', 'search', 'workspaceId', 'simsopReviewers', 'simsopTurns', 'waitingSince') + [
                 'usesPartinjau' => true,
                 'fromSubmissions' => true,
                 'canManageSimsop' => EnsureSuperAdmin::allows($request),

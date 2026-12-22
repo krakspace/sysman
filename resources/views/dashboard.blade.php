@@ -13,9 +13,13 @@
             'Aktif' => ['active', route('pustaka.sop-berlaku', ['status' => 'berlaku'])],
             'Tidak berlaku' => ['inactive', route('pustaka.sop-berlaku', ['status' => 'tidak-berlaku'])],
             'Draf SOP' => ['draft', route('pengelolaan.draf-sop')],
+            'Perlu ditinjau' => ['review', route('pustaka.sop-berlaku', ['status' => 'perlu-ditinjau'])],
         ];
         $browserMetrics = $usesLegacySopSummary ? ['Draf SOP' => 'draft', 'Dalam proses' => 'in-progress', 'Total SOP' => 'total'] : [];
         $canOpenSubmissions = EnsurePageAccess::allows(request(), 'pengelolaan.dalam-pengajuan');
+        if (! $usesLegacySopSummary) {
+            $links['Total SOP'] = ['total', route('dashboard', ['metric' => 'total']).'#dashboard-documents'];
+        }
         $organizationScope = array_key_exists(request()->user()?->organization_id ?? '', $organizationNames)
             ? request()->user()->id : '';
         $canViewLocalSubmissions = $organizationScope !== '' || EnsureSuperAdmin::allows(request());
@@ -41,9 +45,9 @@
                 <li><div class="card h-100"><div class="card-body">
                     <h2 class="card-title">
                         @if (isset($links[$label]))
-                            <a href="{{ $links[$label][1] }}">{{ __($label) }}</a>
+                            <a class="stretched-link" data-app-navigate href="{{ $links[$label][1] }}">{{ __($label) }}</a>
                         @elseif ($label === 'Dalam proses' && $canOpenSubmissions)
-                            <a href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ __($label) }}</a>
+                            <a class="stretched-link" data-app-navigate href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ __($label) }}</a>
                         @else
                             {{ __($label) }}
                         @endif
@@ -51,7 +55,7 @@
                     <div class="dashboard-metric-count"
                         @isset($browserMetrics[$label])
                             data-sop-count="{{ $browserMetrics[$label] }}" data-base-count="{{ $count }}"
-                        @elseif ($usesLegacySopSummary && isset($links[$label]))
+                        @elseif ($usesLegacySopSummary && in_array($label, ['Aktif', 'Tidak berlaku'], true))
                             data-sop-count="{{ $links[$label][0] }}"
                         @endisset
                     >{{ $count }}</div>
@@ -61,6 +65,40 @@
     @elseif (auth('web')->guest())
         <x-button variant="primary" :href="route('account.login')">{{ __('Masuk untuk melihat ringkasan SOP') }}</x-button>
     @endif
+
+    @isset($dashboardDocuments)
+        <div id="dashboard-documents" class="mb-3">
+            <x-card :title="__('Total SOP')" heading-id="dashboard-documents-heading">
+                <x-slot:actions>
+                    <x-button :href="route('dashboard')" data-app-navigate>{{ __('Tutup') }}</x-button>
+                </x-slot:actions>
+                <x-data-table labelledby="dashboard-documents-heading">
+                    <thead><tr><th scope="col">{{ __('Judul') }}</th><th scope="col">{{ __('Nomor') }}</th><th scope="col">{{ __('Status') }}</th></tr></thead>
+                    <tbody>
+                        @forelse ($dashboardDocuments as $document)
+                            @php($published = $document->document_status !== null)
+                            <tr>
+                                <th scope="row">
+                                    @if (($published && EnsurePageAccess::allows(request(), EnsurePageAccess::SOP_LIBRARY)) || (! $published && $canOpenSubmissions))
+                                        <a class="app-truncated-text" data-truncated-text href="{{ $published ? route('pustaka.detail', $document->id) : route('pengelolaan.dalam-pengajuan', ['workspace' => $document->id]) }}">{{ $document->title ?? __('SOP tanpa judul') }}</a>
+                                    @else
+                                        <span class="app-truncated-text" data-truncated-text>{{ $document->title ?? __('SOP tanpa judul') }}</span>
+                                    @endif
+                                </th>
+                                <td>{{ $document->number ?: '—' }}</td>
+                                <td><x-status-badge :status="$document->document_status ?? $document->workflow_status" /></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="3"><x-empty-state>{{ __('Dokumen tidak ditemukan.') }}</x-empty-state></td></tr>
+                        @endforelse
+                    </tbody>
+                </x-data-table>
+                @if ($dashboardDocuments->hasPages())
+                    <div class="card-footer">{{ $dashboardDocuments->links() }}</div>
+                @endif
+            </x-card>
+        </div>
+    @endisset
     @if ($completion->isNotEmpty())
         <x-card :title="__('Kelengkapan SOP per organisasi')" heading-id="completion-heading">
             <x-data-table labelledby="completion-heading" :hover="false">

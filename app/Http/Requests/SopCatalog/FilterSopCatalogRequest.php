@@ -31,6 +31,7 @@ class FilterSopCatalogRequest extends FormRequest
         $rules = [
             'q' => 'nullable|string|max:180',
             'organization' => 'nullable|string|max:255',
+            'export' => 'nullable|in:xlsx',
         ];
 
         if ($this->routeIs(EnsurePageAccess::SOP_LIBRARY)) {

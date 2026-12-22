@@ -25,7 +25,7 @@
     @stack('styles')
     <script defer src="{{ asset('vendor/sweetalert2/sweetalert2.all.min.js') }}"></script>
     <script defer src="{{ asset('app-confirm.js') }}?v={{ filemtime(public_path('app-confirm.js')) }}"></script>
-    <script defer src="{{ asset('form-input.js') }}"></script>
+    <script defer src="{{ asset('form-input.js') }}?v={{ filemtime(public_path('form-input.js')) }}"></script>
     <script defer src="{{ asset('tabler/tabler.min.js') }}"></script>
     <script defer src="{{ asset('app-navigation.js') }}?v={{ filemtime(public_path('app-navigation.js')) }}"></script>
 </head>

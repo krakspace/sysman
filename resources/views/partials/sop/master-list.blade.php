@@ -42,8 +42,8 @@
                                 </div>
                             </td>
                         @endif
-                        <th scope="row" class="text-break">{{ $entry->title }}</th>
-                        <td>{{ $entry->organization_id !== '' ? (config('organizations')[$entry->organization_id] ?? $entry->organization_id) : '—' }}</td>
+                        <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $entry->title }}</span></th>
+                        <td><span class="app-truncated-text" data-truncated-text>{{ $entry->organization_id !== '' ? (config('organizations')[$entry->organization_id] ?? $entry->organization_id) : '—' }}</span></td>
                         <td>{{ $entry->number ?: '—' }}</td>
                         <td><x-status-badge :status="$entry->availability" /></td>
                     </tr>
@@ -74,9 +74,9 @@
             <tbody>
                 @forelse ($documents as $document)
                     <tr>
-                        <th scope="row" class="text-break">{{ $document->title ?? __('SOP tanpa judul') }}</th>
+                        <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $document->title ?? __('SOP tanpa judul') }}</span></th>
                         <td>
-                            {{ $document->organization_id ?: '—' }}
+                            <span class="app-truncated-text" data-truncated-text>{{ $document->organization_id ?: '—' }}</span>
                             @if ($canManageEntries && $document->organization_key && $document->organization_key !== $document->organization_id)
                                 <span class="d-block small text-secondary">{{ $document->organization_key }}</span>
                             @endif

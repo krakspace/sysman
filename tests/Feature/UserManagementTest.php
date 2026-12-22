@@ -8,6 +8,7 @@ use App\Models\User;
 use Database\Seeders\UserSeeder;
 use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 use Tests\TestCase;
@@ -15,6 +16,26 @@ use Tests\TestCase;
 class UserManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_user_filters_combine_search_role_and_status_and_preserve_the_list_context(): void
+    {
+        $this->signInAsSuperAdmin();
+        $role = Role::findOrCreate('Pemeriksa', 'web');
+        $matching = User::factory()->create(['name' => 'Pemeriksa cocok', 'employee_code' => 'NIK-765', 'is_active' => false]);
+        $matching->assignRole($role);
+        $active = User::factory()->create(['name' => 'Pemeriksa masih aktif', 'employee_code' => 'NIK-765A', 'is_active' => true]);
+        $active->assignRole($role);
+        $unassigned = User::factory()->create(['name' => 'Tanpa peran', 'employee_code' => 'NIK-765B', 'is_active' => false]);
+        $filters = ['q' => 'nik-765', 'role' => $role->uuid, 'status' => 'nonaktif'];
+
+        $response = $this->get(route('admin.users.index', $filters))->assertOk()
+            ->assertSeeText($matching->name)->assertDontSeeText($active->name)->assertDontSeeText($unassigned->name);
+        $this->assertSame([$matching->id], $response->viewData('users')->getCollection()->modelKeys());
+        $this->get(route('admin.users.edit', ['user' => $matching, ...$filters]))->assertOk()
+            ->assertSee('data-modal-open', false)->assertSeeText($matching->name);
+        $this->patch(route('admin.users.update', ['user' => $matching, ...$filters]), $matching->only(['name', 'username', 'email', 'is_active']))
+            ->assertRedirect(route('admin.users.index', $filters));
+    }
 
     public function test_sismen_seed_grants_super_admin_and_can_be_run_again(): void
     {
@@ -88,6 +109,27 @@ class UserManagementTest extends TestCase
         $this->assertModelMissing($user);
         $this->assertDatabaseMissing('model_has_roles', ['model_id' => $user->id]);
         $this->assertModelExists($role);
+        $this->assertSame(['created', 'updated', 'deleted'], DB::table('admin_activities')->where('target_id', $user->id)->orderBy('id')->pluck('action')->all());
+        $changes = DB::table('admin_activities')->where('target_id', $user->id)->pluck('changes')->implode(' ');
+        $this->assertStringNotContainsString($user->password, $changes);
+        $this->assertStringNotContainsString('Password-Buatan-456', $changes);
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'user', 'q' => 'Pengguna Diperbarui']))->assertOk()->assertSeeText('Pengguna Diperbarui');
+    }
+
+    public function test_admin_activity_records_role_and_permission_changes_and_requires_admin_access(): void
+    {
+        $admin = $this->signInAsSuperAdmin();
+        $this->post(route('admin.roles.store'), ['name' => 'Audit role'])->assertRedirect();
+        $role = Role::where('name', 'Audit role')->firstOrFail();
+        $this->patch(route('admin.roles.update', $role), ['name' => 'Updated role'])->assertRedirect();
+        $update = route('admin.users.permissions.update', $role);
+        $this->putJson($update, ['pages' => ['pengelolaan.draf-sop']])->assertOk();
+        $this->putJson($update, ['pages' => ['pengelolaan.draf-sop']])->assertOk();
+        $this->delete(route('admin.roles.destroy', $role))->assertRedirect();
+        $this->assertSame(['role', 'role', 'permission', 'role'], DB::table('admin_activities')->where('target_id', $role->uuid)->orderBy('id')->pluck('target_type')->all());
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_type' => 'permission', 'action' => 'updated']);
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'permission']))->assertOk()->assertSeeText('Updated role')->assertDontSeeText('Audit role');
+        $this->actingAs(User::factory()->create(['is_active' => true]))->get(route('administrasi.aktivitas-admin'))->assertForbidden();
     }
 
     public function test_user_form_notifies_that_username_and_email_already_exist(): void

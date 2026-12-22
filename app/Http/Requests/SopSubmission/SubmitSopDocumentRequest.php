@@ -38,6 +38,8 @@ class SubmitSopDocumentRequest extends FormRequest
 
         return [
             'draft_key' => 'required|string|regex:/^[A-Za-z0-9_-]{1,80}$/',
+            'backup_version' => 'sometimes|integer|min:1',
+            'review_date' => 'nullable|date_format:Y-m-d',
             'document' => 'required|array:title,number,unit,definition,purpose,policy,procedure,related',
             'document.title' => ['required', 'string', 'max:'.($usesSimsop ? 150 : 180)],
             'document.unit' => 'required|string|max:110',

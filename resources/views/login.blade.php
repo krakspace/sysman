@@ -7,7 +7,7 @@
     @include('partials.client-translations')
     <script src="{{ asset('app-theme.js') }}?v={{ filemtime(public_path('app-theme.js')) }}"></script>
     @include('partials.tabler', ['versionTheme' => true])
-    <script defer src="{{ asset('form-input.js') }}"></script>
+    <script defer src="{{ asset('form-input.js') }}?v={{ filemtime(public_path('form-input.js')) }}"></script>
     <script defer src="{{ asset('login.js') }}?v={{ filemtime(public_path('login.js')) }}"></script>
 </head>
 <body>

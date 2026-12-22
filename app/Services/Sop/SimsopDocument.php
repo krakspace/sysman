@@ -15,7 +15,7 @@ final class SimsopDocument
 
     public const DETAIL_COLUMNS = [
         ...self::LIST_COLUMNS, 's.id as sop_id', 's.reference_id', 's.summary', 's.goal', 's.policy', 's.procedure',
-        's.establish_at', 's.establish_by', 's.created_by', 'state.effective_date', 'state.visibility',
+        's.establish_at', 's.establish_by', 's.created_by', 'state.effective_date', 'state.visibility', 'state.review_date',
     ];
 
     public const APPROVAL_ACTIONS = ['review_approved', 'establishment_approved'];

@@ -29,6 +29,10 @@ final class SimsopSubmission
                 return $this->receipt($existing->id, $existing->code);
             }
 
+            $backup = AccountDrafts::query($actor)->where('draft_key', $input['draft_key']);
+            $version = $backup->value('version');
+            abort_if(isset($input['backup_version']) ? (int) $version !== (int) $input['backup_version'] : $version !== null, 409, __('Versi draf telah berubah.'));
+
             $document = $input['document'];
             if (strlen(json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > 2000000
                 || trim(implode('', array_column($document['procedure']['ops'], 'insert'))) === '') {
@@ -70,7 +74,7 @@ final class SimsopSubmission
                 'procedure' => json_encode($document['procedure'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 'created_by' => $actor->id, 'created_at' => $now, 'updated_at' => $now,
             ]);
-            DB::table('sop_workflow_states')->insert(['sop_id' => $id, 'workflow_status' => 'IN_REVIEW', 'visibility' => $visibility]);
+            DB::table('sop_workflow_states')->insert(['sop_id' => $id, 'workflow_status' => 'IN_REVIEW', 'visibility' => $visibility, 'review_date' => $input['review_date'] ?? null]);
             if ($drafter) {
                 DB::table('sop_drafters')->insert($this->assignment($id, (int) DB::table('sop_drafters')->max('id') + 1, $drafter, 1));
             }
@@ -103,6 +107,8 @@ final class SimsopSubmission
                 'event_id' => (string) $eventId, 'recipient_id' => $firstReviewer, 'sop_id' => $id,
                 'title' => $document['title'], 'revision_number' => 1, 'action' => 'submitted', 'created_at' => $now,
             ]);
+
+            $backup->delete();
 
             return $this->receipt($id, null);
         }, 3);

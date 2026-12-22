@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('account.login'));
         $middleware->web(append: [SetLocale::class]);
         $middleware->group('page-access', ['auth:web', EnsurePageAccess::class]);
-        $draftSave = fn (Request $request) => $request->isMethod('put') && $request->is('pengelolaan/simpanan-draf/*', 'simulasi/sop/*/draf');
+        $draftSave = fn (Request $request) => $request->isMethod('put') && $request->is('pengelolaan/simpanan-draf/*', 'pengelolaan/draf-akun/*', 'simulasi/sop/*/draf');
         $middleware->trimStrings(except: [$draftSave, 'document.procedure.ops.*.insert']);
         $middleware->convertEmptyStringsToNull(except: [$draftSave]);
         $middleware->alias([

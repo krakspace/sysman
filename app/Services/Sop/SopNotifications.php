@@ -21,6 +21,7 @@ class SopNotifications
         'revision_requested' => 'Revisi SOP diminta',
         'establishment_approved' => 'Disetujui Establisher',
         'established' => 'SOP ditetapkan',
+        'review_due' => 'SOP perlu ditinjau',
     ];
 
     /** @param list<string> $recipientIds */

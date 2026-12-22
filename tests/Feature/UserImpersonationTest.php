@@ -46,6 +46,21 @@ class UserImpersonationTest extends TestCase
         $this->get(route('admin.users.index'))->assertOk()->assertDontSeeText('Kembali ke Super Admin');
         $this->assertAuthenticatedAs($admin, 'web');
         $this->get('/akses-fitur-uji')->assertNoContent();
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_id' => $target->id, 'target_type' => 'session', 'action' => 'impersonation_start']);
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_id' => $target->id, 'target_type' => 'session', 'action' => 'impersonation_end']);
+    }
+
+    public function test_logout_while_impersonating_is_attributed_to_the_original_admin(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(Role::findOrCreate(User::SUPER_ADMIN_ROLE, 'web'));
+        $target = User::factory()->create(['is_active' => true]);
+        $this->actingAs($admin, 'web')->post(route('admin.impersonation.store', $target))->assertRedirect(route('dashboard'));
+        $this->post(route('account.logout'))->assertRedirect(route('account.login'));
+        $this->assertGuest('web');
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_id' => $target->id, 'action' => 'impersonation_end']);
+        $this->assertDatabaseHas('admin_activities', ['actor_id' => $admin->id, 'target_id' => $admin->id, 'action' => 'logout']);
+        $this->assertDatabaseCount('admin_activities', 3);
     }
 
     public function test_guest_and_regular_user_cannot_impersonate(): void

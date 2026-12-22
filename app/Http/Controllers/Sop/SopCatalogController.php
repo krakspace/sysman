@@ -10,6 +10,7 @@ use App\Services\Sop\SimsopDocument;
 use App\Services\Sop\SimsopSubmission;
 use App\Services\Sop\SimsopWorkflow;
 use App\Services\Sop\SopActivity;
+use App\Services\Sop\SopCatalogExport;
 use App\Services\Sop\SopProcedure;
 use App\Services\Sop\SopQueries;
 use App\Services\Sop\SopVersionWorkflow;
@@ -20,10 +21,11 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SopCatalogController extends Controller
 {
-    public function index(FilterSopCatalogRequest $request, SopQueries $queries): View
+    public function index(FilterSopCatalogRequest $request, SopQueries $queries, SopCatalogExport $export): View|BinaryFileResponse
     {
         if ($request->showsMasterList()) {
             return $this->masterList($request, $queries);
@@ -32,6 +34,7 @@ class SopCatalogController extends Controller
         $filters = array_filter([
             'berlaku' => EnsurePageAccess::allowsLibraryFilter($request, true),
             'tidak-berlaku' => EnsurePageAccess::allowsLibraryFilter($request, false),
+            'perlu-ditinjau' => EnsurePageAccess::allowsLibraryFilter($request, true),
         ]);
         $default = array_key_first($filters);
         if ($filters !== []) {
@@ -43,12 +46,19 @@ class SopCatalogController extends Controller
         $search = trim($input['q'] ?? '');
 
         if (SopQueries::usesSimsop()) {
-            $catalog = $queries->simsopLibrary($request, $filter === 'semua' ? [true, false] : [$filter === 'berlaku']);
+            $catalog = $queries->simsopLibrary($request, $filter === 'semua' ? [true, false] : [$filter !== 'tidak-berlaku']);
+            if ($filter === 'perlu-ditinjau') {
+                $catalog->where('state.review_date', '<=', today('Asia/Jakarta')->addDays(30)->toDateString());
+            }
             $organization = trim($input['organization'] ?? '');
-            $versions = $queries->searchSimsop($catalog, $search)
+            $catalog = $queries->searchSimsop($catalog, $search)
                 ->when($organization !== '', fn ($query) => $query->where(fn ($fields) => $fields->where('s.organization_code', $organization)
                     ->orWhereRaw('cast(s.organization_id as varchar) = ?', [$organization])))
-                ->orderBy('s.title')->orderBy('s.id')->paginate(25, SimsopDocument::LIST_COLUMNS)->withQueryString();
+                ->orderBy('s.title')->orderBy('s.id');
+            if (($input['export'] ?? null) === 'xlsx') {
+                return $export->download($catalog->select([...SimsopDocument::LIST_COLUMNS, 'state.effective_date', 'state.review_date'])->lazy());
+            }
+            $versions = $catalog->paginate(25, SimsopDocument::LIST_COLUMNS)->withQueryString();
 
             $revisable = collect();
             if (EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH)) {
@@ -114,16 +124,24 @@ class SopCatalogController extends Controller
                         }
                     }
                 }),
-            default => $queries->library($request, $filter === 'berlaku'),
+            default => $queries->library($request, $filter !== 'tidak-berlaku'),
         };
 
-        $versions = $catalog
+        if ($filter === 'perlu-ditinjau') {
+            $catalog->where('v.review_date', '<=', today('Asia/Jakarta')->addDays(30)->toDateString());
+        }
+
+        $catalog = $catalog
             ->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
                 ->whereLike('v.title', "%{$search}%")->orWhereLike('s.number', "%{$search}%")
                 ->orWhereLike('s.organization_id', "%{$search}%")->orWhereLike('v.document_status', "%{$search}%")))
             ->when(filled($input['organization'] ?? null), fn ($query) => $query->where('s.organization_id', $input['organization']))
-            ->orderBy('v.title')->orderBy('v.id')
-            ->paginate(25, ['v.id', 'v.title', 'v.revision', 'v.workflow_status', 'v.document_status', 's.number', 's.organization_id'])
+            ->orderBy('v.title')->orderBy('v.id');
+        $columns = ['v.id', 'v.title', 'v.revision', 'v.workflow_status', 'v.document_status', 's.number', 's.organization_id'];
+        if (($input['export'] ?? null) === 'xlsx') {
+            return $export->download($catalog->select([...$columns, 'v.effective_date', 'v.review_date'])->lazy());
+        }
+        $versions = $catalog->paginate(25, $columns)
             ->withQueryString();
 
         $manageable = EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH)
@@ -212,12 +230,19 @@ class SopCatalogController extends Controller
             : collect();
 
         $sections = $this->contentSections($content, $procedure);
+        $previous = $history->first(fn ($version): bool => $version->revision !== null && $version->revision < $document->revision);
+        $comparison = null;
+        if ($previous) {
+            $previousContent = json_decode(DB::table('sop_versions')->where('id', $previous->id)->value('content') ?? '', true) ?: [];
+            $previousProcedure = $this->procedure($previousContent);
+            $comparison = $this->compareRevisions($document->title, $sections, $procedure, $previous->title ?? __('SOP tanpa judul'), $this->contentSections($previousContent, $previousProcedure), $previousProcedure, $previous->revision);
+        }
         $canRevise = $document->document_status === 'ACTIVE'
             && $document->workflow_status === 'ESTABLISHED'
             && $workflow->owns($request->user(), $document)
             && DB::table('sop_lifecycle_actions')->where('version_id', $version)->where('action', 'request_revision')->exists();
 
-        return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'canRevise', 'sections', 'approvals'));
+        return view('pengelolaan.detail-db', compact('document', 'history', 'actions', 'canManage', 'canRevise', 'sections', 'approvals', 'comparison'));
     }
 
     private function showSimsop(Request $request, SopQueries $queries, SimsopSubmission $simsop, string $version): View|JsonResponse
@@ -238,11 +263,23 @@ class SopCatalogController extends Controller
             ? $library->where('s.code', $document->number)->orderByDesc('s.revision_number')->orderByDesc('s.id')->get(SimsopDocument::LIST_COLUMNS)
             : collect([$document]);
         $document->title = $preview['title'];
+        $sections = $this->contentSections($preview, $preview['procedure']);
+        $previous = $document->reference_id
+            ? $history->firstWhere('id', $document->reference_id)
+            : $history->first(fn ($revision): bool => $revision->revision !== null && $revision->revision < $document->revision);
+        $comparison = null;
+        if ($previous && $previous->revision !== null) {
+            $previousDocument = (clone $library)->where('s.id', $previous->id)->first(SimsopDocument::DETAIL_COLUMNS);
+            if ($previousDocument) {
+                $before = SimsopDocument::preview($previousDocument);
+                $comparison = $this->compareRevisions($preview['title'], $sections, $preview['procedure'], $before['title'], $this->contentSections($before, $before['procedure']), $before['procedure'], $previous->revision);
+            }
+        }
 
         return view('pengelolaan.detail-db', [
             'document' => $document, 'history' => $history, 'actions' => collect(), 'canManage' => false,
             'canRevise' => $simsop->revisionDrafter($request, $document) !== null, 'usesSimsop' => true,
-            'sections' => $this->contentSections($preview, $preview['procedure']), 'approvals' => collect($preview['approvals']),
+            'sections' => $sections, 'approvals' => collect($preview['approvals']), 'comparison' => $comparison,
         ]);
     }
 
@@ -720,6 +757,21 @@ class SopCatalogController extends Controller
         })->groupBy(fn (array $event): string => $event['time']->toDateString());
     }
 
+    /** @return array{revision: int, changes: array<string, array{before: string, after: string}>, procedureFormattingChanged: bool} */
+    private function compareRevisions(string $title, array $sections, string|array $procedure, string $previousTitle, array $previousSections, string|array $previousProcedure, int $previousRevision): array
+    {
+        $before = ['Judul' => $previousTitle, ...$previousSections];
+        $after = ['Judul' => $title, ...$sections];
+        $changes = [];
+        foreach (array_keys($before + $after) as $label) {
+            if (($before[$label] ?? '') !== ($after[$label] ?? '')) {
+                $changes[$label] = ['before' => $before[$label] ?? '', 'after' => $after[$label] ?? ''];
+            }
+        }
+
+        return ['revision' => $previousRevision, 'changes' => $changes, 'procedureFormattingChanged' => ! isset($changes['Prosedur']) && SopProcedure::clean($procedure) !== SopProcedure::clean($previousProcedure)];
+    }
+
     /** @return Collection<int, array{action: string, role: string, name: string, job_title: ?string, date: string}> */
     private function approvals(SopQueries $queries, string $version): Collection
     {
@@ -773,6 +825,12 @@ class SopCatalogController extends Controller
 
     public function dashboard(Request $request, SopQueries $queries): View
     {
-        return view('dashboard', $queries->dashboard($request));
+        $summary = $queries->dashboard($request);
+        if ($request->query('metric') === 'total') {
+            abort_unless($request->user('web')?->is_active && SopQueries::usesSimsop(), 403);
+            $summary['dashboardDocuments'] = $queries->dashboardDocuments($request)->orderBy('title')->orderBy('id')->paginate(25)->withQueryString();
+        }
+
+        return view('dashboard', $summary);
     }
 }

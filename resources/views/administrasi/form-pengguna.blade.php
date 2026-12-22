@@ -7,7 +7,7 @@
 @endphp
 
 <x-modal :id="'user-'.$mode.'-modal'" :title="$editing ? __('Edit Pengguna') : __('Tambah Pengguna')" :open="$open">
-    <form id="{{ $formId }}" method="post" action="{{ $editing ? route('admin.users.update', $user) : route('admin.users.store') }}">
+    <form id="{{ $formId }}" method="post" action="{{ $editing ? route('admin.users.update', ['user' => $user, ...$filters, 'page' => $users->currentPage() > 1 ? $users->currentPage() : null]) : route('admin.users.store', $filters) }}" data-protect-unsaved>
         @include('administrasi.field-pengguna')
     </form>
     <x-slot:footer>

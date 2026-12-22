@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AdminActivity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +26,7 @@ class UserImpersonationController extends Controller
         $request->session()->put(self::SESSION_KEY, $admin->id);
 
         Log::notice('User impersonation started.', ['admin_id' => $admin->id, 'user_id' => $target->id]);
+        AdminActivity::record($admin, 'session', $target->id, $target->name, 'impersonation_start');
 
         return redirect()->route('dashboard');
     }
@@ -34,12 +36,16 @@ class UserImpersonationController extends Controller
         $adminId = $request->session()->pull(self::SESSION_KEY);
         abort_unless(is_string($adminId), 403);
 
-        $userId = $request->user('web')->id;
+        $target = $request->user('web');
+        $userId = $target->id;
         $admin = User::find($adminId);
         $guard = Auth::guard('web');
         $guard->logoutCurrentDevice();
 
         Log::notice('User impersonation ended.', ['admin_id' => $adminId, 'user_id' => $userId]);
+        if ($admin) {
+            AdminActivity::record($admin, 'session', $target->id, $target->name, 'impersonation_end');
+        }
 
         if (! $admin?->is_active || ! $admin->isAdministrator()) {
             $request->session()->invalidate();

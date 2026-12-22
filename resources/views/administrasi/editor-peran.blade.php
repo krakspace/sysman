@@ -6,7 +6,7 @@
 @endphp
 
 <form method="post" action="{{ route('admin.roles.store', $roleContext) }}" class="card-footer" aria-label="{{ __('Simpan peran') }}"
-    data-role-draft @if ($editRoleId || ($draftRoleName === '' && ! $errors->has('name'))) hidden @endif>
+    data-role-draft data-protect-unsaved data-unsaved-staged @if ($editRoleId || ($draftRoleName === '' && ! $errors->has('name'))) hidden @endif>
     @csrf
     <input type="hidden" name="name" value="{{ $draftRoleName }}">
     <p class="mb-2 text-break"><strong data-role-draft-name>{{ $draftRoleName }}</strong></p>
@@ -25,9 +25,9 @@
         <button class="btn-close" type="button" data-bs-dismiss="offcanvas" aria-label="{{ __('Tutup form peran') }}"></button>
     </header>
     <div class="offcanvas-body">
-        <form data-role-entry>
+        <form data-role-entry data-protect-unsaved>
             <label class="form-label" for="role-name">{{ __('Nama peran') }}</label>
-            <input class="form-control" id="role-name" maxlength="255" required>
+            <input class="form-control" id="role-name" name="name" maxlength="255" required>
             <div class="d-flex justify-content-end mt-3">
                 <x-button variant="primary" type="submit">{{ __('Lanjut') }}</x-button>
             </div>
@@ -36,7 +36,7 @@
 </div>
 
 <x-modal id="role-edit-modal" :title="__('Edit Peran')" :open="$editRoleId !== null">
-    <form id="role-edit-form" method="post"
+    <form id="role-edit-form" method="post" data-protect-unsaved
         @if ($editRoleId) action="{{ route('admin.roles.update', ['role' => $editRoleId] + $roleContext) }}" @endif>
         @csrf
         @method('PATCH')

@@ -21,16 +21,19 @@
             for (const { target } of entries) {
                 const trigger = target.closest('[data-truncated-text]');
                 const clipped = target.scrollWidth > target.clientWidth;
-                if (trigger.matches('span')) {
+                if (trigger?.matches('span, strong')) {
                     if (clipped) trigger.tabIndex = 0;
                     else trigger.removeAttribute('tabindex');
                 }
-                if (!clipped) tooltips.get(trigger).hide();
+                if (!clipped) tooltips.get(trigger)?.hide();
             }
         });
 
         const signal = window.appPageSignal;
-        for (const trigger of document.querySelectorAll('[data-truncated-text]')) {
+        function mount(trigger) {
+            if (!trigger.isConnected || tooltips.has(trigger)) return;
+            const lifetime = new AbortController();
+            const listenerOptions = { signal: lifetime.signal };
             const text = trigger.querySelector('.app-truncated-text') ?? trigger;
             const tooltip = Tooltip.getOrCreateInstance(trigger, {
                 container: document.body,
@@ -66,14 +69,37 @@
                 trigger.removeAttribute('aria-describedby');
                 popup.addEventListener('pointerenter', cancelHide);
                 popup.addEventListener('pointerleave', scheduleHide);
-            }, { signal });
-            trigger.addEventListener('focusin', show, { signal });
-            trigger.addEventListener('focusout', scheduleHide, { signal });
-            trigger.addEventListener('pointerenter', show, { signal });
-            trigger.addEventListener('pointerleave', scheduleHide, { signal });
-            tooltips.set(trigger, { tooltip, hide, isOpen: () => Boolean(popup) });
+            }, listenerOptions);
+            trigger.addEventListener('focusin', show, listenerOptions);
+            trigger.addEventListener('focusout', scheduleHide, listenerOptions);
+            trigger.addEventListener('pointerenter', show, listenerOptions);
+            trigger.addEventListener('pointerleave', scheduleHide, listenerOptions);
+            tooltips.set(trigger, { tooltip, hide, text, lifetime, isOpen: () => Boolean(popup) });
             observer.observe(text);
         }
+
+        function unmount(trigger, instance) {
+            observer.unobserve(instance.text);
+            instance.lifetime.abort();
+            instance.hide();
+            instance.tooltip.dispose();
+            tooltips.delete(trigger);
+        }
+
+        document.querySelectorAll('[data-truncated-text]').forEach(mount);
+        const changes = new MutationObserver(records => {
+            for (const [trigger, instance] of tooltips) {
+                if (!trigger.isConnected) unmount(trigger, instance);
+            }
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (!(node instanceof Element)) continue;
+                    if (node.matches('[data-truncated-text]')) mount(node);
+                    node.querySelectorAll('[data-truncated-text]').forEach(mount);
+                }
+            }
+        });
+        changes.observe(document.getElementById('app-main'), { childList: true, subtree: true });
 
         document.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape') return;
@@ -84,11 +110,9 @@
             }
         }, { capture: true, signal });
         signal?.addEventListener('abort', () => {
+            changes.disconnect();
+            for (const [trigger, instance] of tooltips) unmount(trigger, instance);
             observer.disconnect();
-            for (const instance of tooltips.values()) {
-                instance.hide();
-                instance.tooltip.dispose();
-            }
         }, { once: true });
     }
 

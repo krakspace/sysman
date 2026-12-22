@@ -271,7 +271,7 @@ class SopQueries
                 $metrics[$active ? 'Aktif' : 'Tidak berlaku'] = (clone $library)->distinct()->count('s.id');
                 $visible[] = (clone $library)->select('s.id');
                 if ($active) {
-                    $metrics['Perlu ditinjau'] = $library->where('v.review_date', '<=', today()->addDays(30)->toDateString())->count();
+                    $metrics['Perlu ditinjau'] = $library->where('v.review_date', '<=', today('Asia/Jakarta')->addDays(30)->toDateString())->count();
                 }
             }
         }
@@ -318,20 +318,39 @@ class SopQueries
                 $visible->union($library->selectRaw($sopKey.' as sop_key'));
 
                 if ($active) {
-                    $metrics['Perlu ditinjau'] = (clone $library)->where('state.review_date', '<=', today()->addDays(30)->toDateString())
+                    $metrics['Perlu ditinjau'] = (clone $library)->where('state.review_date', '<=', today('Asia/Jakarta')->addDays(30)->toDateString())
                         ->distinct()->count(DB::raw($sopKey));
                 }
             }
         }
 
         if (EnsurePageAccess::allows($request, SopVersionWorkflow::DRAFT_PAGE)) {
-            $metrics['Draf SOP'] = (clone $pending)->where('state.workflow_status', 'DRAFT')->distinct()->count(DB::raw($sopKey));
+            $metrics['Draf SOP'] = (clone $pending)->where('state.workflow_status', 'DRAFT')->distinct()->count(DB::raw($sopKey))
+                + AccountDrafts::query($request->user('web'))->count();
         }
 
         $metrics['Dalam proses'] = $pending->distinct()->count(DB::raw($sopKey));
         $metrics['Total SOP'] = DB::query()->fromSub($visible, 'visible_sops')->distinct()->count('sop_key');
 
         return ['metrics' => $metrics, 'completion' => collect(), 'usesLegacySopSummary' => false];
+    }
+
+    public function dashboardDocuments(Request $request): Builder
+    {
+        $documents = $this->simsopPending($request)->select(SimsopDocument::LIST_COLUMNS)
+            ->selectRaw(self::SIMSOP_DOCUMENT_KEY.' as sop_key, 2 as priority');
+
+        foreach ([true, false] as $active) {
+            if (EnsurePageAccess::allowsLibraryFilter($request, $active)) {
+                $documents->unionAll($this->simsopLibrary($request, [$active])->select(SimsopDocument::LIST_COLUMNS)
+                    ->selectRaw(self::SIMSOP_DOCUMENT_KEY.' as sop_key, ? as priority', [$active ? 1 : 3]));
+            }
+        }
+
+        $ranked = DB::query()->fromSub($documents, 'visible_documents')->select('*')
+            ->selectRaw('row_number() over (partition by sop_key order by priority, coalesce(revision, 0) desc, id desc) as document_rank');
+
+        return DB::query()->fromSub($ranked, 'summary')->where('document_rank', 1);
     }
 
     private function simsopRows(): Builder

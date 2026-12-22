@@ -23,6 +23,9 @@
             <dt>{{ __('Organisasi') }}</dt><dd>{{ ($document->organization_name ?? null) ?: ($organizationNames[$document->organization_code ?? $document->organization_id] ?? $document->organization_code ?? $document->organization_id) }}</dd>
             <dt>{{ __('Status') }}</dt><dd><x-status-badge :status="$document->document_status" /></dd>
             <dt>{{ __('Tanggal efektif') }}</dt><dd>{{ $document->effective_date }}</dd>
+            @if (filled($document->review_date ?? null))
+                <dt>{{ __('Tanggal peninjauan') }}</dt><dd>{{ $document->review_date }}</dd>
+            @endif
         </dl>
         <h2>{{ __('Isi SOP') }}</h2>
         @forelse ($sections as $heading => $text)
@@ -34,6 +37,34 @@
             <p class="text-secondary mb-0">{{ __('Isi SOP belum tersedia.') }}</p>
         @endforelse
     </div></div>
+    @if ($comparison ?? null)
+        <x-card class="mb-3" :title="__('Perbandingan dengan revisi :revision', ['revision' => $comparison['revision']])" heading-id="revision-comparison">
+            <div class="card-body">
+                @forelse ($comparison['changes'] as $label => $change)
+                    <section class="mb-3 border-bottom pb-3">
+                        <h3>{{ __($label) }}</h3>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <h4 class="text-secondary">{{ __('Sebelumnya') }}</h4>
+                                <p class="sop-section-text border rounded p-2 mb-0">{{ $change['before'] ?: '—' }}</p>
+                            </div>
+                            <div class="col-md-6">
+                                <h4>{{ __('Sekarang') }}</h4>
+                                <p class="sop-section-text border rounded p-2 mb-0">{{ $change['after'] ?: '—' }}</p>
+                            </div>
+                        </div>
+                    </section>
+                @empty
+                    @unless ($comparison['procedureFormattingChanged'])
+                        <p class="text-secondary mb-0">{{ __('Tidak ada perubahan isi SOP.') }}</p>
+                    @endunless
+                @endforelse
+                @if ($comparison['procedureFormattingChanged'])
+                    <p class="mb-0">{{ __('Format prosedur berubah.') }}</p>
+                @endif
+            </div>
+        </x-card>
+    @endif
     <section class="card mb-3" aria-labelledby="sop-approval-records">
         <div class="card-body">
             <h2 id="sop-approval-records">{{ __('Paraf dan penetapan') }}</h2>

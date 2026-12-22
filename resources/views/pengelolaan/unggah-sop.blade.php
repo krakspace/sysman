@@ -41,8 +41,8 @@
                                     @include('partials.icon', ['paths' => ['M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2', 'M7 11l5 5l5 -5', 'M12 4v12']])
                                 </x-button>
                             </td>
-                            <th scope="row" class="text-break">{{ $upload->title }}</th>
-                            <td class="text-break">{{ $upload->original_name }}</td>
+                            <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $upload->title }}</span></th>
+                            <td><span class="app-truncated-text" data-truncated-text>{{ $upload->original_name }}</span></td>
                             <td class="text-nowrap">{{ \Illuminate\Support\Number::fileSize((int) $upload->size_bytes, maxPrecision: 1) }}</td>
                             <td class="text-nowrap"><time datetime="{{ $uploadedAt->toAtomString() }}">{{ $uploadedAt->format('d/m/Y H:i') }} WIB</time></td>
                         </tr>
@@ -57,7 +57,7 @@
     </x-card>
 
     <x-modal id="sop-upload-modal" :title="__('Unggah PDF SOP')" :open="$errors->getBag('sopUpload')->any()">
-        <form id="sop-upload-form" method="post" action="{{ route('pengelolaan.unggah-sop.store') }}" enctype="multipart/form-data">
+        <form id="sop-upload-form" method="post" action="{{ route('pengelolaan.unggah-sop.store') }}" enctype="multipart/form-data" data-protect-unsaved>
             @csrf
             <x-form-field class="mb-3" field-id="sop-upload-title" :label="__('Judul SOP')" required :error="$errors->getBag('sopUpload')->first('title')">
                 <input class="form-control @error('title', 'sopUpload') is-invalid @enderror" id="sop-upload-title"

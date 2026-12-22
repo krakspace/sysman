@@ -8,7 +8,7 @@
             @if (filled($archiveUrl ?? null) && in_array('tidak-berlaku', $filters, true))
                 <x-button :href="$archiveUrl" class="mb-3" data-app-navigate>{{ __('Arsip SOP per unit') }}</x-button>
             @endif
-            <form method="get" class="row g-2">
+            <form method="get" class="row g-2 align-items-end">
                 <x-form-field class="col-md" field-id="q" :label="__('Cari judul, nomor, organisasi, atau status')">
                     <input class="form-control" id="q" name="q" value="{{ $search }}" maxlength="180">
                 </x-form-field>
@@ -22,17 +22,19 @@
                                 'semua' => __('Semua status'),
                                 'berlaku' => __('Berlaku'),
                                 'tidak-berlaku' => __('Tidak berlaku'),
+                                'perlu-ditinjau' => __('Perlu ditinjau'),
                             ][$option] }}</option>
                         @endforeach
                     </select>
                 </x-form-field>
-                <div class="col-auto align-self-end"><x-button variant="primary" type="submit">{{ __('Cari') }}</x-button></div>
+                <div class="col-auto"><x-button variant="primary" type="submit">{{ __('Cari') }}</x-button></div>
+                <div class="col-auto"><x-button type="submit" name="export" value="xlsx" data-app-native>{{ __('Ekspor Excel') }}</x-button></div>
             </form>
         </div>
         <x-data-table :label="__('Daftar SOP')">
                 <thead>
                     <tr>
-                        <th scope="col">{{ __('Aksi') }}</th>
+                        <th scope="col" class="w-1">{{ __('Aksi') }}</th>
                         <th scope="col">{{ __('Judul') }}</th>
                         <th scope="col">{{ __('Nomor') }}</th>
                         <th scope="col">{{ __('Organisasi') }}</th>
@@ -44,7 +46,7 @@
                     @forelse ($versions as $version)
                         <tr>
                             <td>
-                                <div class="d-flex flex-wrap gap-2">
+                                <div class="d-inline-flex flex-nowrap gap-2">
                                     <x-action-button class="btn-sm" icon="file-type-pdf" label="Pratinjau PDF" aria-haspopup="dialog"
                                         :data-published-preview="route('pustaka.detail', $version->id)" />
                                     <x-action-button class="btn-sm" icon="file-description" label="Detail proses SOP" aria-haspopup="dialog"
