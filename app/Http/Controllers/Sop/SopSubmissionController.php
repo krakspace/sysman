@@ -336,9 +336,15 @@ class SopSubmissionController extends Controller
             || (! EnsureSuperAdmin::allows($request) && ! SimsopDrafters::canDraft($actor) && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH));
         $validated = $request->validate(['note' => [$requiresNote ? 'required' : 'nullable', 'string', 'max:4000']]);
         $revision = $simsop->startRevision($request, $queries, $id, $validated['note'] ?? null);
+        $canOpenWorkspace = $queries->simsopPending($request)->where('s.id', $revision['id'])->exists();
 
-        return to_route('pengelolaan.dalam-pengajuan', ['q' => $revision['number'], 'workspace' => $revision['id']])
-            ->with('review_status', $revision['created'] ? 'Draf revisi berhasil dibuat.' : 'Revisi SOP sudah tersedia.');
+        if ($canOpenWorkspace) {
+            return to_route('pengelolaan.dalam-pengajuan', ['q' => $revision['number'], 'workspace' => $revision['id']])
+                ->with('review_status', $revision['created'] ? 'Draf revisi berhasil dibuat.' : 'Revisi SOP sudah tersedia.');
+        }
+
+        return to_route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku'])
+            ->with('status', $revision['created'] ? 'Draf revisi berhasil dibuat dan dikirim ke Drafter.' : 'Revisi SOP sudah tersedia dan sedang dikerjakan Drafter.');
     }
 
     public function decideSimsop(Request $request, SimsopWorkflow $simsop, string $version): RedirectResponse|JsonResponse
@@ -347,7 +353,7 @@ class SopSubmissionController extends Controller
         abort_unless(SopQueries::usesSimsop() && $id !== false, 404);
 
         $rules = [
-            'action' => 'sometimes|required|in:edit,initial,return,resubmit,assign_approvers',
+            'action' => 'sometimes|required|in:edit,initial,return,resubmit,establish,assign_approvers',
             'event_id' => $request->input('action') === 'assign_approvers' ? 'required|integer|min:0' : 'required|integer|min:1',
             'note' => 'required_if:action,return|nullable|string|max:4000',
             'confirmed' => 'sometimes|accepted',
@@ -375,7 +381,8 @@ class SopSubmissionController extends Controller
 
         $input = $request->validate($rules);
         $status = $simsop->decide($request, $id, $input);
-        $response = to_route('pengelolaan.dalam-pengajuan')->with('review_status', $status);
+        $routeParams = ($input['action'] ?? null) === 'edit' ? ['workspace' => $id] : [];
+        $response = to_route('pengelolaan.dalam-pengajuan', $routeParams)->with('review_status', $status);
 
         return $request->expectsJson() ? response()->json(['redirect' => $response->getTargetUrl(), 'message' => $status]) : $response;
     }

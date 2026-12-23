@@ -2,6 +2,9 @@
 
 @section('library-content')
     @include('partials.sop.assets')
+    @if (session('status'))
+        <div class="alert alert-success mb-3" role="status">{{ __(session('status')) }}</div>
+    @endif
     <div id="sop-module-root" class="card sop-module" data-page-mode="published-pdf"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         <div class="card-body">

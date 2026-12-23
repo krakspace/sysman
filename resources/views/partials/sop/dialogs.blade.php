@@ -87,7 +87,7 @@
     <dialog id="decisionDialog" class="modal-content sop-dialog" aria-labelledby="decisionTitle">
         <div class="modal-header flex-wrap justify-content-between gap-2">
             <h2 id="decisionTitle" class="modal-title">{{ __('Keputusan pemeriksaan') }}</h2>
-            <x-button class="btn-sm sop-dialog-close" icon="x">{{ __('Tutup') }}</x-button>
+            <x-button class="btn-sm sop-dialog-close" icon="x" aria-label="{{ __('Tutup') }}">{{ __('Tutup') }}</x-button>
         </div>
         <div class="modal-body">
             <p id="decisionSummary"></p>

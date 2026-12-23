@@ -32,18 +32,27 @@ class SimsopProcessDetailAndRevisionTest extends TestCase
             ->post(route('simsop.revisions.start', $sopId), ['note' => 'Mencoba revisi unit lain'])
             ->assertForbidden();
 
-        // Assigned Establisher CANNOT start revision without a note (blank or missing).
+        // Assigned Establisher sees revision form WITH required note textarea on detail page.
+        $this->actingAs($establisher)
+            ->get(route('pustaka.detail', $sopId))
+            ->assertOk()
+            ->assertSee('id="detailRevisionNote"', false)
+            ->assertSee('name="require_note" value="1"', false);
+
+        // Assigned Establisher CANNOT start revision without a note (Indonesian validation message, not raw key).
         $this->actingAs($establisher)
             ->post(route('simsop.revisions.start', $sopId), ['note' => '   '])
             ->assertSessionHasErrors('note');
+        $this->assertStringNotContainsString('validation.required', session('errors')->first('note'));
         $this->actingAs($establisher)
             ->post(route('simsop.revisions.start', $sopId))
             ->assertSessionHasErrors('note');
 
-        // Assigned Establisher CAN start v2 with a note; note is stored on both activities.
+        // Assigned Establisher CAN start v2 with a note; redirects to Daftar SOP with flash (not empty Dalam Pengajuan / 404).
         $this->actingAs($establisher)
             ->post(route('simsop.revisions.start', $sopId), ['note' => 'Perbarui langkah verifikasi.'])
-            ->assertRedirect();
+            ->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']))
+            ->assertSessionHas('status', 'Draf revisi berhasil dibuat dan dikirim ke Drafter.');
 
         $v2 = DB::table('sops')->where('reference_id', $sopId)->sole();
         $this->assertEquals(2, $v2->revision_number);
@@ -58,11 +67,20 @@ class SimsopProcessDetailAndRevisionTest extends TestCase
             'note' => 'Perbarui langkah verifikasi.',
         ]);
 
-        // Once v2 is in progress, the red button is hidden on Daftar SOP.
+        // Once v2 is in progress, the red button is hidden on BOTH Daftar SOP and detail page.
         $this->actingAs($establisher)
             ->get(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']))
             ->assertOk()
             ->assertDontSee('data-establisher-revise', false);
+        $this->actingAs($establisher)
+            ->get(route('pustaka.detail', $sopId))
+            ->assertOk()
+            ->assertDontSee('id="detailRevisionNote"', false);
+
+        // Establisher can also access /pustaka/seluruh-sop-terbit.
+        $this->actingAs($establisher)
+            ->get(route(EnsurePageAccess::SOP_LIBRARY_ALL))
+            ->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY, []));
     }
 
     public function test_general_library_viewer_cannot_see_unpublished_drafts_or_internal_notes_in_process_detail(): void
@@ -74,13 +92,15 @@ class SimsopProcessDetailAndRevisionTest extends TestCase
             ->post(route('simsop.revisions.start', $sopId), ['note' => 'Catatan rahasia internal'])
             ->assertRedirect();
 
-        // General viewer can open process detail (200) and sees Final published version,
+        // General viewer can open process detail (200), sees Final published version AND establishment milestone in branch graph,
         // but does NOT see unpublished Draft 1, internal notes, v2 in-progress draft, or embedded JSON snapshots.
         $processUrl = route('pustaka.detail.process', $sopId);
         $this->actingAs($viewer)
             ->get($processUrl)
             ->assertOk()
             ->assertSeeText('Final · Sesudah Approval')
+            ->assertSeeText('Menyetujui penetapan')
+            ->assertDontSeeText('Belum ada riwayat proses untuk SOP ini.')
             ->assertDontSeeText('Draft 1 ·')
             ->assertDontSeeText('Catatan rahasia internal')
             ->assertDontSeeText('Revisi diminta')
@@ -147,6 +167,58 @@ class SimsopProcessDetailAndRevisionTest extends TestCase
         $this->actingAs($drafter)
             ->getJson(route('pustaka.detail.process', ['version' => $sopId, 'snapshot' => 0]))
             ->assertNotFound();
+    }
+
+    public function test_explicit_establish_action_records_archived_activity_and_auto_reads_notifications_and_keeps_workspace_on_edit(): void
+    {
+        [$drafter, $reviewer, $establisher, $otherEstablisher, $viewer, $sopId] = $this->seedPublishedSop('Public');
+
+        // Start v2 as assigned Establisher.
+        $this->actingAs($establisher)
+            ->post(route('simsop.revisions.start', $sopId), ['note' => 'Perbarui SLA ke 15 menit.'])
+            ->assertRedirect(route(EnsurePageAccess::SOP_LIBRARY, ['status' => 'berlaku']));
+
+        $v2Id = (int) DB::table('sops')->where('reference_id', $sopId)->value('id');
+        $event = (int) DB::table('sop_activities')->where('sop_id', $v2Id)->max('id');
+
+        // Drafter saves edit -> redirect preserves workspace={v2Id} and auto-marks unread notifications read.
+        $this->actingAs($drafter)
+            ->postJson(route('simsop.decide', $v2Id), [
+                'action' => 'edit',
+                'event_id' => $event,
+                'visibility' => 'Public',
+                'related_units' => ['Laboratorium'],
+                'fields' => ['title' => 'SOP Proses Detail', 'procedure' => 'Langkah 15 menit.'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('redirect', route('pengelolaan.dalam-pengajuan', ['workspace' => $v2Id]));
+
+        $this->assertSame(0, DB::table('sop_notifications')->where('recipient_id', $drafter->id)->where('sop_id', $v2Id)->whereNull('read_at')->count());
+
+        // Resubmit v2.
+        $event = (int) DB::table('sop_activities')->where('sop_id', $v2Id)->max('id');
+        $this->actingAs($drafter)
+            ->postJson(route('simsop.decide', $v2Id), [
+                'action' => 'resubmit',
+                'event_id' => $event,
+                'visibility' => 'Public',
+                'related_units' => ['Laboratorium'],
+                'fields' => ['title' => 'SOP Proses Detail', 'procedure' => 'Langkah 15 menit.'],
+            ])
+            ->assertOk();
+
+        // Reviewer approves v2 -> unread notification for v2 is auto-marked read.
+        $this->actingAs($reviewer)->post(route('simsop.decide', $v2Id), [...$this->previewApproval((string) $v2Id), 'action' => 'initial'])->assertRedirect();
+        $this->assertSame(0, DB::table('sop_notifications')->where('recipient_id', $reviewer->id)->where('sop_id', $v2Id)->whereNull('read_at')->count());
+
+        // Establisher approves v2 with EXPLICIT action='establish' -> v1 archived AND 'archived' activity recorded.
+        $this->actingAs($establisher)
+            ->postJson(route('simsop.decide', $v2Id), [...$this->previewApproval((string) $v2Id), 'action' => 'establish'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $sopId, 'document_status' => 'ARCHIVED']);
+        $this->assertDatabaseHas('sop_activities', ['sop_id' => $sopId, 'action' => 'archived']);
+        $this->assertSame(0, DB::table('sop_notifications')->where('recipient_id', $establisher->id)->where('sop_id', $v2Id)->whereNull('read_at')->count());
     }
 
     /** @return array{User, User, User, User, User, int} */

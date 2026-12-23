@@ -67,7 +67,9 @@
 
     function describe(element, item) {
         const versionLabel = window.appText(item.revision === 1 ? 'Versi 1' : 'Revisi :revision', { revision: item.revision });
-        const description = versionLabel + ' · ' + window.appText(item.action);
+        const parts = [versionLabel, window.appText(item.action)];
+        if (item.actor_name) parts.push(item.actor_name);
+        const description = parts.join(' · ');
         element.querySelector('[data-notification-title]').textContent = item.title;
         element.querySelector('[data-notification-description]').textContent = description;
         return item.title + '. ' + description;

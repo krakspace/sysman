@@ -40,8 +40,20 @@
     <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit'])
         role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
         @if ($revision && in_array($document->workflow_status, ['NEEDS_REVISION', 'DRAFT'], true) && filled($revision->note))
+            @php
+                $revisionRole = $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer';
+                $revisionActor = $revision->actor_name ?? null;
+                $revisionHeading = match (true) {
+                    $revision->action === 'revision_started' && filled($revisionActor) => __('Catatan revisi dari :name', ['name' => $revisionActor]),
+                    $revision->action === 'revision_started' => __('Catatan revisi'),
+                    filled($revision->position ?? null) && filled($revisionActor) => __('Catatan revisi dari :role :position (:name)', ['role' => $revisionRole, 'position' => $revision->position, 'name' => $revisionActor]),
+                    filled($revision->position ?? null) => __('Catatan revisi dari :role :position', ['role' => $revisionRole, 'position' => $revision->position]),
+                    filled($revisionActor) => __('Catatan revisi dari :role (:name)', ['role' => $revisionRole, 'name' => $revisionActor]),
+                    default => __('Catatan revisi dari :role', ['role' => $revisionRole]),
+                };
+            @endphp
             <div class="alert alert-warning">
-                <strong>{{ $revision->action === 'revision_started' ? __('Catatan revisi') : __('Catatan revisi dari :role', ['role' => $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer']).' '.($revision->position ?? '') }}</strong>
+                <strong>{{ $revisionHeading }}</strong>
                 <p class="mb-0 text-break">{{ $revision->note }}</p>
             </div>
         @endif

@@ -7,6 +7,11 @@
     const visibilitySwitch = form.querySelector("[data-private-visibility]");
     if (visibilitySwitch) form.elements.visibility.value = visibilitySwitch.checked ? "Private" : "Public";
     const isPrivate = form.elements.visibility.value.toLowerCase() === "private";
+    form.querySelectorAll("[data-visibility-choice]").forEach(option => {
+      const selected = option.dataset.visibilityChoice === (isPrivate ? "Private" : "Public");
+      option.classList.toggle("is-selected", selected);
+      option.setAttribute("aria-checked", String(selected));
+    });
     const privateUnits = fields.querySelector("[data-private-units]");
     privateUnits.hidden = !isPrivate;
     if (privateUnits instanceof HTMLFieldSetElement) privateUnits.disabled = !isPrivate;
@@ -71,6 +76,17 @@
   }
 
   document.addEventListener("click", event => {
+    const choice = event.target.closest("[data-visibility-choice]");
+    if (choice) {
+      const form = choice.closest("form");
+      const visibilitySwitch = form?.querySelector("[data-private-visibility]");
+      if (!form || !visibilitySwitch || visibilitySwitch.disabled) return;
+      const nextChecked = choice.dataset.visibilityChoice === "Private";
+      if (visibilitySwitch.checked === nextChecked) return;
+      visibilitySwitch.checked = nextChecked;
+      visibilitySwitch.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
     const button = event.target.closest("[data-add-approval-row], [data-remove-approval-row]");
     if (!button) return;
     const group = button.closest("[data-approval-group]");

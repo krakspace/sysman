@@ -56,20 +56,31 @@
         @endif
     </x-card>
 
-    <x-modal id="sop-upload-modal" :title="__('Unggah PDF SOP')" :open="$errors->getBag('sopUpload')->any()">
+    <x-modal id="sop-upload-modal" size="md" :title="__('Unggah PDF SOP')" :open="$errors->getBag('sopUpload')->any()">
         <form id="sop-upload-form" method="post" action="{{ route('pengelolaan.unggah-sop.store') }}" enctype="multipart/form-data" data-protect-unsaved>
             @csrf
             <x-form-field class="mb-3" field-id="sop-upload-title" :label="__('Judul SOP')" required :error="$errors->getBag('sopUpload')->first('title')">
                 <input class="form-control @error('title', 'sopUpload') is-invalid @enderror" id="sop-upload-title"
-                    name="title" value="{{ is_string(old('title')) ? old('title') : '' }}" maxlength="150" required
+                    name="title" value="{{ is_string(old('title')) ? old('title') : '' }}"
+                    placeholder="{{ __('Contoh: Prosedur Backup Data Rekam Medis') }}" maxlength="150" required
                     @error('title', 'sopUpload') aria-invalid="true" aria-describedby="sop-upload-title-error" @enderror>
             </x-form-field>
             <x-form-field field-id="sop-upload-file" :label="__('Berkas PDF')" required :error="$errors->getBag('sopUpload')->first('file')"
                 :hint="__('Gunakan berkas PDF dengan ukuran maksimal 10 MB.')">
-                <input class="form-control @error('file', 'sopUpload') is-invalid @enderror" id="sop-upload-file"
-                    type="file" name="file" accept=".pdf,application/pdf" required
-                    @error('file', 'sopUpload') aria-invalid="true" @enderror
-                    aria-describedby="{{ $errors->getBag('sopUpload')->has('file') ? 'sop-upload-file-error sop-upload-file-help' : 'sop-upload-file-help' }}">
+                <div class="app-file-dropzone @error('file', 'sopUpload') is-invalid @enderror" data-file-dropzone>
+                    <input class="app-file-dropzone__input @error('file', 'sopUpload') is-invalid @enderror" id="sop-upload-file"
+                        type="file" name="file" accept=".pdf,application/pdf" required
+                        @error('file', 'sopUpload') aria-invalid="true" @enderror
+                        aria-describedby="{{ $errors->getBag('sopUpload')->has('file') ? 'sop-upload-file-error sop-upload-file-help' : 'sop-upload-file-help' }}">
+                    <span class="app-file-dropzone__icon" aria-hidden="true">
+                        @include('partials.icon', ['paths' => ['M14 3v4a1 1 0 0 0 1 1h4', 'M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z', 'M12 17v-6', 'M9.5 13.5l2.5 -2.5l2.5 2.5']])
+                    </span>
+                    <div class="app-file-dropzone__copy">
+                        <div class="app-file-dropzone__title" data-file-dropzone-name data-default-text="{{ __('Seret berkas PDF ke sini') }}">{{ __('Seret berkas PDF ke sini') }}</div>
+                        <div class="app-file-dropzone__sub" data-file-dropzone-meta data-default-text="{{ __('Format .pdf, satu berkas per unggahan') }}">{{ __('Format .pdf, satu berkas per unggahan') }}</div>
+                    </div>
+                    <span class="app-file-dropzone__btn" aria-hidden="true">{{ __('Pilih berkas') }}</span>
+                </div>
             </x-form-field>
         </form>
         <x-slot:footer>

@@ -28,7 +28,17 @@
 }
 
 .sop-dialog .modal-header {
-    padding-inline: var(--tblr-modal-padding);
+    padding: .875rem 1.25rem;
+    gap: .75rem;
+}
+
+.sop-dialog .modal-body {
+    padding: 1.25rem;
+}
+
+.sop-dialog .sop-dialog-close {
+    min-inline-size: 2.25rem;
+    min-block-size: 2.25rem;
 }
 
 .sop-dialog-actions {
@@ -36,7 +46,7 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--tblr-spacer-2);
-    padding: var(--tblr-modal-padding);
+    padding: .875rem 1.25rem;
 }
 
 .sop-dialog.sop-dialog-lg {

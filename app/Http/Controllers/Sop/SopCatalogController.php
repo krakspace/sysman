@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Requests\SopCatalog\FilterSopCatalogRequest;
 use App\Services\Sop\SimsopDocument;
+use App\Services\Sop\SimsopDrafters;
 use App\Services\Sop\SimsopSubmission;
 use App\Services\Sop\SimsopWorkflow;
 use App\Services\Sop\SopActivity;
@@ -276,9 +277,22 @@ class SopCatalogController extends Controller
             }
         }
 
+        $hasInProgressRevision = filled($document->number) && DB::table('sops')
+            ->join('sop_workflow_states as state', 'state.sop_id', '=', 'sops.id')
+            ->whereNull('sops.deleted_at')
+            ->whereNull('state.document_status')
+            ->whereIn('state.workflow_status', SopQueries::IN_PROGRESS)
+            ->where('sops.code', $document->number)
+            ->exists();
+        $actor = $request->user('web');
+        $requiresRevisionNote = ! EnsureSuperAdmin::allows($request)
+            && ! SimsopDrafters::canDraft($actor)
+            && EnsurePageAccess::allows($request, EnsurePageAccess::SOP_ESTABLISH);
+
         return view('pengelolaan.detail-db', [
             'document' => $document, 'history' => $history, 'actions' => collect(), 'canManage' => false,
-            'canRevise' => $simsop->revisionDrafter($request, $document) !== null, 'usesSimsop' => true,
+            'canRevise' => ! $hasInProgressRevision && $simsop->revisionDrafter($request, $document) !== null,
+            'requiresRevisionNote' => $requiresRevisionNote, 'usesSimsop' => true,
             'sections' => $sections, 'approvals' => collect($preview['approvals']), 'comparison' => $comparison,
         ]);
     }
@@ -503,7 +517,7 @@ class SopCatalogController extends Controller
         $sopIds = array_keys($laneBySop);
         $events = DB::table('sop_activities')
             ->whereIn('sop_id', $sopIds)
-            ->when(! $canInspectProcess, fn ($query) => $query->whereIn('action', ['established', 'archived']))
+            ->when(! $canInspectProcess, fn ($query) => $query->whereIn('action', ['establishment_approved', 'established', 'archived']))
             ->orderBy('created_at')->orderBy('id')
             ->get(['id', 'sop_id', 'action', 'actor_name', 'note', 'created_at', 'changes']);
 

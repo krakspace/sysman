@@ -1,5 +1,5 @@
 @pushOnce('styles')
-    <link rel="stylesheet" href="{{ asset('modul-sop-pdf/dialogs.css') }}">
+    <link rel="stylesheet" href="{{ asset('modul-sop-pdf/dialogs.css') }}?v={{ filemtime(public_path('modul-sop-pdf/dialogs.css')) }}">
 @endPushOnce
 
 @pushOnce('scripts')
@@ -15,5 +15,5 @@
             <x-button id="sopConfirmAction" type="submit" value="confirm" variant="primary">{{ __('Ya, lanjutkan') }}</x-button>
         </form>
     </dialog>
-    <script defer src="{{ asset('modul-sop-pdf/confirm-action.js') }}"></script>
+    <script defer src="{{ asset('modul-sop-pdf/confirm-action.js') }}?v={{ filemtime(public_path('modul-sop-pdf/confirm-action.js')) }}"></script>
 @endPushOnce

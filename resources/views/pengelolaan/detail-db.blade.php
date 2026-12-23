@@ -94,10 +94,25 @@
                     <p><strong>{{ $action->action === 'request_revision' ? 'Revisi diminta' : 'Dinonaktifkan' }}</strong> {{ $action->note }}</p>
                 @endforeach
                 @if ($canRevise)
-                    <form method="post" action="{{ route(($usesSimsop ?? false) ? 'simsop.revisions.start' : 'sop.versions.revise', $document->id) }}" class="mb-3">
-                        @csrf
-                        <x-button variant="primary" type="submit">{{ __('Buka draf revisi') }}</x-button>
-                    </form>
+                    @if ($requiresRevisionNote ?? false)
+                        <form method="post" action="{{ route('simsop.revisions.start', $document->id) }}" class="mb-3">
+                            @csrf
+                            <input type="hidden" name="require_note" value="1">
+                            <label class="form-label required" for="detailRevisionNote">{{ __('Catatan revisi (wajib)') }}</label>
+                            <textarea class="form-control mb-3" id="detailRevisionNote" name="note" rows="4" maxlength="4000" required>{{ old('note') }}</textarea>
+                            <x-button variant="danger" type="submit" aria-haspopup="dialog"
+                                data-confirm-title="{{ __('Buat Revisi SOP (Versi :next)?', ['next' => ((int) $document->revision) + 1]) }}"
+                                data-confirm-detail="{{ __('SOP ini akan dibuatkan cabang revisi Versi :next yang terhubung ke Versi :current dan dikirim ke Drafter beserta catatan revisi.', ['next' => ((int) $document->revision) + 1, 'current' => $document->revision]) }}"
+                                data-confirm-label="{{ __('Ya, buat revisi') }}"
+                                data-confirm-variant="danger"
+                                data-confirm-icon="warning">{{ __('Buat revisi versi berikutnya') }}</x-button>
+                        </form>
+                    @else
+                        <form method="post" action="{{ route(($usesSimsop ?? false) ? 'simsop.revisions.start' : 'sop.versions.revise', $document->id) }}" class="mb-3">
+                            @csrf
+                            <x-button variant="primary" type="submit">{{ __('Buka draf revisi') }}</x-button>
+                        </form>
+                    @endif
                 @endif
                 @if ($canManage)
                     @include('partials.sop.confirmation')

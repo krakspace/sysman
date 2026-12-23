@@ -24,7 +24,7 @@
                         $approvedAt = $snapshotVersion === null || $snapshotVersion === $document->id ? $step->{$timeField} : null;
                         $approvedAt = $approvedAt ? \Illuminate\Support\Carbon::parse($approvedAt)->setTimezone('Asia/Jakarta') : null;
                         $paraf = $approvedAt && $snapshotVersion === $document->id && filled($snapshot['name'] ?? null) ? $snapshot : null;
-                        $returned = ! $progressOnly && ! $approvedAt && $document->workflow_status === 'NEEDS_REVISION'
+                        $returned = ! $approvedAt && $document->workflow_status === 'NEEDS_REVISION'
                             && $revision?->version_id === $document->id && $revision?->action === $returnAction
                             && $revision?->actor_id === $step->{$approverField};
                         $isCurrentReviewer = ! $approvedAt && $role === 'Reviewer' && $document->workflow_status === 'IN_REVIEW'
@@ -53,7 +53,7 @@
                             </div>
                             @if ($paraf)
                                 <div class="small mt-1">
-                                    <strong>{{ __('Paraf') }}</strong>
+                                    <strong>{{ $role === 'Establisher' ? __('Penetapan') : __('Paraf') }}</strong>
                                     {{ $paraf['name'] }}
                                     @if (filled($paraf['job_title'] ?? null))
                                         &middot; {{ $paraf['job_title'] }}

@@ -85,7 +85,7 @@ final class SimsopWorkflow
         $returned = $events->where('action', 'returned')->last()
             ?? $events->where('action', 'revision_started')->filter(fn (stdClass $event): bool => filled($event->note))->last();
         $revision = $returned === null ? null : (object) [
-            'version_id' => $document->id, 'actor_id' => $returned->actor_id, 'note' => $returned->note,
+            'version_id' => $document->id, 'actor_id' => $returned->actor_id, 'actor_name' => $returned->actor_name, 'note' => $returned->note,
             'action' => $returned->action === 'revision_started'
                 ? 'revision_started'
                 : ((json_decode($returned->changes ?? '', true)['stage'] ?? null) === 'establisher' ? 'return_establishment' : 'return'),
@@ -178,7 +178,10 @@ final class SimsopWorkflow
                 abort_unless((int) $input['event_id'] === (int) $events->last()?->id, 409, 'Draf sudah berubah. Buka kembali revisi SOP.');
                 [$reviewers, $establishers] = $this->assignments($events);
                 if ($decision === 'edit') {
-                    return $this->edit($document, $actor, $reviewers[0] ?? null, $input, $audit + ['stage' => 'drafter']);
+                    $result = $this->edit($document, $actor, $reviewers[0] ?? null, $input, $audit + ['stage' => 'drafter']);
+                    $this->markActorNotificationsRead($actor, $id);
+
+                    return $result;
                 }
 
                 if ($reviewers === [] || $establishers === []) {
@@ -189,10 +192,12 @@ final class SimsopWorkflow
                 $state->update(['workflow_status' => 'IN_REVIEW', 'lock_version' => DB::raw('lock_version + 1')]);
                 if ($document->workflow_status === 'DRAFT') {
                     $this->record($document, $actor, 'revision_submitted', 'submitted', [$reviewers[0]], $audit + ['stage' => 'drafter']);
+                    $this->markActorNotificationsRead($actor, $id);
 
                     return 'Revisi diajukan untuk pemeriksaan Reviewer.';
                 }
                 $this->record($document, $actor, 'resubmitted', 'resubmit', [$reviewers[0]], $audit + ['stage' => 'drafter']);
+                $this->markActorNotificationsRead($actor, $id);
 
                 return 'Revisi diajukan kembali untuk pemeriksaan Reviewer.';
             }
@@ -208,8 +213,10 @@ final class SimsopWorkflow
 
             if ($decision === 'edit') {
                 abort_unless($stage === 'reviewer', 403);
+                $result = $this->edit($document, $actor, $turn['reviewers'][0], $input, $audit);
+                $this->markActorNotificationsRead($actor, $id);
 
-                return $this->edit($document, $actor, $turn['reviewers'][0], $input, $audit);
+                return $result;
             }
 
             if ($decision === 'return') {
@@ -217,6 +224,7 @@ final class SimsopWorkflow
                 $state->update(['workflow_status' => 'NEEDS_REVISION', 'lock_version' => DB::raw('lock_version + 1')]);
                 $notice = $stage === 'reviewer' ? 'return' : 'return_establishment';
                 $this->record($document, $actor, 'returned', $notice, [$drafter?->id], $audit + ['drafter_id' => $drafter?->id], $input['note']);
+                $this->markActorNotificationsRead($actor, $id);
 
                 return $drafter ? 'SOP dikembalikan ke Drafter beserta catatan revisi.' : 'SOP dikembalikan. Penugasan Drafter belum tersedia.';
             }
@@ -230,6 +238,7 @@ final class SimsopWorkflow
                 $state->update(['workflow_status' => $next === null ? 'WAITING_ESTABLISHMENT' : 'IN_REVIEW',
                     'lock_version' => DB::raw('lock_version + 1')]);
                 $this->record($document, $actor, 'review_approved', 'initial', [$document->created_by, $next ?? ($turn['establishers'][0] ?? null)], $audit);
+                $this->markActorNotificationsRead($actor, $id);
 
                 return $next === null ? 'Semua Reviewer telah menyetujui. SOP menunggu penetapan.' : 'Paraf dicatat. SOP diteruskan ke Reviewer berikutnya.';
             }
@@ -237,6 +246,7 @@ final class SimsopWorkflow
             if ($next !== null) {
                 $state->increment('lock_version');
                 $this->record($document, $actor, 'establishment_approved', 'establishment_approved', [$document->created_by, $next], $audit);
+                $this->markActorNotificationsRead($actor, $id);
 
                 return 'Persetujuan dicatat. SOP diteruskan ke Establisher berikutnya.';
             }
@@ -249,7 +259,22 @@ final class SimsopWorkflow
                 $active = DB::table('sop_workflow_states')->where('document_status', 'ACTIVE');
                 abort_if((clone $active)->whereIn('sop_id', (clone $revisions)->where('revision_number', '>', $document->revision)->select('id'))->exists(),
                     409, 'Revisi SOP yang lebih baru sudah berlaku.');
+                $archivedSops = (clone $revisions)->join('sop_workflow_states as st', 'st.sop_id', '=', 'sops.id')
+                    ->where('st.document_status', 'ACTIVE')
+                    ->get(['sops.id', 'sops.title', 'sops.revision_number as revision']);
                 $active->whereIn('sop_id', $revisions->select('id'))->update(['document_status' => 'ARCHIVED']);
+                foreach ($archivedSops as $old) {
+                    DB::table('sop_activities')->insert([
+                        'sop_id' => $old->id,
+                        'actor_id' => $actor->id,
+                        'actor_name' => $actor->name,
+                        'action' => 'archived',
+                        'note' => null,
+                        'changes' => json_encode(['superseded_by_sop_id' => $id, 'superseded_by_revision' => $document->revision], JSON_THROW_ON_ERROR),
+                        'recipient_user_ids' => '[]',
+                        'created_at' => $now,
+                    ]);
+                }
             }
             $number = filled($document->number) ? $document->number : $this->nextNumber($document);
             DB::table('sops')->where('id', $id)->update(['code' => $number, 'establish_by' => mb_substr($actor->name, 0, 50),
@@ -257,6 +282,7 @@ final class SimsopWorkflow
             $state->update(['workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE', 'published_at' => $now,
                 'effective_date' => $now->copy()->setTimezone('Asia/Jakarta')->toDateString(), 'lock_version' => DB::raw('lock_version + 1')]);
             $this->record($document, $actor, 'establishment_approved', 'established', [$document->created_by], $audit);
+            $this->markActorNotificationsRead($actor, $id);
 
             return 'SOP berhasil ditetapkan dan sudah berlaku di Pustaka SOP.';
         }, 3);
@@ -466,5 +492,14 @@ final class SimsopWorkflow
             'title' => $document->title ?? 'SOP tanpa judul', 'revision_number' => $document->revision ?? 1,
             'action' => $notice, 'created_at' => $now,
         ], $recipients));
+    }
+
+    private function markActorNotificationsRead(User $actor, int $sopId): void
+    {
+        DB::table('sop_notifications')
+            ->where('recipient_id', $actor->id)
+            ->where('sop_id', $sopId)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
     }
 }
