@@ -26,7 +26,7 @@
     </header>
     <div class="offcanvas-body">
         <form data-role-entry data-protect-unsaved>
-            <label class="form-label" for="role-name">{{ __('Nama peran') }}</label>
+            <label class="form-label required" for="role-name">{{ __('Nama peran') }}</label>
             <input class="form-control" id="role-name" name="name" maxlength="255" required>
             <div class="d-flex justify-content-end mt-3">
                 <x-button variant="primary" type="submit">{{ __('Lanjut') }}</x-button>
@@ -35,13 +35,13 @@
     </div>
 </div>
 
-<x-modal id="role-edit-modal" :title="__('Edit Peran')" :open="$editRoleId !== null">
+<x-modal id="role-edit-modal" size="sm" :title="__('Edit Peran')" :open="$editRoleId !== null">
     <form id="role-edit-form" method="post" data-protect-unsaved
         @if ($editRoleId) action="{{ route('admin.roles.update', ['role' => $editRoleId] + $roleContext) }}" @endif>
         @csrf
         @method('PATCH')
         <input type="hidden" name="editor_role" value="{{ $editRoleId }}">
-        <label class="form-label" for="role-edit-name">{{ __('Nama peran') }}</label>
+        <label class="form-label required" for="role-edit-name">{{ __('Nama peran') }}</label>
         <input class="form-control @if ($editRoleId) is-invalid @endif" id="role-edit-name" name="name"
             value="{{ $editRoleId ? $oldRoleName : '' }}" maxlength="255" required
             @if ($editRoleId) aria-invalid="true" aria-describedby="role-edit-name-error" @endif>

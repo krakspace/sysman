@@ -1210,6 +1210,12 @@
     });
 
     cancel.onclick = () => dialog.close();
+    const closeButton = dialog.querySelector("[data-submission-close]");
+    if (closeButton) {
+      closeButton.onclick = () => {
+        if (!submit.disabled) dialog.close();
+      };
+    }
     dialog.addEventListener("cancel", event => {
       if (submit.disabled) event.preventDefault();
     });

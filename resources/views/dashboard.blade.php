@@ -42,7 +42,15 @@
             role="list"
         >
             @foreach ($metrics as $label => $count)
-                <li><div class="card h-100"><div class="card-body">
+                @php
+                    $metricTone = match (true) {
+                        $label === 'Perlu ditinjau' && (int) $count > 0 => 'warning',
+                        $label === 'Dalam proses' && (int) $count > 0 => 'info',
+                        $label === 'Aktif' => 'success',
+                        default => 'neutral',
+                    };
+                @endphp
+                <li><div class="card h-100 dashboard-metric-card" data-metric-tone="{{ $metricTone }}"><div class="card-body">
                     <h2 class="card-title">
                         @if (isset($links[$label]))
                             <a class="stretched-link" data-app-navigate href="{{ $links[$label][1] }}">{{ __($label) }}</a>

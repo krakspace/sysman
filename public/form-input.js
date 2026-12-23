@@ -88,4 +88,62 @@
         });
     });
     window.addEventListener('pageshow', () => { nativeSubmission = undefined; });
+
+    function formatFileSize(bytes) {
+        if (!Number.isFinite(bytes) || bytes < 0) return '';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function syncDropzone(zone, fileList) {
+        const nameEl = zone.querySelector('[data-file-dropzone-name]');
+        const metaEl = zone.querySelector('[data-file-dropzone-meta]');
+        const file = fileList?.[0];
+        if (nameEl) nameEl.textContent = file ? file.name : (nameEl.dataset.defaultText || '');
+        if (metaEl) metaEl.textContent = file ? formatFileSize(file.size) : (metaEl.dataset.defaultText || '');
+        zone.classList.toggle('has-file', Boolean(file));
+    }
+
+    document.addEventListener('change', event => {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement) || input.type !== 'file') return;
+        const zone = input.closest('[data-file-dropzone]');
+        if (zone) syncDropzone(zone, input.files);
+    });
+
+    for (const dragEvent of ['dragenter', 'dragover']) {
+        document.addEventListener(dragEvent, event => {
+            const zone = event.target instanceof Element ? event.target.closest('[data-file-dropzone]') : null;
+            if (!zone) return;
+            event.preventDefault();
+            zone.classList.add('is-dragover');
+        });
+    }
+
+    for (const dragEvent of ['dragleave', 'drop']) {
+        document.addEventListener(dragEvent, event => {
+            const zone = event.target instanceof Element ? event.target.closest('[data-file-dropzone]') : null;
+            if (!zone) return;
+            if (dragEvent === 'dragleave' && event.relatedTarget instanceof Node && zone.contains(event.relatedTarget)) return;
+            zone.classList.remove('is-dragover');
+            if (dragEvent === 'drop') {
+                const input = zone.querySelector('input[type="file"]');
+                if (input && event.dataTransfer?.files?.length) {
+                    queueMicrotask(() => syncDropzone(zone, input.files));
+                }
+            }
+        });
+    }
+
+    document.addEventListener('reset', event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        queueMicrotask(() => {
+            form.querySelectorAll('[data-file-dropzone]').forEach(zone => {
+                const input = zone.querySelector('input[type="file"]');
+                syncDropzone(zone, input?.files);
+            });
+        });
+    });
 })();

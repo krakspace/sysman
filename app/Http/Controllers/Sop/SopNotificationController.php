@@ -11,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
 
@@ -20,9 +22,10 @@ class SopNotificationController extends Controller
     {
         $recipient = $this->recipient($request);
         $items = $notifications->forRecipient($recipient)->orderByDesc('id')->simplePaginate(10);
+        $actors = $this->actorNames($items->getCollection());
 
         return $this->reply([
-            'items' => $items->getCollection()->map($this->present(...)),
+            'items' => $items->getCollection()->map(fn (stdClass $item): array => $this->present($item, $actors)),
             'page' => $items->currentPage(),
             'has_more' => $items->hasMorePages(),
             'unread_count' => $notifications->unreadCount($recipient),
@@ -32,8 +35,11 @@ class SopNotificationController extends Controller
 
     public function claim(Request $request, SopNotifications $notifications): JsonResponse
     {
+        $items = $notifications->claimToasts($this->recipient($request));
+        $actors = $this->actorNames($items);
+
         return $this->reply([
-            'items' => $notifications->claimToasts($this->recipient($request))->map($this->present(...)),
+            'items' => $items->map(fn (stdClass $item): array => $this->present($item, $actors)),
         ]);
     }
 
@@ -93,14 +99,42 @@ class SopNotificationController extends Controller
         return $user->id;
     }
 
-    /** @return array{id: string, title: string, revision: int, action: string, read: bool, date: string, read_url: string, document_url: string} */
-    private function present(stdClass $item): array
+    /**
+     * @param  Collection<int, stdClass>  $items
+     * @return Collection<int, string>
+     */
+    private function actorNames(Collection $items): Collection
     {
+        $eventIds = $items->pluck('event_id')
+            ->map(fn (mixed $id): int|false => filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]))
+            ->filter(fn (int|false $id): bool => $id !== false)
+            ->unique()
+            ->values();
+
+        if ($eventIds->isEmpty()) {
+            return collect();
+        }
+
+        return DB::table('sop_activities')
+            ->whereIn('id', $eventIds)
+            ->pluck('actor_name', 'id');
+    }
+
+    /**
+     * @param  Collection<int, string>  $actors
+     * @return array{id: string, title: string, revision: int, action: string, actor_name: ?string, read: bool, date: string, read_url: string, document_url: string}
+     */
+    private function present(stdClass $item, Collection $actors): array
+    {
+        $eventId = filter_var($item->event_id ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $actorName = $eventId !== false ? $actors->get($eventId) : null;
+
         return [
             'id' => (string) $item->id,
             'title' => $item->title,
             'revision' => (int) ($item->revision_number ?? $item->revision),
             'action' => SopNotifications::ACTION_LABELS[$item->action],
+            'actor_name' => filled($actorName) ? $actorName : null,
             'read' => $item->read_at !== null,
             'date' => Carbon::parse($item->created_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
             'read_url' => route('sop.notifications.read', ['notification' => $item->id]),

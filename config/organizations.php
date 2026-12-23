@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'ICT' => 'Information & Comunication Technologies',
+    'ICT' => 'Information & Communication Technologies',
     'HC' => 'Human Capital',
     'QA' => 'Quality Assurance',
     'PM' => 'Project Management',

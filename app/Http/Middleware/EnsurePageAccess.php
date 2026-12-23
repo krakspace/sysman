@@ -86,6 +86,7 @@ class EnsurePageAccess
             'pengelolaan.perlu-revisi' => [$page, 'pengelolaan.draf-sop', 'pengelolaan.dalam-pengajuan', self::SOP_REVIEW],
             self::SOP_LIBRARY => [$page, self::SOP_LIBRARY_ARCHIVE, self::SOP_LIBRARY_ALL, self::SOP_REVIEW, self::SOP_ESTABLISH],
             self::SOP_LIBRARY_ARCHIVE => [$page, self::SOP_LIBRARY_ALL, self::SOP_REVIEW, self::SOP_ESTABLISH],
+            self::SOP_LIBRARY_ALL => [$page, self::SOP_LIBRARY, self::SOP_LIBRARY_ARCHIVE, self::SOP_REVIEW, self::SOP_ESTABLISH],
             default => [$page],
         };
     }

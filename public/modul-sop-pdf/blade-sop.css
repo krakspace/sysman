@@ -135,6 +135,36 @@
     width: min(96vw, 1160px);
 }
 
+#submissionDialog .card {
+  margin-bottom: 0;
+  border: 0;
+}
+
+#submissionDialog .card-header {
+  min-block-size: 0;
+  padding: 1rem 1.25rem;
+}
+
+#submissionDialog .card-body {
+  padding: 1.25rem;
+}
+
+#submissionDialog .card-footer {
+  padding: .875rem 1.25rem;
+}
+
+#submissionDialog .card-header .btn-close {
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  margin-block: -.375rem;
+  margin-inline-end: -.375rem;
+  border-radius: var(--tblr-border-radius);
+}
+
+#submissionDialog .card-header .btn-close:hover {
+  background-color: var(--tblr-bg-surface-tertiary);
+}
+
 #submissionDialog .form-select:focus {
   box-shadow: none;
 }
@@ -142,6 +172,117 @@
 #submissionDialog .form-select:focus-visible {
   outline: 2px solid var(--blue-ring);
   outline-offset: -1px;
+}
+
+#submissionDialog .select2-container--default .select2-selection--multiple .select2-selection__rendered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  padding: .25rem .375rem;
+  counter-reset: approver-order;
+}
+
+#submissionDialog .select2-container--default .select2-selection--multiple .select2-selection__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  margin: 0;
+  padding: .25rem .5rem .25rem .3125rem;
+  border-radius: var(--tblr-border-radius);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  counter-increment: approver-order;
+}
+
+#submissionDialog .select2-container--default .select2-selection--multiple .select2-selection__choice::before {
+  content: counter(approver-order);
+  order: -1;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: .25rem;
+  background: var(--tblr-primary);
+  color: var(--tblr-primary-fg);
+  font-size: .6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#submissionDialog .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
+  position: static;
+  order: 1;
+  margin-inline-start: .125rem;
+  padding: 0 .25rem;
+  border: 0;
+  border-radius: .25rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.sop-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.sop-segmented__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-block-size: 2.375rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--control-line);
+  border-radius: var(--tblr-border-radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .84375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+
+.sop-segmented__option:hover {
+  background: var(--tblr-bg-surface-tertiary);
+}
+
+.sop-segmented__option:focus-visible {
+  outline: 2px solid var(--blue-ring);
+  outline-offset: 2px;
+}
+
+.sop-segmented__option.is-selected {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.sop-segmented__dot {
+  position: relative;
+  flex: none;
+  inline-size: .875rem;
+  block-size: .875rem;
+  border: 1.5px solid var(--control-line);
+  border-radius: 50%;
+}
+
+.sop-segmented__option.is-selected .sop-segmented__dot {
+  border-color: var(--blue);
+}
+
+.sop-segmented__option.is-selected .sop-segmented__dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: .4375rem;
+  block-size: .4375rem;
+  border-radius: 50%;
+  background: var(--blue);
 }
 
 .sop-tracking-timeline {
@@ -215,7 +356,7 @@
   --partinjau-muted: var(--tblr-secondary-color);
   --partinjau-selection: var(--blue-ring);
   display: grid;
-  grid-template-columns: minmax(0, 22fr) minmax(0, 62fr) minmax(0, 16fr);
+  grid-template-columns: minmax(15.5rem, 20fr) minmax(0, 65fr) minmax(11rem, 15fr);
   block-size: var(--partinjau-grid-height, clamp(38rem, 84dvh, 64rem));
   padding: var(--tblr-spacer-3);
   gap: var(--tblr-spacer-3);
@@ -361,6 +502,8 @@
 
 .partinjau-footer {
   justify-content: flex-end;
+  padding-block-start: var(--tblr-spacer-2);
+  border-block-start: 1px solid var(--partinjau-line);
 }
 
 .partinjau-feedback {
@@ -437,7 +580,7 @@
   display: block;
 }
 
-@container partinjau (width < 800px) {
+@container partinjau (width < 880px) {
   .partinjau {
     grid-template-columns: minmax(0, 1fr);
     block-size: auto;

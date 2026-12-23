@@ -65,7 +65,7 @@
                                         'IN_REVIEW' => $reviewerNames ? ['Dalam pemeriksaan', 'info'] : ['Menunggu penugasan Reviewer', 'neutral'],
                                         'NEEDS_REVISION' => ['Perlu revisi oleh Drafter', 'warning'],
                                         'WAITING_ESTABLISHMENT' => ['Menunggu penetapan', 'neutral'],
-                                        'REJECTED' => [$version->workflow_status, 'danger'],
+                                        'REJECTED' => ['Ditolak', 'danger'],
                                         default => [$version->workflow_status, 'neutral'],
                                     } : match (true) {
                                         $version->document_status !== null, $version->workflow_status === 'ESTABLISHED' => ['Disetujui', 'success'],

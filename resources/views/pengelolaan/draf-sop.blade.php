@@ -67,7 +67,7 @@
                                 <div class="text-break">
                                     <strong>{{ $revision->title }}</strong>
                                     <x-status-badge tone="warning">{{ $isRevisionDraft ? __('Draf revisi') : __('Perlu revisi') }}</x-status-badge>
-                                    <div class="text-secondary">{{ $revision->number }} · {{ __('Revisi :revision', ['revision' => $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1]) }}</div>
+                                    <div class="text-secondary">@if (filled($revision->number)){{ $revision->number }} · @endif{{ __('Revisi :revision', ['revision' => $usesSimsop ? ($revision->revision_number ?? '—') : $revision->revision + 1]) }}</div>
                                     @if (! $isRevisionDraft || filled($revision->return_note ?? $revision->request_note ?? null))
                                         <div class="mt-2"><strong>{{ __('Catatan revisi') }}</strong></div>
                                         <p class="sop-note mb-0">{{ $revision->return_note ?? $revision->request_note ?? 'Catatan tidak tersedia.' }}</p>
