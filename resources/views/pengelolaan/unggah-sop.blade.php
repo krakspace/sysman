@@ -36,10 +36,17 @@
                         @php($uploadedAt = \Illuminate\Support\Carbon::parse($upload->created_at)->setTimezone('Asia/Jakarta'))
                         <tr>
                             <td>
-                                <x-button class="btn-sm btn-icon" :href="route('pengelolaan.unggah-sop.download', $upload->id)"
-                                    :title="__('Unduh PDF')" :aria-label="__('Unduh PDF: :title', ['title' => $upload->title])" data-app-native>
-                                    @include('partials.icon', ['paths' => ['M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2', 'M7 11l5 5l5 -5', 'M12 4v12']])
-                                </x-button>
+                                <div class="d-flex align-items-center flex-nowrap gap-1">
+                                    <x-button class="btn-sm btn-icon" :href="route('pengelolaan.unggah-sop.preview', $upload->id)"
+                                        target="_blank" rel="noopener noreferrer"
+                                        :title="__('Pratinjau PDF')" :aria-label="__('Pratinjau PDF: :title', ['title' => $upload->title])" data-app-native>
+                                        @include('partials.icon', ['paths' => ['M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0', 'M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6']])
+                                    </x-button>
+                                    <x-button class="btn-sm btn-icon" :href="route('pengelolaan.unggah-sop.download', $upload->id)"
+                                        :title="__('Unduh PDF')" :aria-label="__('Unduh PDF: :title', ['title' => $upload->title])" data-app-native>
+                                        @include('partials.icon', ['paths' => ['M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2', 'M7 11l5 5l5 -5', 'M12 4v12']])
+                                    </x-button>
+                                </div>
                             </td>
                             <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $upload->title }}</span></th>
                             <td><span class="app-truncated-text" data-truncated-text>{{ $upload->original_name }}</span></td>
