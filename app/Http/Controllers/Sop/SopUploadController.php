@@ -92,20 +92,39 @@ class SopUploadController extends Controller
         return to_route('pengelolaan.unggah-sop')->with('status', 'SOP berhasil diunggah.');
     }
 
+    public function preview(Request $request, string $upload): StreamedResponse
+    {
+        [$stream, $name] = $this->openUploadStream(
+            $request,
+            $upload,
+            'Could not preview a SOP from RustFS.',
+            'Berkas SOP tidak dapat ditampilkan. Coba lagi.',
+        );
+
+        return response()->stream(function () use ($stream): void {
+            try {
+                fpassthru($stream);
+            } finally {
+                fclose($stream);
+            }
+        }, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$name.'.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; object-src 'self'; frame-ancestors 'self'",
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+        ]);
+    }
+
     public function download(Request $request, string $upload): StreamedResponse
     {
-        $record = $this->uploadsFor($request)->find($upload);
-        abort_unless($record, 404);
-
-        try {
-            $stream = $this->storage()->readStream(self::DIRECTORY.'/'.$record->id.'.pdf');
-        } catch (Throwable $exception) {
-            Log::warning('Could not download a SOP from RustFS.', ['error' => $exception::class]);
-            $stream = null;
-        }
-
-        abort_unless(is_resource($stream), 503, __('Berkas SOP tidak dapat diunduh. Coba lagi.'));
-        $name = Str::slug(pathinfo($record->original_name, PATHINFO_FILENAME)) ?: 'sop';
+        [$stream, $name] = $this->openUploadStream(
+            $request,
+            $upload,
+            'Could not download a SOP from RustFS.',
+            'Berkas SOP tidak dapat diunduh. Coba lagi.',
+        );
 
         return response()->streamDownload(function () use ($stream): void {
             try {
@@ -118,6 +137,27 @@ class SopUploadController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /**
+     * @return array{0: resource, 1: string}
+     */
+    private function openUploadStream(Request $request, string $upload, string $logMessage, string $failureMessage): array
+    {
+        $record = $this->uploadsFor($request)->find($upload);
+        abort_unless($record, 404);
+
+        try {
+            $stream = $this->storage()->readStream(self::DIRECTORY.'/'.$record->id.'.pdf');
+        } catch (Throwable $exception) {
+            Log::warning($logMessage, ['error' => $exception::class]);
+            $stream = null;
+        }
+
+        abort_unless(is_resource($stream), 503, __($failureMessage));
+        $name = Str::slug(pathinfo($record->original_name, PATHINFO_FILENAME)) ?: 'sop';
+
+        return [$stream, $name];
     }
 
     private function uploadsFor(Request $request): Builder

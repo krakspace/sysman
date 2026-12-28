@@ -88,6 +88,7 @@ Route::middleware('auth:web')->group(function () {
         ->controller(SopUploadController::class)->group(function (): void {
             Route::get('/', 'index')->name('pengelolaan.unggah-sop');
             Route::post('/', 'store')->name('pengelolaan.unggah-sop.store');
+            Route::get('/{upload}/pratinjau', 'preview')->whereUuid('upload')->name('pengelolaan.unggah-sop.preview');
             Route::get('/{upload}/unduh', 'download')->whereUuid('upload')->name('pengelolaan.unggah-sop.download');
         });
 
