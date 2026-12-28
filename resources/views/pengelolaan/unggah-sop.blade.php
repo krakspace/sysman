@@ -66,12 +66,6 @@
     <x-modal id="sop-upload-modal" size="md" :title="__('Unggah PDF SOP')" :open="$errors->getBag('sopUpload')->any()">
         <form id="sop-upload-form" method="post" action="{{ route('pengelolaan.unggah-sop.store') }}" enctype="multipart/form-data" data-protect-unsaved>
             @csrf
-            <x-form-field class="mb-3" field-id="sop-upload-title" :label="__('Judul SOP')" required :error="$errors->getBag('sopUpload')->first('title')">
-                <input class="form-control @error('title', 'sopUpload') is-invalid @enderror" id="sop-upload-title"
-                    name="title" value="{{ is_string(old('title')) ? old('title') : '' }}"
-                    placeholder="{{ __('Contoh: Prosedur Backup Data Rekam Medis') }}" maxlength="150" required
-                    @error('title', 'sopUpload') aria-invalid="true" aria-describedby="sop-upload-title-error" @enderror>
-            </x-form-field>
             <x-form-field field-id="sop-upload-file" :label="__('Berkas PDF')" required :error="$errors->getBag('sopUpload')->first('file')"
                 :hint="__('Gunakan berkas PDF dengan ukuran maksimal 10 MB.')">
                 <div class="app-file-dropzone @error('file', 'sopUpload') is-invalid @enderror" data-file-dropzone>

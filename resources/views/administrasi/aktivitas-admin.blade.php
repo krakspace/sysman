@@ -1,22 +1,23 @@
 @extends('layouts.app')
 
-@section('title', __('Aktivitas Admin'))
+@section('title', __('Log Aktivitas'))
 @section('breadcrumbs')
     @include('partials.breadcrumbs', ['breadcrumbs' => [
         ['label' => 'Beranda', 'route' => 'dashboard'],
         ['label' => 'Administrasi'],
-        ['label' => 'Aktivitas Admin'],
+        ['label' => 'Log Aktivitas'],
     ]])
 @endsection
 
 @section('content')
     @php
-        $types = ['user' => __('Pengguna'), 'role' => __('Peran'), 'permission' => __('Izin'), 'session' => __('Sesi')];
-        $actions = ['created' => __('Ditambahkan'), 'updated' => __('Diperbarui'), 'deleted' => __('Dihapus'), 'login' => __('Masuk'), 'logout' => __('Keluar'), 'impersonation_start' => __('Masuk sebagai'), 'impersonation_end' => __('Selesai masuk sebagai')];
-        $labels = ['name' => __('Nama'), 'username' => __('Username'), 'email' => __('Email'), 'employee_code' => __('NIK'), 'phone_number' => __('Nomor telepon'), 'organization_id' => __('ID organisasi'), 'organization_code' => __('Kode organisasi'), 'job_title' => __('Jabatan'), 'is_active' => __('Status'), 'roles' => __('Peran'), 'permissions' => __('Izin'), 'password_changed' => __('Password diperbarui')];
-        $display = fn ($value) => match (true) {
+        $types = ['user' => __('Pengguna'), 'role' => __('Peran'), 'permission' => __('Izin'), 'session' => __('Sesi'), 'sop_upload' => __('Unggah SOP')];
+        $actions = ['created' => __('Ditambahkan'), 'updated' => __('Diperbarui'), 'deleted' => __('Dihapus'), 'uploaded' => __('Diunggah'), 'login' => __('Masuk'), 'logout' => __('Keluar'), 'impersonation_start' => __('Masuk sebagai'), 'impersonation_end' => __('Selesai masuk sebagai')];
+        $labels = ['name' => __('Nama'), 'username' => __('Username'), 'email' => __('Email'), 'employee_code' => __('NIK'), 'phone_number' => __('Nomor telepon'), 'organization_id' => __('ID organisasi'), 'organization_code' => __('Kode organisasi'), 'job_title' => __('Jabatan'), 'is_active' => __('Status'), 'roles' => __('Peran'), 'permissions' => __('Izin'), 'password_changed' => __('Password diperbarui'), 'original_name' => __('Nama berkas'), 'size_bytes' => __('Ukuran berkas')];
+        $display = fn ($value, ?string $field = null) => match (true) {
             is_bool($value) => $value ? __('Ya') : __('Tidak'),
             is_array($value) => implode(', ', $value) ?: '—',
+            $field === 'size_bytes' && is_numeric($value) => \Illuminate\Support\Number::fileSize((int) $value, maxPrecision: 1),
             default => filled($value) ? $value : '—',
         };
     @endphp
@@ -37,7 +38,7 @@
                 <div class="col-auto"><x-button variant="primary" type="submit">{{ __('Cari') }}</x-button></div>
             </form>
         </div>
-        <x-data-table :label="__('Aktivitas Admin')">
+        <x-data-table :label="__('Log Aktivitas')">
             <thead><tr>
                 <th scope="col">{{ __('Waktu') }}</th>
                 <th scope="col">{{ __('Pelaku') }}</th>
@@ -52,9 +53,9 @@
                     <tr>
                         <td>{{ \Illuminate\Support\Carbon::parse($activity->created_at)->setTimezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB</td>
                         <td><span class="app-truncated-text" data-truncated-text>{{ $activity->actor_name }}</span></td>
-                        <td>{{ $types[$activity->target_type] }}</td>
+                        <td>{{ $types[$activity->target_type] ?? $activity->target_type }}</td>
                         <td><span class="app-truncated-text" data-truncated-text>{{ $activity->target_name }}</span></td>
-                        <td><x-status-badge :tone="$activity->action === 'deleted' ? 'danger' : 'neutral'">{{ $actions[$activity->action] }}</x-status-badge></td>
+                        <td><x-status-badge :tone="$activity->action === 'deleted' ? 'danger' : 'neutral'">{{ $actions[$activity->action] ?? $activity->action }}</x-status-badge></td>
                         <td>
                             @if (empty($changes))
                                 <span class="text-secondary">—</span>
@@ -64,7 +65,7 @@
                                     <dl class="mb-0 mt-2 text-break">
                                         @foreach ($changes as $field => $change)
                                             <dt>{{ $labels[$field] ?? $field }}</dt>
-                                            <dd>{{ $display($change['before']) }} → {{ $display($change['after']) }}</dd>
+                                            <dd>{{ $display($change['before'], $field) }} → {{ $display($change['after'], $field) }}</dd>
                                         @endforeach
                                     </dl>
                                 </details>
@@ -72,7 +73,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6"><x-empty-state>{{ $search !== '' || $type !== '' ? __('Tidak ada aktivitas yang sesuai pencarian.') : __('Aktivitas admin akan muncul setelah login, logout, atau perubahan data pengguna, peran, dan izin.') }}</x-empty-state></td></tr>
+                    <tr><td colspan="6"><x-empty-state>{{ $search !== '' || $type !== '' ? __('Tidak ada aktivitas yang sesuai pencarian.') : __('Log aktivitas akan muncul setelah login, logout, unggah SOP, atau perubahan data pengguna, peran, dan izin.') }}</x-empty-state></td></tr>
                 @endforelse
             </tbody>
         </x-data-table>

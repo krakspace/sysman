@@ -51,6 +51,47 @@ class SopUploadTest extends TestCase
         $this->assertStringContainsString('no-store', $cacheControl);
         $this->get(route('pengelolaan.unggah-sop.download', $upload->id))->assertOk()
             ->assertDownload('prosedur-alat.pdf')->assertStreamedContent($pdf);
+
+        $this->assertDatabaseHas('admin_activities', [
+            'actor_id' => $user->id,
+            'actor_name' => $user->name,
+            'target_type' => 'sop_upload',
+            'target_id' => $upload->id,
+            'target_name' => 'SOP Penggunaan Alat',
+            'action' => 'uploaded',
+        ]);
+        $activity = DB::table('admin_activities')->where('target_id', $upload->id)->sole();
+        $changes = json_decode($activity->changes, true);
+        $this->assertSame('Prosedur Alat.pdf', $changes['original_name']['after'] ?? null);
+        $this->assertSame(strlen($pdf), $changes['size_bytes']['after'] ?? null);
+
+        $this->authenticateSuperAdmin();
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'sop_upload']))->assertOk()
+            ->assertSeeText('Log Aktivitas')
+            ->assertSeeText($user->name)
+            ->assertSeeText('SOP Penggunaan Alat')
+            ->assertSeeText('Unggah SOP')
+            ->assertSeeText('Diunggah')
+            ->assertSeeText('Prosedur Alat.pdf');
+    }
+
+    public function test_pdf_upload_uses_the_filename_as_title_when_no_title_is_provided(): void
+    {
+        $this->configureRustfs();
+        $disk = Storage::fake('rustfs');
+        $user = $this->permittedUser();
+        $index = route('pengelolaan.unggah-sop');
+        $pdf = "%PDF-1.4\n%%EOF";
+
+        $this->actingAs($user)->from($index)->post(route('pengelolaan.unggah-sop.store'), [
+            'file' => UploadedFile::fake()->createWithContent('Prosedur Alat.pdf', $pdf),
+        ])->assertRedirect($index)->assertSessionHasNoErrors();
+
+        $upload = DB::table('sop_uploads')->sole();
+        $this->assertSame('Prosedur Alat', $upload->title);
+        $this->assertSame('Prosedur Alat.pdf', $upload->original_name);
+        $disk->assertExists('sop-uploads/'.$upload->id.'.pdf', $pdf);
+        $this->get($index)->assertOk()->assertDontSeeHtml('id="sop-upload-title"')->assertSeeText('Prosedur Alat.pdf');
     }
 
     public function test_access_requires_the_page_permission_and_users_cannot_see_each_others_uploads(): void
@@ -98,6 +139,7 @@ class SopUploadTest extends TestCase
 
         $this->get($index)->assertOk()->assertSeeHtml('data-modal-open')->assertSeeText('Berkas harus berupa PDF.');
         $this->assertDatabaseCount('sop_uploads', 0);
+        $this->assertDatabaseCount('admin_activities', 0);
         $this->assertSame([], $disk->allFiles());
     }
 
@@ -113,6 +155,7 @@ class SopUploadTest extends TestCase
             'file' => UploadedFile::fake()->createWithContent('prosedur.pdf', "%PDF-1.4\n%%EOF"),
         ])->assertRedirect($index)->assertSessionHasErrors('file', errorBag: 'sopUpload');
         $this->assertDatabaseCount('sop_uploads', 0);
+        $this->assertDatabaseCount('admin_activities', 0);
     }
 
     public function test_preview_returns_service_unavailable_when_rustfs_fails_to_open_stream(): void

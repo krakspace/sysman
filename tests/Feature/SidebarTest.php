@@ -21,7 +21,7 @@ class SidebarTest extends TestCase
             ->assertDontSeeText('Draf Unit')
             ->assertDontSeeText('Antrean Supervisor')
             ->assertDontSeeText('Pemeriksaan SOP')
-            ->assertDontSeeText('Log Aktivitas')
+            ->assertDontSeeText('Aktivitas Admin')
             ->assertDontSee('action="'.route('account.logout').'"', false)
             ->assertSeeTextInOrder([
                 'Beranda',
@@ -36,6 +36,7 @@ class SidebarTest extends TestCase
                 'Administrasi',
                 'Pengguna',
                 'Aturan Penomoran',
+                'Log Aktivitas',
             ])
             ->assertSeeHtmlInOrder([
                 'id="sidebar-nav"',

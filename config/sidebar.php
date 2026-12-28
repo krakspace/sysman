@@ -20,6 +20,6 @@ return [
         // 'Peran, Unit & Hak Akses' => 'administrasi.peran-unit-hak-akses',
         // 'Rute Persetujuan' => 'administrasi.rute-persetujuan',
         'Aturan Penomoran' => 'administrasi.aturan-penomoran',
-        'Aktivitas Admin' => 'administrasi.aktivitas-admin',
+        'Log Aktivitas' => 'administrasi.aktivitas-admin',
     ],
 ];

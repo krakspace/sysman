@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Sop;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Services\AdminActivity;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
@@ -32,10 +33,9 @@ class SopUploadController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validateWithBag('sopUpload', [
-            'title' => ['bail', 'required', 'string', 'max:150'],
+            'title' => ['bail', 'nullable', 'string', 'max:150'],
             'file' => ['bail', 'required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'],
         ], [
-            'title.required' => __('Isi judul SOP.'),
             'title.string' => __('Judul SOP harus berupa teks.'),
             'title.max' => __('Judul SOP maksimal :max karakter.'),
             'file.required' => __('Pilih berkas PDF.'),
@@ -46,6 +46,9 @@ class SopUploadController extends Controller
             'file.max' => __('Ukuran PDF maksimal 10 MB.'),
         ], attributes: ['title' => __('Judul SOP'), 'file' => __('Berkas PDF')]);
         $file = $validated['file'];
+        $originalName = $file->getClientOriginalName();
+        $filenameTitle = trim(pathinfo($originalName, PATHINFO_FILENAME));
+        $title = $validated['title'] ?? Str::limit(blank($filenameTitle) ? $originalName : $filenameTitle, 150, '');
         $id = (string) Str::uuid();
         $filename = $id.'.pdf';
 
@@ -65,18 +68,36 @@ class SopUploadController extends Controller
                 ->errorBag('sopUpload');
         }
 
+        $user = $request->user('web');
+        $originalFilename = Str::limit($originalName, 240, '');
+        $sizeBytes = (int) $file->getSize();
+
         try {
-            $saved = DB::table('sop_uploads')->insert([
-                'id' => $id,
-                'title' => $validated['title'],
-                'original_name' => Str::limit($file->getClientOriginalName(), 240, ''),
-                'size_bytes' => $file->getSize(),
-                'uploaded_by' => $request->user('web')->id,
-                'created_at' => now(),
-            ]);
-            if (! $saved) {
-                throw new RuntimeException('Could not record the uploaded SOP.');
-            }
+            DB::transaction(function () use ($id, $title, $originalFilename, $sizeBytes, $user): void {
+                $saved = DB::table('sop_uploads')->insert([
+                    'id' => $id,
+                    'title' => $title,
+                    'original_name' => $originalFilename,
+                    'size_bytes' => $sizeBytes,
+                    'uploaded_by' => $user->id,
+                    'created_at' => now(),
+                ]);
+                if (! $saved) {
+                    throw new RuntimeException('Could not record the uploaded SOP.');
+                }
+
+                AdminActivity::record(
+                    $user,
+                    'sop_upload',
+                    $id,
+                    $title,
+                    'uploaded',
+                    after: [
+                        'original_name' => $originalFilename,
+                        'size_bytes' => $sizeBytes,
+                    ],
+                );
+            });
         } catch (Throwable $exception) {
             try {
                 if (! $storage->delete($path)) {

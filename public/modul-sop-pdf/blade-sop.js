@@ -954,7 +954,7 @@
     remove.setAttribute("aria-label", t("Hapus draf :title", { title }));
     actions.append(open, remove);
     if (accountDraftsUrl && !item.backup?.account) {
-      const move = makeButton("Simpan ke akun", event => moveDraftToAccount(item, event.currentTarget), "default");
+      const move = makeButton("Simpan ke akun", event => moveDraftToAccount(item, event.currentTarget), "default", "device-floppy");
       actions.append(move);
     }
     row.append(actions, name, updated);
