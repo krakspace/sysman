@@ -1,0 +1,359 @@
+<?php
+
+namespace Tests\Feature\Sop;
+
+use App\Http\Middleware\EnsurePageAccess;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class SopAutoApprovalRouteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        $this->ensureMinimalSimsopSchema();
+        config()->set('services.master_v2', [
+            'base_url' => 'https://dev.rskm.id/master_v2/api',
+            'client_id' => 'test-client-id',
+            'client_secret' => 'test-client-secret',
+            'timeout' => 10,
+            'cache_ttl' => 300,
+            'ssl_verify' => true,
+        ]);
+        config()->set('organizations', [
+            '1021163' => 'Medical Record',
+            '1010111' => 'Cash & Bank Management Supervision',
+            '1021' => 'Rumah Sakit',
+            'ICT' => 'Information & Communication Technologies',
+        ]);
+    }
+
+    private function ensureMinimalSimsopSchema(): void
+    {
+        if (Schema::hasTable('sop_workflow_states')) {
+            return;
+        }
+
+        Schema::create('sops', function ($table): void {
+            $table->integer('id')->primary();
+            $table->string('code', 100)->nullable();
+            $table->string('title', 255);
+            $table->integer('reference_id')->nullable();
+            $table->integer('revision_number')->default(1);
+            $table->string('revision_code', 10)->nullable();
+            $table->integer('organization_id')->nullable();
+            $table->string('organization_code', 50)->nullable();
+            $table->string('organization_name', 255)->nullable();
+            $table->string('summary', 255)->nullable();
+            $table->string('goal', 255)->nullable();
+            $table->text('policy')->nullable();
+            $table->text('procedure')->nullable();
+            $table->string('type', 50)->nullable();
+            $table->string('created_by', 64)->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+        Schema::create('sop_workflow_states', function ($table): void {
+            $table->integer('sop_id')->primary();
+            $table->string('workflow_status', 50);
+            $table->string('document_status', 50)->nullable();
+            $table->string('visibility', 20)->default('Public');
+            $table->date('review_date')->nullable();
+            $table->date('effective_date')->nullable();
+            $table->timestamp('published_at')->nullable();
+        });
+        Schema::create('sop_drafters', function ($table): void {
+            $table->integer('id')->primary();
+            $table->integer('sop_id');
+            $table->integer('sort')->default(1);
+            $table->string('employee_code', 50)->nullable();
+            $table->string('employee_name', 255)->nullable();
+            $table->integer('organization_id')->nullable();
+            $table->string('organization_code', 50)->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+        Schema::create('sop_reviewers', function ($table): void {
+            $table->integer('id')->primary();
+            $table->integer('sop_id');
+            $table->integer('sort')->default(1);
+            $table->string('employee_code', 50)->nullable();
+            $table->string('employee_name', 255)->nullable();
+            $table->integer('organization_id')->nullable();
+            $table->string('organization_code', 50)->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+        Schema::create('sop_unit_access', function ($table): void {
+            $table->integer('sop_id');
+            $table->integer('organization_id');
+            $table->string('kind', 20);
+            $table->timestamp('approved_at')->nullable();
+        });
+        Schema::create('sop_activities', function ($table): void {
+            $table->id();
+            $table->integer('sop_id');
+            $table->string('actor_id', 64)->nullable();
+            $table->string('actor_name', 255)->nullable();
+            $table->string('action', 60);
+            $table->text('note')->nullable();
+            $table->json('changes')->nullable();
+            $table->json('recipient_user_ids')->nullable();
+            $table->timestamp('created_at')->nullable();
+        });
+        Schema::create('sop_notifications', function ($table): void {
+            $table->id();
+            $table->string('event_id', 64);
+            $table->string('recipient_id', 64);
+            $table->integer('sop_id');
+            $table->string('title', 255);
+            $table->integer('revision_number')->default(1);
+            $table->string('action', 60);
+            $table->timestamp('read_at')->nullable();
+            $table->timestamp('dismissed_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+        });
+        Schema::create('account_drafts', function ($table): void {
+            $table->id();
+            $table->string('user_id', 64);
+            $table->string('draft_key', 80);
+            $table->integer('version')->default(1);
+            $table->longText('payload');
+            $table->timestamps();
+        });
+    }
+
+    private function makeMember(string $name, array $attributes, string ...$pages): User
+    {
+        $user = User::factory()->create(array_merge([
+            'name' => $name,
+            'is_active' => true,
+        ], $attributes));
+
+        if ($pages !== []) {
+            $role = Role::findOrCreate("Role {$name}", 'web');
+            foreach ($pages as $page) {
+                $role->givePermissionTo(Permission::findOrCreate(EnsurePageAccess::permission($page), 'web'));
+            }
+            $user->assignRole($role);
+        }
+
+        return $user;
+    }
+
+    private function fakeHospitalHierarchy(): void
+    {
+        Http::fake([
+            'https://dev.rskm.id/master_v2/api/v1/master-data/organizations*' => Http::response([
+                'data' => [
+                    ['id' => 1, 'code' => '1000', 'prefix_code' => 'DIR', 'name' => 'Direktorat Utama', 'parent_id' => null, 'active' => true],
+                    ['id' => 12, 'code' => '1010', 'prefix_code' => 'BS', 'name' => 'Business Support', 'parent_id' => 1, 'active' => true],
+                    ['id' => 14, 'code' => '10101', 'prefix_code' => 'FIN', 'name' => 'Finance', 'parent_id' => 12, 'active' => true],
+                    ['id' => 15, 'code' => '101011', 'prefix_code' => 'FA', 'name' => 'Financial Accounting', 'parent_id' => 14, 'active' => true],
+                    ['id' => 16, 'code' => '1010111', 'prefix_code' => 'CB', 'name' => 'Cash & Bank Management Supervision', 'parent_id' => 15, 'active' => true],
+                    ['id' => 37, 'code' => '1020', 'prefix_code' => 'OPS', 'name' => 'Operational', 'parent_id' => 1, 'active' => true],
+                    ['id' => 51, 'code' => '1021', 'prefix_code' => 'RS', 'name' => 'Rumah Sakit', 'parent_id' => 37, 'active' => true],
+                    ['id' => 58, 'code' => '10211', 'prefix_code' => 'MED', 'name' => 'Medical', 'parent_id' => 37, 'active' => true],
+                    ['id' => 72, 'code' => '102116', 'prefix_code' => 'MRI', 'name' => 'Medical Record Installation', 'parent_id' => 58, 'active' => true],
+                    ['id' => 75, 'code' => '1021163', 'prefix_code' => 'MR', 'name' => 'Medical Record', 'parent_id' => 72, 'active' => true],
+                ],
+                'meta' => ['last_page' => 1],
+            ], 200),
+            'https://dev.rskm.id/master_v2/api/v1/master-data/positions*' => Http::response([
+                'data' => [
+                    ['id' => 1, 'code' => '1000000000', 'name' => 'Direktur', 'parent_id' => null, 'organization_id' => 1, 'organization_code' => '1000', 'organization_name' => 'Direktorat Utama', 'level' => ['id' => 7, 'name' => 'Direktur', 'sort' => 1], 'active' => true],
+                    ['id' => 16, 'code' => '1010000000', 'name' => 'SEVP Business Support', 'parent_id' => 1, 'organization_id' => 12, 'organization_code' => '1010', 'organization_name' => 'Business Support', 'level' => ['id' => 6, 'name' => 'SEVP', 'sort' => 2], 'active' => true],
+                    ['id' => 20, 'code' => '1010100000', 'name' => 'VP Finance', 'parent_id' => 16, 'organization_id' => 14, 'organization_code' => '10101', 'organization_name' => 'Finance', 'level' => ['id' => 5, 'name' => 'VD / VP / Direktur RS', 'sort' => 3], 'active' => true],
+                    ['id' => 21, 'code' => '1010110000', 'name' => 'Manager Financial Accounting', 'parent_id' => 20, 'organization_id' => 15, 'organization_code' => '101011', 'organization_name' => 'Financial Accounting', 'level' => ['id' => 4, 'name' => 'Manager / Chief', 'sort' => 4], 'active' => true],
+                    ['id' => 22, 'code' => '1010111000', 'name' => 'Assistant Manager Payment Verification', 'parent_id' => 21, 'organization_id' => 16, 'organization_code' => '1010111', 'organization_name' => 'Cash & Bank Management Supervision', 'level' => ['id' => 3, 'name' => 'Supervisor / Ast. Manager', 'sort' => 5], 'active' => true],
+                    ['id' => 67, 'code' => '1020000000', 'name' => 'SEVP Operational', 'parent_id' => 1, 'organization_id' => 37, 'organization_code' => '1020', 'organization_name' => 'Operational', 'level' => ['id' => 6, 'name' => 'SEVP', 'sort' => 2], 'active' => true],
+                    ['id' => 103, 'code' => '1021000000', 'name' => 'Direktur Rumah Sakit', 'parent_id' => 67, 'organization_id' => 51, 'organization_code' => '1021', 'organization_name' => 'Rumah Sakit', 'level' => ['id' => 5, 'name' => 'VD / VP / Direktur RS', 'sort' => 3], 'active' => true],
+                    ['id' => 114, 'code' => '1021100000', 'name' => 'Vice Director Medical', 'parent_id' => 103, 'organization_id' => 58, 'organization_code' => '10211', 'organization_name' => 'Medical', 'level' => ['id' => 5, 'name' => 'VD / VP / Direktur RS', 'sort' => 3], 'active' => true],
+                    ['id' => 151, 'code' => '1021160000', 'name' => 'Chief Medical Record Installation', 'parent_id' => 114, 'organization_id' => 72, 'organization_code' => '102116', 'organization_name' => 'Medical Record Installation', 'level' => ['id' => 4, 'name' => 'Manager / Chief', 'sort' => 4], 'active' => true],
+                    ['id' => 154, 'code' => '1021163000', 'name' => 'Supervisor JKN Claim', 'parent_id' => 151, 'organization_id' => 75, 'organization_code' => '1021163', 'organization_name' => 'Medical Record', 'level' => ['id' => 3, 'name' => 'Supervisor / Ast. Manager', 'sort' => 5], 'active' => true],
+                ],
+                'meta' => ['last_page' => 1],
+            ], 200),
+            'https://dev.rskm.id/master_v2/api/v1/master-data/employee-positions*' => Http::response([
+                'data' => [
+                    ['employee_id' => 1, 'employee_code' => 'PT-DIR', 'employee_name' => 'Direktur PT', 'position_id' => 1, 'position_name' => 'Direktur', 'organization_id' => 1, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 16, 'employee_code' => 'SEVP-BS', 'employee_name' => 'SEVP BS', 'position_id' => 16, 'position_name' => 'SEVP Business Support', 'organization_id' => 12, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 20, 'employee_code' => 'VP-FIN', 'employee_name' => 'VP Finance', 'position_id' => 20, 'position_name' => 'VP Finance', 'organization_id' => 14, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 21, 'employee_code' => 'MGR-FA', 'employee_name' => 'Manager FA', 'position_id' => 21, 'position_name' => 'Manager Financial Accounting', 'organization_id' => 15, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 67, 'employee_code' => 'SEVP-OP', 'employee_name' => 'SEVP Operational', 'position_id' => 67, 'position_name' => 'SEVP Operational', 'organization_id' => 37, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 103, 'employee_code' => 'RS-DIR', 'employee_name' => 'Direktur RS', 'position_id' => 103, 'position_name' => 'Direktur Rumah Sakit', 'organization_id' => 51, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 114, 'employee_code' => 'VD-MED', 'employee_name' => 'VD Medical', 'position_id' => 114, 'position_name' => 'Vice Director Medical', 'organization_id' => 58, 'position_status' => 'OFFICIAL'],
+                    ['employee_id' => 151, 'employee_code' => 'CH-MR', 'employee_name' => 'Chief MR', 'position_id' => 151, 'position_name' => 'Chief Medical Record Installation', 'organization_id' => 72, 'position_status' => 'OFFICIAL'],
+                ],
+                'meta' => ['last_page' => 1],
+            ], 200),
+        ]);
+    }
+
+    public function test_rs_branch_unit_resolves_reviewers_up_to_direktur_rs_as_single_establisher(): void
+    {
+        $this->fakeHospitalHierarchy();
+
+        $drafter = $this->makeMember('Drafter MR', ['organization_id' => '1021163', 'organization_code' => '1021163'], 'pengelolaan.draf-sop');
+        $chief = $this->makeMember('Chief MR Account', ['employee_code' => 'CH-MR'], EnsurePageAccess::SOP_REVIEW);
+        $vdMed = $this->makeMember('VD Medical', ['organization_id' => '58'], EnsurePageAccess::SOP_REVIEW); // matched by name
+        $dirRs = $this->makeMember('RS Director Account', ['employee_code' => 'RS-DIR'], EnsurePageAccess::SOP_ESTABLISH);
+        $this->makeMember('PT Director Account', ['employee_code' => 'PT-DIR'], EnsurePageAccess::SOP_ESTABLISH);
+
+        $this->actingAs($drafter)
+            ->getJson(route('pengelolaan.draf-sop.auto-approval'))
+            ->assertOk()
+            ->assertJsonPath('available', true)
+            ->assertJsonPath('branch', 'rs')
+            ->assertJsonPath('organization.code', '1021163')
+            ->assertJsonPath('reviewer_ids', [$chief->id, $vdMed->id])
+            ->assertJsonPath('establisher_ids', [$dirRs->id])
+            ->assertJsonCount(3, 'steps')
+            ->assertJsonPath('steps.0.position_name', 'Chief Medical Record Installation')
+            ->assertJsonPath('steps.1.position_name', 'Vice Director Medical')
+            ->assertJsonPath('steps.2.type', 'establisher')
+            ->assertJsonPath('steps.2.position_name', 'Direktur Rumah Sakit');
+    }
+
+    public function test_non_rs_unit_and_rumah_sakit_root_resolve_to_direktur_pt(): void
+    {
+        $this->fakeHospitalHierarchy();
+
+        $drafterCb = $this->makeMember('Drafter CB', ['organization_id' => '1010111', 'organization_code' => '1010111'], 'pengelolaan.draf-sop');
+        $mgrFa = $this->makeMember('MGR FA Account', ['employee_code' => 'MGR-FA'], EnsurePageAccess::SOP_REVIEW);
+        $vpFin = $this->makeMember('VP FIN Account', ['employee_code' => 'VP-FIN'], EnsurePageAccess::SOP_REVIEW);
+        $sevpBs = $this->makeMember('SEVP BS Account', ['employee_code' => 'SEVP-BS'], EnsurePageAccess::SOP_REVIEW);
+        $sevpOp = $this->makeMember('SEVP OP Account', ['employee_code' => 'SEVP-OP'], EnsurePageAccess::SOP_REVIEW);
+        $dirPt = $this->makeMember('PT Dir Account', ['employee_code' => 'PT-DIR'], EnsurePageAccess::SOP_ESTABLISH);
+
+        $this->actingAs($drafterCb)
+            ->getJson(route('pengelolaan.draf-sop.auto-approval'))
+            ->assertOk()
+            ->assertJsonPath('branch', 'pt')
+            ->assertJsonPath('reviewer_ids', [$mgrFa->id, $vpFin->id, $sevpBs->id])
+            ->assertJsonPath('establisher_ids', [$dirPt->id]);
+
+        // Rumah Sakit unit itself reports to SEVP Operational -> Direktur PT.
+        $drafterRs = $this->makeMember('Drafter RS', ['organization_id' => '1021', 'organization_code' => '1021'], 'pengelolaan.draf-sop');
+        $this->actingAs($drafterRs)
+            ->getJson(route('pengelolaan.draf-sop.auto-approval'))
+            ->assertOk()
+            ->assertJsonPath('branch', 'pt')
+            ->assertJsonPath('reviewer_ids', [$sevpOp->id])
+            ->assertJsonPath('establisher_ids', [$dirPt->id]);
+    }
+
+    public function test_unmatched_holders_are_reported_without_failing(): void
+    {
+        $this->fakeHospitalHierarchy();
+
+        $drafter = $this->makeMember('Drafter MR', ['organization_id' => '1021163', 'organization_code' => '1021163'], 'pengelolaan.draf-sop');
+        $chief = $this->makeMember('Chief MR Account', ['employee_code' => 'CH-MR'], EnsurePageAccess::SOP_REVIEW);
+
+        $this->actingAs($drafter)
+            ->getJson(route('pengelolaan.draf-sop.auto-approval'))
+            ->assertOk()
+            ->assertJsonPath('available', true)
+            ->assertJsonPath('branch', 'rs')
+            ->assertJsonPath('reviewer_ids', [$chief->id])
+            ->assertJsonPath('establisher_ids', [])
+            ->assertJsonPath('steps.1.matched_user_id', null)
+            ->assertJsonPath('steps.2.matched_user_id', null);
+    }
+
+    public function test_simsop_submission_enforces_max_one_establisher_and_allows_manual_edit(): void
+    {
+        $drafter = $this->makeMember('Drafter', ['organization_id' => 'ICT', 'organization_code' => 'ICT'], 'pengelolaan.draf-sop');
+        $reviewer = $this->makeMember('Reviewer One', ['organization_id' => 'ICT'], EnsurePageAccess::SOP_REVIEW);
+        $est1 = $this->makeMember('Establisher One', ['organization_id' => 'ICT'], EnsurePageAccess::SOP_ESTABLISH);
+        $est2 = $this->makeMember('Establisher Two', ['organization_id' => 'ICT'], EnsurePageAccess::SOP_ESTABLISH);
+
+        $payload = [
+            'draft_key' => 'draft-single-est',
+            'visibility' => 'Public',
+            'organization_id' => 'ICT',
+            'document' => [
+                'title' => 'SOP Satu Establisher',
+                'unit' => 'Information & Communication Technologies',
+                'definition' => 'Definisi.',
+                'purpose' => 'Tujuan.',
+                'policy' => 'Kebijakan.',
+                'related' => 'Information & Communication Technologies',
+                'procedure' => ['ops' => [['insert' => "Langkah satu.\n"]]],
+            ],
+            'reviewers' => [$reviewer->id],
+            'establishers' => [$est1->id, $est2->id],
+        ];
+
+        $this->actingAs($drafter)
+            ->postJson(route('sop.submissions.store'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('establishers');
+
+        $payload['establishers'] = [$est2->id];
+        $this->postJson(route('sop.submissions.store'), $payload)
+            ->assertOk()
+            ->assertJsonStructure(['sop_id', 'version_id']);
+
+        $this->assertDatabaseHas('sops', ['title' => 'SOP Satu Establisher']);
+        $saved = json_decode((string) DB::table('sop_activities')->where('action', 'submitted')->value('changes'), true);
+        $this->assertSame([$est2->id], $saved['establisher_ids']);
+    }
+
+    public function test_draft_page_sets_default_related_unit_to_drafters_own_unit(): void
+    {
+        $drafter = $this->makeMember('Drafter ICT', ['organization_id' => 'ICT', 'organization_code' => 'ICT'], 'pengelolaan.draf-sop');
+
+        $this->actingAs($drafter)
+            ->get(route('pengelolaan.draf-sop'))
+            ->assertOk()
+            ->assertSeeHtml('data-default-related-unit="Information &amp; Communication Technologies"')
+            ->assertSeeHtml('data-auto-approval-url="'.route('pengelolaan.draf-sop.auto-approval').'"');
+    }
+
+    public function test_auto_approval_endpoint_enforces_access_control_and_org_scope(): void
+    {
+        $url = route('pengelolaan.draf-sop.auto-approval');
+        $this->getJson($url)->assertUnauthorized();
+
+        $noPerm = $this->makeMember('Viewer', [], EnsurePageAccess::SOP_LIBRARY);
+        $this->actingAs($noPerm)->getJson($url)->assertForbidden();
+
+        $this->fakeHospitalHierarchy();
+        $drafter = $this->makeMember('Drafter MR', ['organization_id' => '1021163', 'organization_code' => '1021163'], 'pengelolaan.draf-sop');
+
+        // Non-superadmin passing foreign org stays scoped to own unit (1021163 => rs).
+        $this->actingAs($drafter)
+            ->getJson($url.'?organization_id=1010111')
+            ->assertOk()
+            ->assertJsonPath('branch', 'rs')
+            ->assertJsonPath('organization.code', '1021163');
+    }
+
+    public function test_auto_approval_endpoint_degrades_gracefully_when_upstream_fails(): void
+    {
+        Http::fake([
+            'https://dev.rskm.id/master_v2/api/*' => Http::response(['error' => 'Down'], 500),
+        ]);
+
+        $drafter = $this->makeMember('Drafter MR', ['organization_id' => '1021163', 'organization_code' => '1021163'], 'pengelolaan.draf-sop');
+
+        $this->actingAs($drafter)
+            ->getJson(route('pengelolaan.draf-sop.auto-approval'))
+            ->assertOk()
+            ->assertJsonPath('available', false)
+            ->assertJsonPath('reviewer_ids', [])
+            ->assertJsonPath('establisher_ids', []);
+    }
+}

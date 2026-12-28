@@ -17,6 +17,7 @@ use App\Services\Sop\SimsopWorkflow;
 use App\Services\Sop\SopActivity;
 use App\Services\Sop\SopApprovalPreview;
 use App\Services\Sop\SopApprovalWorkflow;
+use App\Services\Sop\SopDefaultApprovalResolver;
 use App\Services\Sop\SopProcedure;
 use App\Services\Sop\SopQueries;
 use App\Services\Sop\SopUnitAccess;
@@ -42,17 +43,47 @@ class SopSubmissionController extends Controller
         $people = $this->eligible($request, simsop: $usesSimsop);
         $relatedUnits = $this->versions->organizations();
         $owner = SopVersionWorkflow::organization($request->user('web'));
+        $organizations = $this->organizations($request, $usesSimsop);
+        $defaultRelatedUnit = $relatedUnits[$owner]
+            ?? $organizations[$owner]
+            ?? ($owner !== '' ? $owner : '');
 
         return view('pengelolaan.draf-sop', [
             'usesSimsop' => $usesSimsop,
             'revisions' => $revisions->simplePaginate(25, pageName: 'revisi'),
             'approvalSettings' => $usesSimsop ? null : $workflow->draftSettings($request->user('web')),
-            'organizations' => $this->organizations($request, $usesSimsop),
+            'organizations' => $organizations,
             'relatedUnitOptions' => $relatedUnits,
+            'defaultRelatedUnit' => $defaultRelatedUnit,
+            'autoApprovalUrl' => $usesSimsop ? route('pengelolaan.draf-sop.auto-approval') : '',
             'unitAccess' => $unitAccess->selections(null, $owner, $relatedUnits, true),
             'reviewers' => ($people[EnsurePageAccess::SOP_REVIEW] ?? collect())->values(),
             'establishers' => ($people[EnsurePageAccess::SOP_ESTABLISH] ?? collect())->values(),
         ]);
+    }
+
+    public function autoApprovalRoute(Request $request, SopDefaultApprovalResolver $resolver): JsonResponse
+    {
+        $validated = $request->validate([
+            'organization_id' => 'nullable|string|max:120',
+        ]);
+
+        $actor = $request->user('web');
+        $ownOrg = SopVersionWorkflow::organization($actor);
+        $requestedOrg = trim((string) ($validated['organization_id'] ?? ''));
+
+        if (! EnsureSuperAdmin::allows($request) && $ownOrg !== '') {
+            $requestedOrg = $ownOrg;
+        }
+
+        $people = $this->eligible($request, simsop: SopQueries::usesSimsop());
+
+        return response()->json($resolver->resolve(
+            $actor,
+            $requestedOrg !== '' ? $requestedOrg : null,
+            ($people[EnsurePageAccess::SOP_REVIEW] ?? collect())->values(),
+            ($people[EnsurePageAccess::SOP_ESTABLISH] ?? collect())->values(),
+        ))->header('Cache-Control', 'private, no-store');
     }
 
     public function storeLegacy(StoreSopSubmissionRequest $request, string $draft, SopApprovalWorkflow $workflow): JsonResponse
@@ -408,7 +439,7 @@ class SopSubmissionController extends Controller
             $permission => $users->filter(fn (User $user) => $simsop
                 ? SimsopWorkflow::allowsAssignment($user, $permission)
                 : SopVersionWorkflow::hasPage($user, $permission))
-                ->map->only(['id', 'name', 'organization_id']),
+                ->map->only(['id', 'name', 'organization_id', 'organization_code', 'employee_code']),
         ])->all();
     }
 

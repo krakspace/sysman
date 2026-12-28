@@ -21,5 +21,6 @@ return [
         // 'Rute Persetujuan' => 'administrasi.rute-persetujuan',
         'Aturan Penomoran' => 'administrasi.aturan-penomoran',
         'Log Aktivitas' => 'administrasi.aktivitas-admin',
+        'Struktur Organisasi' => 'administrasi.struktur-organisasi',
     ],
 ];
