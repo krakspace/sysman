@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <meta name="color-scheme" content="light">
+    <title>Master-Data-v2 - API Docs</title>
+
+    <script src="https://unpkg.com/@stoplight/elements@8.4.2/web-components.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@stoplight/elements@8.4.2/styles.min.css">
+
+    <script type="application/json" id="scramble-dev-tools-data">{"diagnostics":[],"renderer":"elements","proNudge":null}</script>
+    
+    <script>
+        const originalFetch = window.fetch;
+
+        // intercept TryIt requests and add the XSRF-TOKEN header,
+        // which is necessary for Sanctum cookie-based authentication to work correctly
+        window.fetch = (url, options) => {
+            const CSRF_TOKEN_COOKIE_KEY = "XSRF-TOKEN";
+            const CSRF_TOKEN_HEADER_KEY = "X-XSRF-TOKEN";
+            const getCookieValue = (key) => {
+                const cookie = document.cookie.split(';').find((cookie) => cookie.trim().startsWith(key));
+                return cookie?.split("=")[1];
+            };
+
+            const updateFetchHeaders = (
+                headers,
+                headerKey,
+                headerValue,
+            ) => {
+                if (headers instanceof Headers) {
+                    headers.set(headerKey, headerValue);
+                } else if (Array.isArray(headers)) {
+                    headers.push([headerKey, headerValue]);
+                } else if (headers) {
+                    headers[headerKey] = headerValue;
+                }
+            };
+            const csrfToken = getCookieValue(CSRF_TOKEN_COOKIE_KEY);
+            if (csrfToken) {
+                const { headers = new Headers() } = options || {};
+                updateFetchHeaders(headers, CSRF_TOKEN_HEADER_KEY, decodeURIComponent(csrfToken));
+                return originalFetch(url, {
+                    ...options,
+                    headers,
+                });
+            }
+
+            return originalFetch(url, options);
+        };
+    </script>
+
+    <style>
+        html, body { margin:0; height:100%; }
+        body { background-color: var(--color-canvas); }
+        /* issues about the dark theme of stoplight/mosaic-code-viewer using web component:
+         * https://github.com/stoplightio/elements/issues/2188#issuecomment-1485461965
+         */
+        [data-theme="dark"] .token.property {
+            color: rgb(128, 203, 196) !important;
+        }
+        [data-theme="dark"] .token.operator {
+            color: rgb(255, 123, 114) !important;
+        }
+        [data-theme="dark"] .token.number {
+            color: rgb(247, 140, 108) !important;
+        }
+        [data-theme="dark"] .token.string {
+            color: rgb(165, 214, 255) !important;
+        }
+        [data-theme="dark"] .token.boolean {
+            color: rgb(121, 192, 255) !important;
+        }
+        [data-theme="dark"] .token.punctuation {
+            color: #dbdbdb !important;
+        }
+    </style>
+</head>
+<body style="height: 100vh; overflow-y: hidden">
+<elements-api
+    id="docs"
+                                            tryItCredentialsPolicy="include"
+                    layout="responsive"
+                    router="hash"
+    />
+<script>
+    (async () => {
+        const docs = document.getElementById('docs');
+        docs.apiDescriptionDocument = {"openapi":"3.1.2","info":{"title":"Master-Data-v2","version":"0.0.1"},"servers":[{"url":"https:\/\/dev.rskm.id\/master_v2\/api"}],"security":[{"clientId":[]},{"clientSecret":[]}],"paths":{"\/v1\/master-data\/employee-positions":{"get":{"operationId":"v1.master_data.employee-positions.index","tags":["Master Data - Employee Positions","EmployeePositionApi"],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/employee-positions\/{id}":{"get":{"operationId":"v1.master_data.employee-positions.show","tags":["Master Data - Employee Positions","EmployeePositionApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/employees":{"get":{"operationId":"v1.master_data.employees.index","tags":["Master Data - Employees","EmployeeApi"],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/employees\/{id}":{"get":{"operationId":"v1.master_data.employees.show","tags":["Master Data - Employees","EmployeeApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}},"404":{"$ref":"#\/components\/responses\/ModelNotFoundException"}}}},"\/v1\/master-data\/levels":{"get":{"operationId":"v1.master_data.levels.index","tags":["Master Data - Levels","LevelApi"],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/levels\/{id}":{"get":{"operationId":"v1.master_data.levels.show","tags":["Master Data - Levels","LevelApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/organizations\/{id}\/descendants":{"get":{"operationId":"v1.master_data.organizations.descendants","tags":["Master Data - Organizations","OrganizationApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/organizations":{"get":{"operationId":"v1.master_data.organizations.index","tags":["Master Data - Organizations","OrganizationApi"],"parameters":[{"name":"asset_control_center","in":"query","schema":{"type":"string"}},{"name":"ticket_control_center","in":"query","schema":{"type":"string"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/organizations\/{id}":{"get":{"operationId":"v1.master_data.organizations.show","tags":["Master Data - Organizations","OrganizationApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/positions\/{id}\/descendants":{"get":{"operationId":"v1.master_data.positions.descendants","tags":["Master Data - Positions","PositionApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/positions\/{id}\/holders":{"get":{"operationId":"v1.master_data.positions.holders","tags":["Master Data - Positions","PositionApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"object","properties":{"active":{"type":"array","items":{}},"history":{"type":"array","items":{}}},"required":["active","history"]}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/positions":{"get":{"operationId":"v1.master_data.positions.index","tags":["Master Data - Positions","PositionApi"],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/positions\/{id}":{"get":{"operationId":"v1.master_data.positions.show","tags":["Master Data - Positions","PositionApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}},"404":{"$ref":"#\/components\/responses\/ModelNotFoundException"}}}},"\/v1\/master-data\/companies":{"get":{"operationId":"v1.master_data.companies.index","tags":["Reference Data - Companies","CompanyApi"],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/companies\/{id}":{"get":{"operationId":"v1.master_data.companies.show","tags":["Reference Data - Companies","CompanyApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/locations":{"get":{"operationId":"v1.master_data.locations.index","tags":["Reference Data - Locations","LocationApi"],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"Daftar data berhasil diambil."},"data":{"type":"string"},"meta":{"type":"object","properties":{"current_page":{"type":"integer"},"per_page":{"type":"integer"},"total":{"type":"integer"},"last_page":{"type":"integer"}},"required":["current_page","per_page","total","last_page"]},"links":{"type":"object","properties":{"first":{"type":"string"},"last":{"type":"string"},"prev":{"type":["string","null"]},"next":{"type":["string","null"]}},"required":["first","last","prev","next"]}},"required":["success","message","data","meta","links"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}},"\/v1\/master-data\/locations\/{id}":{"get":{"operationId":"v1.master_data.locations.show","tags":["Reference Data - Locations","LocationApi"],"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"","content":{"application\/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"},"message":{"type":"string","const":"OK"},"data":{"type":"array","items":{}}},"required":["success","message","data"]}}}},"429":{"description":"Too many requests","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}},"404":{"$ref":"#\/components\/responses\/ModelNotFoundException"}}}}},"components":{"securitySchemes":{"clientId":{"type":"apiKey","in":"header","name":"X-Client-Id"},"clientSecret":{"type":"apiKey","in":"header","name":"X-Client-Secret"}},"responses":{"ModelNotFoundException":{"description":"Not found","content":{"application\/json":{"schema":{"type":"object","properties":{"message":{"type":"string","description":"Error overview."}},"required":["message"]}}}}}}};
+    })();
+</script>
+
+</body>
+</html>
