@@ -9,8 +9,8 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Throwable;
 
-#[Signature('master-data:sync {--check : Uji koneksi ke seluruh resource Master-Data-v2 tanpa mengubah cache}')]
-#[Description('Uji koneksi dan sinkronkan data master organisasi dari Hybrid API Master-Data-v2')]
+#[Signature('master-data:sync {--check : Uji koneksi ke seluruh resource Master-Data-v2}')]
+#[Description('Uji koneksi dan ambil langsung data master organisasi dari Hybrid API Master-Data-v2 (tanpa cache/database)')]
 class SyncMasterData extends Command
 {
     public function handle(MasterDataClient $client, MasterDataCatalog $catalog): int
@@ -33,7 +33,7 @@ class SyncMasterData extends Command
             return self::FAILURE;
         }
 
-        $this->info('Sinkronisasi selesai: '.count($organizations).' organisasi aktif disimpan ke cache.');
+        $this->info('Pengambilan live berhasil: '.count($organizations).' organisasi aktif diambil langsung dari Master-Data-v2 (tanpa disimpan ke cache/database).');
 
         return self::SUCCESS;
     }

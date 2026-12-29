@@ -52,8 +52,6 @@
   const autoApprovalUrl = (root.dataset.autoApprovalUrl || "").trim();
   const relatedUnits = window.sopRelatedUnits;
   let dynamicRskmUnits = [];
-  const autoRouteCache = new Map();
-  let autoRouteFetchAllPromise = null;
   const organizationScope = root.dataset.organizationScope;
   const STORAGE_KEY = "sysman.sop.records.v3" + (organizationScope ? ":" + organizationScope : "");
   const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
@@ -92,7 +90,6 @@
   function fetchAutoRoute(orgKey = "") {
     if (!autoApprovalUrl) return Promise.resolve(null);
     const key = String(orgKey || "").trim();
-    if (autoRouteCache.has(key)) return Promise.resolve(autoRouteCache.get(key));
 
     const url = new URL(autoApprovalUrl, location.origin);
     if (key) url.searchParams.set("organization_id", key);
@@ -110,14 +107,13 @@
           const relatedSelect = get("related");
           if (relatedSelect) relatedUnits?.addOptions(relatedSelect, dynamicRskmUnits);
         }
-        if (payload.available) autoRouteCache.set(key, payload);
         return payload;
       })
       .catch(() => ({ available: false, all_units: [] }));
   }
 
   if (pageMode === "draft" && autoApprovalUrl) {
-    autoRouteFetchAllPromise = fetchAutoRoute("");
+    fetchAutoRoute("");
   }
 
   function blankData(revision = "1") {
@@ -1230,6 +1226,8 @@
     let approverOrgKey = null;
     let currentAutoRoute = null;
     let applyingAuto = false;
+    let manuallyEditedApprovers = false;
+    let autoRouteRequestId = 0;
 
     const applyIdsToSelect = (select, ids) => {
       const options = new Map([...select.options].map(option => [option.value, option]));
@@ -1250,7 +1248,7 @@
       if (!autoApprovalUrl || !autoBox || !currentAutoRoute?.available) return;
       const revSelect = approverFields.find(s => s.name === "reviewers");
       const estSelect = approverFields.find(s => s.name === "establishers");
-      const autoRev = (currentAutoRoute.reviewer_ids || []).slice(0, Number(revSelect?.dataset.limit || 3));
+      const autoRev = (currentAutoRoute.reviewer_ids || []).slice(0, Number(revSelect?.dataset.limit || 10));
       const autoEst = (currentAutoRoute.establisher_ids || []).slice(0, Number(estSelect?.dataset.limit || 1));
       const matchesAuto = sameIdOrder(revSelect ? getSelectedIds(revSelect) : [], autoRev)
         && sameIdOrder(estSelect ? getSelectedIds(estSelect) : [], autoEst);
@@ -1305,6 +1303,7 @@
       }
 
       const steps = Array.isArray(routeData.steps) ? routeData.steps : [];
+      const skippedVacant = Array.isArray(routeData.skipped_vacant) ? routeData.skipped_vacant : [];
       if (steps.length > 0) {
         const list = document.createElement("div");
         list.className = "d-flex flex-wrap align-items-center gap-1";
@@ -1327,22 +1326,56 @@
           chip.textContent = `${labelPrefix}: ${who}`;
           chip.title = step.matched_user_id
             ? `${step.position_name} (${step.organization_name})`
-            : t(":pos belum terhubung ke akun lokal dengan izin yang sesuai", { pos: step.position_name });
+            : step.vacant
+              ? t(":pos sedang kosong (vacant)", { pos: step.position_name })
+              : t(":pos belum terhubung ke akun lokal dengan izin yang sesuai", { pos: step.position_name });
           list.append(chip);
         });
         autoSummary.append(list);
+      }
 
-        const unmatchedCount = steps.filter(s => !s.matched_user_id).length;
-        if (unmatchedCount > 0) {
-          autoNote.textContent = t(":count posisi pada jalur otomatis belum memiliki akun lokal aktif yang cocok. Lengkapi pilihan secara manual bila diperlukan.", { count: unmatchedCount });
-          autoNote.hidden = false;
-        }
+      if (skippedVacant.length > 0) {
+        const skippedRow = document.createElement("div");
+        skippedRow.className = "d-flex flex-wrap align-items-center gap-1 mt-2 text-secondary";
+        const prefix = document.createElement("span");
+        prefix.textContent = t("Dilewati (vacant):");
+        skippedRow.append(prefix);
+        skippedVacant.forEach(item => {
+          const badge = document.createElement("span");
+          badge.className = "badge bg-secondary-lt text-secondary";
+          badge.textContent = item.organization_name
+            ? `${item.position_name} (${item.organization_name})`
+            : item.position_name;
+          skippedRow.append(badge);
+        });
+        autoSummary.append(skippedRow);
+      }
+
+      const unmatchedCount = steps.filter(s => !s.matched_user_id && !s.vacant).length;
+      if ((routeData.reviewer_ids || []).length === 0 && skippedVacant.length > 0) {
+        autoNote.textContent = t("Seluruh jabatan atasan pada jalur otomatis sedang kosong (vacant). Pilih minimal satu Reviewer secara manual.");
+        autoNote.hidden = false;
+      } else if (steps.some(s => s.type === "establisher" && s.vacant)) {
+        autoNote.textContent = t("Jabatan Establisher pada jalur otomatis sedang kosong (vacant). Pilih Establisher secara manual.");
+        autoNote.hidden = false;
+      } else if (unmatchedCount > 0) {
+        autoNote.textContent = t(":count posisi pada jalur otomatis belum memiliki akun lokal aktif yang cocok. Lengkapi pilihan secara manual bila diperlukan.", { count: unmatchedCount });
+        autoNote.hidden = false;
+      } else if (skippedVacant.length > 0) {
+        autoNote.textContent = t("Unit dengan jabatan kosong (vacant) dilewati otomatis. Anda dapat menambah atau mengubah Reviewer secara manual di bawah.");
+        autoNote.hidden = false;
+      } else {
+        autoNote.textContent = t("Rute terisi otomatis dari struktur organisasi. Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.");
+        autoNote.hidden = false;
       }
     };
 
     if (autoApplyBtn) {
       autoApplyBtn.addEventListener("click", () => {
-        if (currentAutoRoute?.available) applyAutoRouteSelection(currentAutoRoute);
+        if (currentAutoRoute?.available) {
+          manuallyEditedApprovers = false;
+          applyAutoRouteSelection(currentAutoRoute);
+        }
       });
     }
 
@@ -1364,10 +1397,16 @@
             select.append(option);
             widget.trigger("change.select2");
           }
-          if (!applyingAuto) updateAutoModeBadge();
+          if (!applyingAuto) {
+            manuallyEditedApprovers = true;
+            updateAutoModeBadge();
+          }
         });
         widget.on("select2:unselect", () => {
-          if (!applyingAuto) updateAutoModeBadge();
+          if (!applyingAuto) {
+            manuallyEditedApprovers = true;
+            updateAutoModeBadge();
+          }
         });
         pageSignal?.addEventListener("abort", () => widget.off("select2:select select2:unselect").select2("destroy"), { once: true });
       }
@@ -1383,7 +1422,10 @@
     } else {
       for (const select of approverFields) {
         select.addEventListener("change", () => {
-          if (!applyingAuto) updateAutoModeBadge();
+          if (!applyingAuto) {
+            manuallyEditedApprovers = true;
+            updateAutoModeBadge();
+          }
         });
       }
     }
@@ -1391,13 +1433,16 @@
     prepareSubmission = async () => {
       window.SopUnitAccess.restore(submissionForm, data.unitSettings, data.organizationId);
       const nextOrgKey = String(data.organizationId || "").trim();
-      const shouldReload = approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey;
-      if (!shouldReload) return;
+      const contextChanged = approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey;
+      if (contextChanged) {
+        manuallyEditedApprovers = false;
+      }
       approverDraftId = activeRecordId;
       approverOrgKey = nextOrgKey;
       error.hidden = true;
 
       if (!autoApprovalUrl) {
+        if (!contextChanged) return;
         for (const select of approverFields) {
           const key = select.name === "reviewers" ? "defaultReviewers" : "defaultEstablishers";
           const defaults = JSON.parse(root.dataset[key] || "[]");
@@ -1406,6 +1451,7 @@
         return;
       }
 
+      const requestId = ++autoRouteRequestId;
       if (autoBox) autoBox.hidden = false;
       if (autoLoading) autoLoading.hidden = false;
       if (autoSummary) autoSummary.hidden = true;
@@ -1413,12 +1459,16 @@
       if (autoApplyBtn) autoApplyBtn.hidden = true;
 
       const routeData = await fetchAutoRoute(nextOrgKey);
-      if (pageSignal?.aborted || approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey) return;
+      if (pageSignal?.aborted || requestId !== autoRouteRequestId || approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey) return;
 
       currentAutoRoute = routeData;
       renderAutoRouteSummary(routeData);
       if (routeData?.available) {
-        applyAutoRouteSelection(routeData);
+        if (contextChanged || !manuallyEditedApprovers) {
+          applyAutoRouteSelection(routeData);
+        } else {
+          updateAutoModeBadge();
+        }
       }
     };
 
@@ -1500,6 +1550,10 @@
         if (pageSignal?.aborted) return;
         dialog.close();
         submissionForm.reset();
+        approverDraftId = undefined;
+        approverOrgKey = null;
+        currentAutoRoute = null;
+        manuallyEditedApprovers = false;
         get("draftSearchInput").value = searchQuery = "";
         const label = result.number ? "SOP " + result.number : "SOP";
         get("draftSubmittedMessage").textContent = t(result.awaiting_reviewer

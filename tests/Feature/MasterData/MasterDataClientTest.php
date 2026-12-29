@@ -2,11 +2,9 @@
 
 namespace Tests\Feature\MasterData;
 
-use App\Services\MasterData\MasterDataCatalog;
 use App\Services\MasterData\MasterDataClient;
 use App\Services\Sop\SopQueries;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Tests\TestCase;
@@ -17,7 +15,6 @@ class MasterDataClientTest extends TestCase
     {
         parent::setUp();
 
-        Cache::forget(MasterDataCatalog::ORGANIZATIONS_CACHE_KEY);
         Http::preventStrayRequests();
         config([
             'services.master_data.base_url' => 'https://master.example.test/api/v1/master-data',
@@ -86,12 +83,10 @@ class MasterDataClientTest extends TestCase
         $this->assertSame('Budi', $holders['history'][0]['employee_name']);
     }
 
-    public function test_sync_command_caches_organizations_without_hardcoded_config(): void
+    public function test_organizations_are_pulled_live_on_every_call_without_caching(): void
     {
-        $this->assertSame([], SopQueries::organizationNames());
-
-        Http::fake([
-            'master.example.test/api/v1/master-data/organizations*' => Http::response([
+        Http::fakeSequence('master.example.test/api/v1/master-data/organizations*')
+            ->push([
                 'success' => true,
                 'message' => 'Daftar data berhasil diambil.',
                 'data' => [
@@ -100,17 +95,45 @@ class MasterDataClientTest extends TestCase
                 ],
                 'meta' => ['current_page' => 1, 'per_page' => 100, 'total' => 2, 'last_page' => 1],
                 'links' => [],
-            ]),
-        ]);
-
-        $this->artisan('master-data:sync')
-            ->expectsOutputToContain('2 organisasi aktif')
-            ->assertExitCode(0);
+            ])
+            ->push([
+                'success' => true,
+                'message' => 'Daftar data berhasil diambil.',
+                'data' => [
+                    ['id' => 1, 'code' => '1000', 'name' => 'Direktorat Utama'],
+                    ['id' => 2, 'code' => '1020', 'name' => 'Quality Management'],
+                    ['id' => 3, 'code' => '1030', 'name' => 'ICT'],
+                ],
+                'meta' => ['current_page' => 1, 'per_page' => 100, 'total' => 3, 'last_page' => 1],
+                'links' => [],
+            ])
+            ->push([
+                'success' => true,
+                'message' => 'Daftar data berhasil diambil.',
+                'data' => [
+                    ['id' => 1, 'code' => '1000', 'name' => 'Direktorat Utama'],
+                ],
+                'meta' => ['current_page' => 1, 'per_page' => 100, 'total' => 1, 'last_page' => 1],
+                'links' => [],
+            ]);
 
         $this->assertSame([
             '1000' => 'Direktorat Utama',
             '1020' => 'Quality Assurance',
         ], SopQueries::organizationNames());
+
+        // Subsequent call pulls fresh data from API without stale cache.
+        $this->assertSame([
+            '1000' => 'Direktorat Utama',
+            '1020' => 'Quality Management',
+            '1030' => 'ICT',
+        ], SopQueries::organizationNames());
+
+        $this->artisan('master-data:sync')
+            ->expectsOutputToContain('1 organisasi aktif diambil langsung')
+            ->assertExitCode(0);
+
+        Http::assertSentCount(3);
     }
 
     public function test_check_command_reports_all_resources_and_fails_gracefully_when_unconfigured(): void

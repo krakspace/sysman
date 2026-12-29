@@ -6,11 +6,10 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use App\Services\MasterData\MasterDataCatalog;
 use Dom\HTMLDocument;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -92,13 +91,26 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseCount('sops', 0);
     }
 
-    public function test_draft_form_reads_the_organization_catalog_from_master_data_cache(): void
+    public function test_draft_form_reads_the_organization_catalog_live_from_master_data_api(): void
     {
         $this->migrateNewSchema();
         $this->authenticateSuperAdmin();
-        Cache::put(MasterDataCatalog::ORGANIZATIONS_CACHE_KEY, [
-            '1000' => 'Direktorat Utama',
-            'ICT' => 'Teknologi Informasi',
+        config()->set('services.master_data', [
+            'base_url' => 'https://master.example.test/api/v1/master-data',
+            'client_id' => 'test-client-id',
+            'client_secret' => 'test-client-secret',
+            'timeout' => 10,
+            'ssl_verify' => true,
+        ]);
+        Http::fake([
+            'master.example.test/api/v1/master-data/organizations*' => Http::response([
+                'success' => true,
+                'data' => [
+                    ['id' => 1, 'code' => '1000', 'name' => 'Direktorat Utama'],
+                    ['id' => 2, 'code' => 'ICT', 'name' => 'Teknologi Informasi'],
+                ],
+                'meta' => ['current_page' => 1, 'per_page' => 100, 'total' => 2, 'last_page' => 1],
+            ]),
         ]);
 
         $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertViewHas('organizations', [

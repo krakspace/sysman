@@ -91,7 +91,7 @@ class OrganizationTreeTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_super_admin_fetches_paginated_organization_tree_with_both_auth_headers_and_caches_it(): void
+    public function test_super_admin_fetches_paginated_organization_tree_live_on_every_request_without_caching(): void
     {
         $this->authenticateSuperAdmin();
 
@@ -225,6 +225,7 @@ class OrganizationTreeTest extends TestCase
         $response = $this->getJson(route('administrasi.struktur-organisasi.data'));
 
         $response->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('summary.total_units', 4)
             ->assertJsonPath('summary.active_units', 3)
             ->assertJsonPath('summary.inactive_units', 1)
@@ -260,13 +261,17 @@ class OrganizationTreeTest extends TestCase
                 && ($request->data()['status'] ?? null) === 'active';
         });
 
-        // Second request uses cache.
-        $this->getJson(route('administrasi.struktur-organisasi.data'))->assertOk();
-        Http::assertSentCount(4);
-
-        // Refresh bypasses cache and refetches orgs (2 pages) + active employee-positions (2 pages).
-        $this->getJson(route('administrasi.struktur-organisasi.data', ['refresh' => 1]))->assertOk();
+        // Second request pulls live from the API again (no cache/DB storage).
+        $this->getJson(route('administrasi.struktur-organisasi.data'))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
         Http::assertSentCount(8);
+
+        // Refresh also pulls live from the API again.
+        $this->getJson(route('administrasi.struktur-organisasi.data', ['refresh' => 1]))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        Http::assertSentCount(12);
     }
 
     public function test_missing_credentials_and_upstream_errors_return_graceful_json(): void
@@ -342,6 +347,7 @@ class OrganizationTreeTest extends TestCase
 
         $this->getJson(route('administrasi.struktur-organisasi.positions', 1))
             ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('organization_id', 1)
             ->assertJsonPath('total_positions', 2)
             ->assertJsonPath('total_holders', 1)
@@ -350,6 +356,14 @@ class OrganizationTreeTest extends TestCase
             ->assertJsonPath('positions.0.holders.0.employee_name', 'YAN EKA ASMANDHA')
             ->assertJsonPath('positions.1.id', 11)
             ->assertJsonPath('positions.1.holders', []);
+
+        Http::assertSentCount(2);
+
+        // Second request pulls live from the API again without caching.
+        $this->getJson(route('administrasi.struktur-organisasi.positions', 1))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        Http::assertSentCount(4);
 
         Http::assertSent(function (Request $request): bool {
             return str_contains($request->url(), '/v1/master-data/positions')

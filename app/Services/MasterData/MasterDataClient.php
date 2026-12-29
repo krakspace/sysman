@@ -8,7 +8,6 @@ use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
@@ -19,10 +18,6 @@ class MasterDataClient
 
     private const PER_PAGE = 100;
 
-    private const TREE_CACHE_KEY = 'master_v2.organizations.tree.v2';
-
-    private const APPROVAL_HIERARCHY_CACHE_KEY = 'master_v2.approval_hierarchy.v1';
-
     private string $baseUrl;
 
     private string $clientId;
@@ -31,19 +26,21 @@ class MasterDataClient
 
     private int $timeout;
 
-    private int $cacheTtl;
-
     private bool $sslVerify;
 
     public function __construct()
     {
         $config = config('services.master_v2', []);
-        $this->baseUrl = rtrim((string) ($config['base_url'] ?? 'https://dev.rskm.id/master_v2/api'), '/');
-        $this->clientId = trim((string) ($config['client_id'] ?? ''));
-        $this->clientSecret = trim((string) ($config['client_secret'] ?? ''));
-        $this->timeout = max(1, (int) ($config['timeout'] ?? 15));
-        $this->cacheTtl = max(1, (int) ($config['cache_ttl'] ?? 300));
-        $this->sslVerify = (bool) ($config['ssl_verify'] ?? true);
+        $fallback = config('services.master_data', []);
+        $selected = (filled($config['client_id'] ?? null) && filled($config['client_secret'] ?? null))
+            ? $config
+            : $fallback;
+        $rawBaseUrl = rtrim((string) ($selected['base_url'] ?? 'https://dev.rskm.id/master_v2/api'), '/');
+        $this->baseUrl = rtrim((string) preg_replace('#/v1/master-data$#', '', $rawBaseUrl), '/');
+        $this->clientId = trim((string) ($selected['client_id'] ?? ''));
+        $this->clientSecret = trim((string) ($selected['client_secret'] ?? ''));
+        $this->timeout = max(1, (int) ($selected['timeout'] ?? 15));
+        $this->sslVerify = (bool) ($selected['ssl_verify'] ?? true);
     }
 
     public function isConfigured(): bool
@@ -267,7 +264,7 @@ class MasterDataClient
     }
 
     /**
-     * Fetch and cache the complete hierarchical organization tree from Master-Data-v2.
+     * Fetch the complete hierarchical organization tree live from Master-Data-v2.
      *
      * @return array{roots: list<array<string, mixed>>, summary: array<string, int>, fetched_at: string}
      */
@@ -275,20 +272,14 @@ class MasterDataClient
     {
         $this->ensureConfigured();
 
-        if ($forceRefresh) {
-            Cache::forget(self::TREE_CACHE_KEY);
-        }
+        $items = $this->fetchAllOrganizations();
+        $usersByOrg = $this->fetchAllActiveEmployeePositions();
 
-        return Cache::remember(self::TREE_CACHE_KEY, $this->cacheTtl, function (): array {
-            $items = $this->fetchAllOrganizations();
-            $usersByOrg = $this->fetchAllActiveEmployeePositions();
-
-            return $this->buildTree($items, $usersByOrg);
-        });
+        return $this->buildTree($items, $usersByOrg);
     }
 
     /**
-     * Fetch and cache organizations, active positions, and active holders
+     * Fetch organizations, active positions, and active holders live from Master-Data-v2
      * for automatic hierarchical approval route resolution.
      *
      * @return array{
@@ -302,61 +293,55 @@ class MasterDataClient
     {
         $this->ensureConfigured();
 
-        if ($forceRefresh) {
-            Cache::forget(self::APPROVAL_HIERARCHY_CACHE_KEY);
+        $rawOrgs = $this->fetchAllOrganizations();
+        $positions = $this->fetchAllActivePositions();
+        $usersByOrg = $this->fetchAllActiveEmployeePositions();
+
+        $organizations = [];
+        foreach ($rawOrgs as $raw) {
+            if (! isset($raw['id'])) {
+                continue;
+            }
+            $id = (int) $raw['id'];
+            $parentId = isset($raw['parent_id']) && $raw['parent_id'] !== '' ? (int) $raw['parent_id'] : null;
+            $organizations[] = [
+                'id' => $id,
+                'code' => trim((string) ($raw['code'] ?? '')),
+                'prefix_code' => isset($raw['prefix_code']) && trim((string) $raw['prefix_code']) !== ''
+                    ? trim((string) $raw['prefix_code'])
+                    : null,
+                'name' => trim((string) ($raw['name'] ?? '')),
+                'parent_id' => $parentId === $id ? null : $parentId,
+                'active' => (bool) ($raw['active'] ?? true),
+            ];
         }
 
-        return Cache::remember(self::APPROVAL_HIERARCHY_CACHE_KEY, $this->cacheTtl, function (): array {
-            $rawOrgs = $this->fetchAllOrganizations();
-            $positions = $this->fetchAllActivePositions();
-            $usersByOrg = $this->fetchAllActiveEmployeePositions();
-
-            $organizations = [];
-            foreach ($rawOrgs as $raw) {
-                if (! isset($raw['id'])) {
-                    continue;
+        $holdersByPosition = [];
+        $holdersByEmployeeCode = [];
+        foreach ($usersByOrg as $orgId => $users) {
+            foreach ($users as $user) {
+                $holder = $user + ['organization_id' => (int) $orgId];
+                $positionId = (int) ($user['position_id'] ?? 0);
+                if ($positionId > 0) {
+                    $holdersByPosition[$positionId][] = $holder;
                 }
-                $id = (int) $raw['id'];
-                $parentId = isset($raw['parent_id']) && $raw['parent_id'] !== '' ? (int) $raw['parent_id'] : null;
-                $organizations[] = [
-                    'id' => $id,
-                    'code' => trim((string) ($raw['code'] ?? '')),
-                    'prefix_code' => isset($raw['prefix_code']) && trim((string) $raw['prefix_code']) !== ''
-                        ? trim((string) $raw['prefix_code'])
-                        : null,
-                    'name' => trim((string) ($raw['name'] ?? '')),
-                    'parent_id' => $parentId === $id ? null : $parentId,
-                    'active' => (bool) ($raw['active'] ?? true),
-                ];
-            }
-
-            $holdersByPosition = [];
-            $holdersByEmployeeCode = [];
-            foreach ($usersByOrg as $orgId => $users) {
-                foreach ($users as $user) {
-                    $holder = $user + ['organization_id' => (int) $orgId];
-                    $positionId = (int) ($user['position_id'] ?? 0);
-                    if ($positionId > 0) {
-                        $holdersByPosition[$positionId][] = $holder;
-                    }
-                    $empCode = strtoupper(trim((string) ($user['employee_code'] ?? '')));
-                    if ($empCode !== '') {
-                        $holdersByEmployeeCode[$empCode][] = $holder;
-                    }
+                $empCode = strtoupper(trim((string) ($user['employee_code'] ?? '')));
+                if ($empCode !== '') {
+                    $holdersByEmployeeCode[$empCode][] = $holder;
                 }
             }
+        }
 
-            return [
-                'organizations' => $organizations,
-                'positions' => $positions,
-                'holders_by_position' => $holdersByPosition,
-                'holders_by_employee_code' => $holdersByEmployeeCode,
-            ];
-        });
+        return [
+            'organizations' => $organizations,
+            'positions' => $positions,
+            'holders_by_position' => $holdersByPosition,
+            'holders_by_employee_code' => $holdersByEmployeeCode,
+        ];
     }
 
     /**
-     * Fetch active positions and active employee holders for a specific organization.
+     * Fetch active positions and active employee holders live for a specific organization.
      *
      * @return array{
      *     organization_id: int,
@@ -370,49 +355,42 @@ class MasterDataClient
     {
         $this->ensureConfigured();
 
-        $cacheKey = "master_v2.org.{$organizationId}.positions";
-        if ($forceRefresh) {
-            Cache::forget($cacheKey);
+        $headers = $this->headers();
+        $positionsUrl = $this->baseUrl.'/v1/master-data/positions';
+        $holdersUrl = $this->baseUrl.'/v1/master-data/employee-positions';
+        $query = [
+            'organization_id' => $organizationId,
+            'status' => 'active',
+            'per_page' => self::PER_PAGE,
+        ];
+
+        try {
+            $responses = Http::pool(fn (Pool $pool): array => [
+                $pool->as('positions')
+                    ->acceptJson()
+                    ->timeout($this->timeout)
+                    ->withOptions(['verify' => $this->sslVerify])
+                    ->withHeaders($headers)
+                    ->get($positionsUrl, $query),
+                $pool->as('holders')
+                    ->acceptJson()
+                    ->timeout($this->timeout)
+                    ->withOptions(['verify' => $this->sslVerify])
+                    ->withHeaders($headers)
+                    ->get($holdersUrl, $query),
+            ]);
+        } catch (ConnectionException $exception) {
+            throw new MasterDataException(
+                __('Tidak dapat terhubung ke server Master Data v2.'),
+                502,
+                $exception,
+            );
         }
 
-        return Cache::remember($cacheKey, $this->cacheTtl, function () use ($organizationId): array {
-            $headers = $this->headers();
-            $positionsUrl = $this->baseUrl.'/v1/master-data/positions';
-            $holdersUrl = $this->baseUrl.'/v1/master-data/employee-positions';
-            $query = [
-                'organization_id' => $organizationId,
-                'status' => 'active',
-                'per_page' => self::PER_PAGE,
-            ];
+        $positionsData = $this->extractPoolData($responses['positions'] ?? null, __('data jabatan'));
+        $holdersData = $this->extractPoolData($responses['holders'] ?? null, __('data pemegang jabatan'));
 
-            try {
-                $responses = Http::pool(fn (Pool $pool): array => [
-                    $pool->as('positions')
-                        ->acceptJson()
-                        ->timeout($this->timeout)
-                        ->withOptions(['verify' => $this->sslVerify])
-                        ->withHeaders($headers)
-                        ->get($positionsUrl, $query),
-                    $pool->as('holders')
-                        ->acceptJson()
-                        ->timeout($this->timeout)
-                        ->withOptions(['verify' => $this->sslVerify])
-                        ->withHeaders($headers)
-                        ->get($holdersUrl, $query),
-                ]);
-            } catch (ConnectionException $exception) {
-                throw new MasterDataException(
-                    __('Tidak dapat terhubung ke server Master Data v2.'),
-                    502,
-                    $exception,
-                );
-            }
-
-            $positionsData = $this->extractPoolData($responses['positions'] ?? null, __('data jabatan'));
-            $holdersData = $this->extractPoolData($responses['holders'] ?? null, __('data pemegang jabatan'));
-
-            return $this->mergePositionsAndHolders($organizationId, $positionsData, $holdersData);
-        });
+        return $this->mergePositionsAndHolders($organizationId, $positionsData, $holdersData);
     }
 
     /**
@@ -465,7 +443,21 @@ class MasterDataClient
      */
     private function restSettings(): array
     {
-        return config()->array('services.master_data', []);
+        $primary = config()->array('services.master_data', []);
+        if (filled($primary['client_id'] ?? null) && filled($primary['client_secret'] ?? null)) {
+            return $primary;
+        }
+
+        $fallback = config()->array('services.master_v2', []);
+        $baseUrl = rtrim((string) ($fallback['base_url'] ?? 'https://dev.rskm.id/master_v2/api'), '/');
+        if (! str_ends_with($baseUrl, '/v1/master-data')) {
+            $baseUrl .= '/v1/master-data';
+        }
+
+        return [
+            ...$fallback,
+            'base_url' => $baseUrl,
+        ];
     }
 
     private function request(): PendingRequest

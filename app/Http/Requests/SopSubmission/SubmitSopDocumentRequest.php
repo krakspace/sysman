@@ -57,7 +57,7 @@ class SubmitSopDocumentRequest extends FormRequest
             'invited_unit_ids' => 'sometimes|list|max:100',
             'invited_unit_ids.*' => 'required|string|max:255|distinct',
             'organization_id' => ['nullable', 'string', Rule::in($organizations)],
-            'reviewers' => $usesSimsop ? 'required|array|list|min:1|max:3' : 'required|array|list|max:20',
+            'reviewers' => $usesSimsop ? 'required|array|list|min:1|max:10' : 'required|array|list|max:20',
             'reviewers.*' => 'required|uuid|distinct:ignore_case',
             'establishers' => $usesSimsop ? 'required|array|list|min:1|max:1' : 'required|array|list|max:20',
             'establishers.*' => 'required|uuid|distinct:ignore_case',

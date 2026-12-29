@@ -83,7 +83,6 @@
         query: '',
         filter: '',
         descUserQuery: '',
-        positionsCache: new Map(),
         positionsController: null,
     };
 
@@ -885,10 +884,6 @@
         if (state.positionsController) {
             state.positionsController.abort();
         }
-        if (!forceRefresh && state.positionsCache.has(nodeId)) {
-            renderPositions(state.positionsCache.get(nodeId));
-            return;
-        }
 
         const controller = new AbortController();
         state.positionsController = controller;
@@ -915,7 +910,6 @@
                 throw new Error(payload.message || t('Gagal memuat daftar jabatan aktif.'));
             }
             if (state.selectedId !== nodeId) return;
-            state.positionsCache.set(nodeId, payload);
             renderPositions(payload);
         } catch (error) {
             if (controller.signal.aborted) return;
@@ -979,7 +973,6 @@
             const url = new URL(dataUrl, location.origin);
             if (forceRefresh) {
                 url.searchParams.set('refresh', '1');
-                state.positionsCache.clear();
             }
 
             const response = await fetch(url, {
