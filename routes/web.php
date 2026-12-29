@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminActivityController;
 use App\Http\Controllers\DraftBackup\DraftBackupController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\OrganizationTreeController;
 use App\Http\Controllers\Role\RoleController;
 use App\Http\Controllers\Role\RolePagePermissionController;
 use App\Http\Controllers\Sop\SopApprovalSettingsController;
@@ -34,6 +35,11 @@ Route::middleware('auth:web')->group(function () {
 
     Route::prefix('administrasi')->middleware(EnsureSuperAdmin::class)->group(function () {
         Route::get('/aktivitas-admin', AdminActivityController::class)->name('administrasi.aktivitas-admin');
+        Route::prefix('struktur-organisasi')->name('administrasi.struktur-organisasi')->controller(OrganizationTreeController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('/data', 'data')->name('.data');
+            Route::get('/{organizationId}/jabatan', 'positions')->whereNumber('organizationId')->name('.positions');
+        });
         Route::prefix('pengguna')->name('admin.users.')->controller(UserController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/tambah', 'create')->name('create');
@@ -109,6 +115,7 @@ Route::middleware('auth:web')->group(function () {
 
     Route::prefix('pengelolaan')->group(function () {
         Route::middleware(EnsurePageAccess::class.':pengelolaan.draf-sop')->group(function () {
+            Route::get('/draf-sop/rute-otomatis', [SopSubmissionController::class, 'autoApprovalRoute'])->name('pengelolaan.draf-sop.auto-approval');
             Route::post('/pengajuan', [SopSubmissionController::class, 'store'])->name('sop.submissions.store');
             Route::post('/draf-sop/{draft}/ajukan', [SopSubmissionController::class, 'storeLegacy'])
                 ->where('draft', '[A-Za-z0-9_-]{1,80}')->name('pengelolaan.draf-sop.submit');
@@ -205,6 +212,7 @@ $dedicatedRoutes = [
     'administrasi.rute-persetujuan',
     'administrasi.aturan-penomoran',
     'administrasi.aktivitas-admin',
+    'administrasi.struktur-organisasi',
     'pengelolaan.draf-sop',
     'pengelolaan.dalam-pengajuan',
     'pengelolaan.unggah-sop',

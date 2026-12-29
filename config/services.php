@@ -35,11 +35,20 @@ return [
         ],
     ],
 
+    'master_v2' => [
+        'base_url' => rtrim((string) env('MASTER_V2_BASE_URL', preg_replace('#/v1/master-data/?$#', '', (string) env('MASTER_DATA_BASE_URL', 'https://dev.rskm.id/master_v2/api'))), '/'),
+        'client_id' => env('MASTER_V2_CLIENT_ID', env('MASTER_DATA_CLIENT_ID', env('client_id'))),
+        'client_secret' => env('MASTER_V2_CLIENT_SECRET', env('MASTER_DATA_CLIENT_SECRET', env('client_secret'))),
+        'timeout' => (int) env('MASTER_V2_TIMEOUT', env('MASTER_DATA_TIMEOUT', 15)),
+        'cache_ttl' => (int) env('MASTER_V2_CACHE_TTL', 300),
+        'ssl_verify' => filter_var(env('MASTER_V2_SSL_VERIFY', env('MASTER_DATA_SSL_VERIFY', true)), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+    ],
+
     'master_data' => [
-        'base_url' => rtrim((string) env('MASTER_DATA_BASE_URL', 'https://dev.rskm.id/master_v2/api/v1/master-data'), '/'),
-        'client_id' => env('MASTER_DATA_CLIENT_ID'),
-        'client_secret' => env('MASTER_DATA_CLIENT_SECRET'),
-        'timeout' => (int) env('MASTER_DATA_TIMEOUT', 15),
-        'ssl_verify' => filter_var(env('MASTER_DATA_SSL_VERIFY', true), FILTER_VALIDATE_BOOL),
+        'base_url' => rtrim((string) env('MASTER_DATA_BASE_URL', rtrim((string) env('MASTER_V2_BASE_URL', 'https://dev.rskm.id/master_v2/api'), '/').'/v1/master-data'), '/'),
+        'client_id' => env('MASTER_DATA_CLIENT_ID', env('MASTER_V2_CLIENT_ID', env('client_id'))),
+        'client_secret' => env('MASTER_DATA_CLIENT_SECRET', env('MASTER_V2_CLIENT_SECRET', env('client_secret'))),
+        'timeout' => (int) env('MASTER_DATA_TIMEOUT', env('MASTER_V2_TIMEOUT', 15)),
+        'ssl_verify' => filter_var(env('MASTER_DATA_SSL_VERIFY', env('MASTER_V2_SSL_VERIFY', true)), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
     ],
 ];

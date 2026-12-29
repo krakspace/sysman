@@ -48,7 +48,12 @@
   };
   const organizationOptions = JSON.parse(root.dataset.organizationOptions || "{}");
   const relatedUnitOptions = JSON.parse(root.dataset.relatedUnitOptions || "{}");
+  const defaultRelatedUnit = (root.dataset.defaultRelatedUnit || "").trim();
+  const autoApprovalUrl = (root.dataset.autoApprovalUrl || "").trim();
   const relatedUnits = window.sopRelatedUnits;
+  let dynamicRskmUnits = [];
+  const autoRouteCache = new Map();
+  let autoRouteFetchAllPromise = null;
   const organizationScope = root.dataset.organizationScope;
   const STORAGE_KEY = "sysman.sop.records.v3" + (organizationScope ? ":" + organizationScope : "");
   const LEGACY_STORAGE_KEY = "sysman.sop.records.v2";
@@ -74,6 +79,47 @@
     return String((parseInt(normalizeRevision(rev), 10) || 1) + 1);
   }
 
+  function resolveOwnUnitName(recordData = data) {
+    if (recordData?.organizationId && Object.hasOwn(organizationOptions, recordData.organizationId)) {
+      return organizationOptions[recordData.organizationId];
+    }
+    if (typeof recordData?.unit === "string" && recordData.unit.trim()) {
+      return recordData.unit.trim();
+    }
+    return defaultRelatedUnit || "";
+  }
+
+  function fetchAutoRoute(orgKey = "") {
+    if (!autoApprovalUrl) return Promise.resolve(null);
+    const key = String(orgKey || "").trim();
+    if (autoRouteCache.has(key)) return Promise.resolve(autoRouteCache.get(key));
+
+    const url = new URL(autoApprovalUrl, location.origin);
+    if (key) url.searchParams.set("organization_id", key);
+
+    return fetch(url, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: pageSignal
+    })
+      .then(async response => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload) return { available: false, all_units: [] };
+        if (Array.isArray(payload.all_units) && payload.all_units.length > 0) {
+          dynamicRskmUnits = payload.all_units;
+          const relatedSelect = get("related");
+          if (relatedSelect) relatedUnits?.addOptions(relatedSelect, dynamicRskmUnits);
+        }
+        if (payload.available) autoRouteCache.set(key, payload);
+        return payload;
+      })
+      .catch(() => ({ available: false, all_units: [] }));
+  }
+
+  if (pageMode === "draft" && autoApprovalUrl) {
+    autoRouteFetchAllPromise = fetchAutoRoute("");
+  }
+
   function blankData(revision = "1") {
     return {
       title: "",
@@ -85,7 +131,7 @@
       purpose: "",
       policy: "",
       procedure: plainProcedure(""),
-      related: relatedUnits?.defaultValue || ""
+      related: defaultRelatedUnit || relatedUnits?.defaultValue || ""
     };
   }
 
@@ -750,14 +796,24 @@
         select.dataset.relatedUnits = "";
         select.multiple = true;
         select.required = required;
-        const selected = relatedUnits.fromText(data.related);
-        const units = new Set([relatedUnits.defaultValue, ...Object.values(relatedUnitOptions), ...selected]);
+        const ownUnit = resolveOwnUnitName(data);
+        const fallbackUnit = ownUnit || relatedUnits.defaultValue;
+        const selected = data.related && data.related.trim()
+          ? relatedUnits.fromText(data.related)
+          : [fallbackUnit];
+        const units = new Set([
+          relatedUnits.defaultValue,
+          ...(ownUnit ? [ownUnit] : []),
+          ...Object.values(relatedUnitOptions),
+          ...dynamicRskmUnits,
+          ...selected
+        ]);
         for (const unit of units) {
           select.add(new Option(unit, unit, false, selected.includes(unit)));
         }
         wrap.append(label, select);
         grid.append(wrap);
-        setRelatedSelection = relatedUnits.enhance(select, value => changed(id, value, select));
+        setRelatedSelection = relatedUnits.enhance(select, value => changed(id, value, select), { fallbackValue: fallbackUnit });
         continue;
       }
 
@@ -772,11 +828,26 @@
         }
         select.value = data.organizationId || "";
         select.addEventListener("change", () => {
+          const previousOwnUnit = resolveOwnUnitName(data);
           data.organizationId = select.value;
+          const nextOwnUnit = organizationOptions[select.value] || "";
           if (form.querySelector("[data-unit-fields]")) {
             updateDraftUnitSettings(form);
           }
-          changed("unit", organizationOptions[select.value] || "", select);
+          const currentRelated = (data.related || "").trim();
+          const shouldFollowUnit = !currentRelated
+            || (previousOwnUnit && currentRelated === previousOwnUnit)
+            || (defaultRelatedUnit && currentRelated === defaultRelatedUnit);
+          if (nextOwnUnit && shouldFollowUnit) {
+            data.related = nextOwnUnit;
+            setRelatedSelection?.setFallback?.(nextOwnUnit);
+            setRelatedSelection?.([nextOwnUnit]);
+          } else if (nextOwnUnit) {
+            setRelatedSelection?.setFallback?.(nextOwnUnit);
+            const relatedSelect = get("related");
+            if (relatedSelect) relatedUnits?.addOptions(relatedSelect, [nextOwnUnit]);
+          }
+          changed("unit", nextOwnUnit, select);
         });
         wrap.append(label, select);
         grid.append(wrap);
@@ -1149,7 +1220,131 @@
     const approverFields = [...submissionForm.querySelectorAll("[data-submission-approver]")];
     const jquery = window.jQuery;
     const hasSelect2 = typeof jquery?.fn.select2 === "function";
+    const autoBox = get("submissionAutoBox");
+    const autoBadge = get("submissionAutoBadge");
+    const autoApplyBtn = get("submissionApplyAuto");
+    const autoLoading = get("submissionAutoLoading");
+    const autoSummary = get("submissionAutoSummary");
+    const autoNote = get("submissionAutoNote");
     let approverDraftId;
+    let approverOrgKey = null;
+    let currentAutoRoute = null;
+    let applyingAuto = false;
+
+    const applyIdsToSelect = (select, ids) => {
+      const options = new Map([...select.options].map(option => [option.value, option]));
+      for (const option of options.values()) option.selected = false;
+      for (const id of ids.filter(id => options.has(id)).slice(0, Number(select.dataset.limit))) {
+        const option = options.get(id);
+        option.selected = true;
+        select.append(option);
+      }
+      if (hasSelect2) jquery(select).trigger("change.select2");
+    };
+
+    const getSelectedIds = select => Array.from(select.selectedOptions, option => option.value);
+
+    const sameIdOrder = (a, b) => a.length === b.length && a.every((id, idx) => id === b[idx]);
+
+    const updateAutoModeBadge = () => {
+      if (!autoApprovalUrl || !autoBox || !currentAutoRoute?.available) return;
+      const revSelect = approverFields.find(s => s.name === "reviewers");
+      const estSelect = approverFields.find(s => s.name === "establishers");
+      const autoRev = (currentAutoRoute.reviewer_ids || []).slice(0, Number(revSelect?.dataset.limit || 3));
+      const autoEst = (currentAutoRoute.establisher_ids || []).slice(0, Number(estSelect?.dataset.limit || 1));
+      const matchesAuto = sameIdOrder(revSelect ? getSelectedIds(revSelect) : [], autoRev)
+        && sameIdOrder(estSelect ? getSelectedIds(estSelect) : [], autoEst);
+
+      if (autoBadge) {
+        autoBadge.className = matchesAuto ? "badge bg-primary-lt text-primary" : "badge bg-warning-lt text-warning";
+        autoBadge.textContent = t(matchesAuto ? "Otomatis (Default)" : "Diedit manual");
+      }
+      if (autoApplyBtn) {
+        autoApplyBtn.hidden = matchesAuto || (autoRev.length === 0 && autoEst.length === 0);
+      }
+    };
+
+    const applyAutoRouteSelection = routeData => {
+      if (!routeData?.available) return;
+      applyingAuto = true;
+      for (const select of approverFields) {
+        const ids = select.name === "reviewers"
+          ? (routeData.reviewer_ids || [])
+          : (routeData.establisher_ids || []);
+        applyIdsToSelect(select, ids);
+      }
+      applyingAuto = false;
+      updateAutoModeBadge();
+    };
+
+    const renderAutoRouteSummary = routeData => {
+      if (!autoBox || !autoLoading || !autoSummary || !autoNote) return;
+      autoLoading.hidden = true;
+      autoSummary.replaceChildren();
+      autoNote.hidden = true;
+      autoNote.textContent = "";
+
+      if (!routeData?.available) {
+        autoSummary.hidden = true;
+        if (autoBadge) {
+          autoBadge.className = "badge bg-secondary-lt text-secondary";
+          autoBadge.textContent = t("Manual");
+        }
+        if (autoApplyBtn) autoApplyBtn.hidden = true;
+        autoNote.textContent = t("Rute otomatis belum tersedia saat ini. Pilih Reviewer dan Establisher secara manual.");
+        autoNote.hidden = false;
+        return;
+      }
+
+      autoSummary.hidden = false;
+      if (routeData.branch_label) {
+        const branchLine = document.createElement("div");
+        branchLine.className = "text-secondary mb-1";
+        branchLine.textContent = routeData.branch_label;
+        autoSummary.append(branchLine);
+      }
+
+      const steps = Array.isArray(routeData.steps) ? routeData.steps : [];
+      if (steps.length > 0) {
+        const list = document.createElement("div");
+        list.className = "d-flex flex-wrap align-items-center gap-1";
+        let revIndex = 0;
+        steps.forEach((step, idx) => {
+          if (idx > 0) {
+            const arrow = document.createElement("span");
+            arrow.className = "text-secondary";
+            arrow.textContent = "→";
+            list.append(arrow);
+          }
+          const isEstablisher = step.type === "establisher";
+          if (!isEstablisher) revIndex++;
+          const labelPrefix = isEstablisher ? t("Establisher") : t("Reviewer :num", { num: revIndex });
+          const who = step.matched_user_name || step.holder_name || step.position_name;
+          const chip = document.createElement("span");
+          chip.className = step.matched_user_id
+            ? (isEstablisher ? "badge bg-success-lt text-success" : "badge bg-primary-lt text-primary")
+            : "badge bg-warning-lt text-warning";
+          chip.textContent = `${labelPrefix}: ${who}`;
+          chip.title = step.matched_user_id
+            ? `${step.position_name} (${step.organization_name})`
+            : t(":pos belum terhubung ke akun lokal dengan izin yang sesuai", { pos: step.position_name });
+          list.append(chip);
+        });
+        autoSummary.append(list);
+
+        const unmatchedCount = steps.filter(s => !s.matched_user_id).length;
+        if (unmatchedCount > 0) {
+          autoNote.textContent = t(":count posisi pada jalur otomatis belum memiliki akun lokal aktif yang cocok. Lengkapi pilihan secara manual bila diperlukan.", { count: unmatchedCount });
+          autoNote.hidden = false;
+        }
+      }
+    };
+
+    if (autoApplyBtn) {
+      autoApplyBtn.addEventListener("click", () => {
+        if (currentAutoRoute?.available) applyAutoRouteSelection(currentAutoRoute);
+      });
+    }
 
     if (hasSelect2) {
       for (const select of approverFields) {
@@ -1169,8 +1364,12 @@
             select.append(option);
             widget.trigger("change.select2");
           }
+          if (!applyingAuto) updateAutoModeBadge();
         });
-        pageSignal?.addEventListener("abort", () => widget.off("select2:select").select2("destroy"), { once: true });
+        widget.on("select2:unselect", () => {
+          if (!applyingAuto) updateAutoModeBadge();
+        });
+        pageSignal?.addEventListener("abort", () => widget.off("select2:select select2:unselect").select2("destroy"), { once: true });
       }
       submissionForm.addEventListener("invalid", event => {
         const select = event.target;
@@ -1181,24 +1380,45 @@
         error.hidden = false;
         jquery(select).select2("open");
       }, true);
+    } else {
+      for (const select of approverFields) {
+        select.addEventListener("change", () => {
+          if (!applyingAuto) updateAutoModeBadge();
+        });
+      }
     }
 
-    prepareSubmission = () => {
+    prepareSubmission = async () => {
       window.SopUnitAccess.restore(submissionForm, data.unitSettings, data.organizationId);
-      if (approverDraftId === activeRecordId) return;
+      const nextOrgKey = String(data.organizationId || "").trim();
+      const shouldReload = approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey;
+      if (!shouldReload) return;
       approverDraftId = activeRecordId;
+      approverOrgKey = nextOrgKey;
       error.hidden = true;
-      for (const select of approverFields) {
-        const key = select.name === "reviewers" ? "defaultReviewers" : "defaultEstablishers";
-        const defaults = JSON.parse(root.dataset[key] || "[]");
-        const options = new Map([...select.options].map(option => [option.value, option]));
-        for (const option of options.values()) option.selected = false;
-        for (const id of defaults.filter(id => options.has(id)).slice(0, Number(select.dataset.limit))) {
-          const option = options.get(id);
-          option.selected = true;
-          select.append(option);
+
+      if (!autoApprovalUrl) {
+        for (const select of approverFields) {
+          const key = select.name === "reviewers" ? "defaultReviewers" : "defaultEstablishers";
+          const defaults = JSON.parse(root.dataset[key] || "[]");
+          applyIdsToSelect(select, defaults);
         }
-        if (hasSelect2) jquery(select).trigger("change.select2");
+        return;
+      }
+
+      if (autoBox) autoBox.hidden = false;
+      if (autoLoading) autoLoading.hidden = false;
+      if (autoSummary) autoSummary.hidden = true;
+      if (autoNote) autoNote.hidden = true;
+      if (autoApplyBtn) autoApplyBtn.hidden = true;
+
+      const routeData = await fetchAutoRoute(nextOrgKey);
+      if (pageSignal?.aborted || approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey) return;
+
+      currentAutoRoute = routeData;
+      renderAutoRouteSummary(routeData);
+      if (routeData?.available) {
+        applyAutoRouteSelection(routeData);
       }
     };
 
