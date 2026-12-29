@@ -313,16 +313,77 @@ html[data-sidebar-ready] .app-sidebar ~ .page-wrapper {
 
 .sop-notification-badge {
     position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: 0;
+    inset-block-start: .125rem;
+    inset-inline-end: .125rem;
+    min-inline-size: 1.15rem;
+    padding: .15rem .35rem;
+    border-radius: 999px;
+    font-size: .6875rem;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 0 0 2px var(--surface);
 }
 
 .sop-notification-menu {
-    inline-size: min(24rem, calc(100vw - 2rem));
+    inline-size: min(26rem, calc(100vw - 1.5rem));
+    border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+    border-radius: .875rem;
+    background: var(--surface);
+    box-shadow: 0 18px 40px -12px rgb(15 23 42 / .28), 0 4px 12px -4px rgb(15 23 42 / .12);
+    overflow: hidden;
 }
 
-.sop-notification-menu .card-header {
+:root[data-bs-theme="dark"] .sop-notification-menu {
+    box-shadow: 0 22px 48px -12px rgb(0 0 0 / .62), 0 6px 16px -4px rgb(0 0 0 / .36);
+}
+
+.sop-notification-card {
+    background: transparent;
+    box-shadow: none;
+}
+
+.sop-notification-header {
     min-block-size: 0;
+    padding: .875rem 1rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    background: color-mix(in srgb, var(--tblr-bg-surface-tertiary) 65%, var(--surface));
+}
+
+.sop-notification-header .card-title {
+    font-size: .9375rem;
+    font-weight: 650;
+    letter-spacing: -.01em;
+}
+
+.sop-notification-header-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    border-radius: .5rem;
+    background: color-mix(in srgb, var(--tblr-primary) 14%, transparent);
+    color: var(--tblr-primary);
+    flex-shrink: 0;
+}
+
+.sop-notification-header-icon .icon {
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+}
+
+.sop-notification-header-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.5rem;
+    padding: .15rem .5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tblr-primary) 16%, transparent);
+    color: var(--tblr-primary);
+    font-size: .75rem;
+    font-weight: 700;
+    line-height: 1.2;
 }
 
 @media (width < 768px) {
@@ -333,8 +394,178 @@ html[data-sidebar-ready] .app-sidebar ~ .page-wrapper {
 }
 
 .sop-notification-list {
-    max-block-size: min(30rem, 55vh);
+    max-block-size: min(30rem, 58vh);
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+}
+
+.sop-notification-item {
+    position: relative;
+    padding: .9rem 1rem;
+    border-color: color-mix(in srgb, var(--line) 65%, transparent);
+    background: transparent;
+    transition: background-color 140ms ease;
+}
+
+.sop-notification-item:hover {
+    background: color-mix(in srgb, var(--tblr-bg-surface-tertiary) 75%, transparent);
+}
+
+.sop-notification-item[data-unread="true"] {
+    background: color-mix(in srgb, var(--tblr-primary) 6%, transparent);
+}
+
+.sop-notification-item[data-unread="true"]:hover {
+    background: color-mix(in srgb, var(--tblr-primary) 10%, transparent);
+}
+
+.sop-notification-item[data-unread="true"]::before {
+    content: "";
+    position: absolute;
+    inset-block: .625rem;
+    inset-inline-start: 0;
+    inline-size: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--tblr-primary);
+}
+
+.sop-notification-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.sop-notification-item-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .5rem;
+    min-inline-size: 0;
+}
+
+.sop-notification-dot {
+    display: none;
+    inline-size: .5rem;
+    block-size: .5rem;
+    border-radius: 999px;
+    background: var(--tblr-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tblr-primary) 20%, transparent);
+    flex-shrink: 0;
+}
+
+.sop-notification-item[data-unread="true"] .sop-notification-dot {
+    display: inline-block;
+}
+
+.sop-notification-item-title {
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--ink);
+}
+
+.sop-notification-unread-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: .1rem .45rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tblr-primary) 15%, transparent);
+    color: var(--tblr-primary);
+    font-size: .6875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: .01em;
+}
+
+.sop-notification-close {
+    border-radius: .45rem;
+    color: var(--muted);
+    opacity: .72;
+    transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.sop-notification-close:is(:hover, :focus-visible) {
+    opacity: 1;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.sop-notification-item-desc {
+    margin: .35rem 0 0;
+    font-size: .8125rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.sop-notification-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem .75rem;
+    margin-block-start: .65rem;
+}
+
+.sop-notification-item-date {
+    font-size: .75rem;
+    color: color-mix(in srgb, var(--muted) 88%, transparent);
+    font-variant-numeric: tabular-nums;
+}
+
+.sop-notification-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .375rem;
+}
+
+.sop-notif-btn-primary {
+    padding: .25rem .65rem;
+    border: 1px solid color-mix(in srgb, var(--tblr-primary) 30%, transparent);
+    border-radius: .5rem;
+    background: color-mix(in srgb, var(--tblr-primary) 12%, transparent);
+    color: var(--tblr-primary);
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.35;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sop-notif-btn-primary:is(:hover, :focus-visible) {
+    border-color: var(--tblr-primary);
+    background: var(--tblr-primary);
+    color: var(--tblr-primary-fg);
+}
+
+.sop-notif-btn-ghost {
+    padding: .25rem .6rem;
+    border: 1px solid transparent;
+    border-radius: .5rem;
+    background: transparent;
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 500;
+    line-height: 1.35;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sop-notif-btn-ghost:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+}
+
+.sop-notification-footer {
+    padding: .625rem 1rem;
+    border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    background: color-mix(in srgb, var(--tblr-bg-surface-tertiary) 65%, var(--surface));
+}
+
+.sop-notif-page-btn {
+    border-radius: .5rem;
+    font-size: .75rem;
+    font-weight: 600;
 }
 
 .sop-notification-toasts {
@@ -344,47 +575,101 @@ html[data-sidebar-ready] .app-sidebar ~ .page-wrapper {
     inline-size: min(24rem, calc(100% - 2rem));
     max-block-size: calc(100dvh - var(--app-navbar-height) - 1.5rem);
     overflow-y: auto;
-    padding: .125rem;
+    padding: .25rem;
     margin: 0;
     border: 0;
     background: transparent;
 }
 
 .sop-notification-toasts .toast {
-    --toast-progress-color: var(--blue);
-    --toast-duration: 5000ms;
+    --toast-accent: var(--tblr-primary);
     width: 100%;
     overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+    border-inline-start: 3px solid var(--toast-accent);
+    border-radius: .75rem;
     background: var(--surface);
+    box-shadow: 0 14px 32px -10px rgb(15 23 42 / .24), 0 4px 10px -4px rgb(15 23 42 / .12);
+    animation: sop-toast-in 180ms cubic-bezier(.22, 1, .36, 1);
+}
+
+:root[data-bs-theme="dark"] .sop-notification-toasts .toast {
+    box-shadow: 0 18px 36px -10px rgb(0 0 0 / .58), 0 4px 12px -4px rgb(0 0 0 / .35);
 }
 
 .sop-notification-toasts .sop-feedback-toast {
-    --toast-progress-color: var(--green);
+    --toast-accent: var(--tblr-success);
 }
 
 .sop-notification-toasts .toast + .toast {
-    margin-block-start: .5rem;
+    margin-block-start: .625rem;
+}
+
+.sop-notification-toast-body {
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    padding: .85rem .9rem;
+}
+
+.sop-toast-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    border-radius: .5rem;
+    flex-shrink: 0;
+    margin-block-start: .05rem;
+}
+
+.sop-toast-icon .icon {
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+}
+
+.sop-toast-icon--info {
+    background: color-mix(in srgb, var(--tblr-primary) 15%, transparent);
+    color: var(--tblr-primary);
+}
+
+.sop-toast-icon--success {
+    background: color-mix(in srgb, var(--tblr-success) 16%, transparent);
+    color: var(--tblr-success);
+}
+
+.sop-notification-toast-copy {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+}
+
+.sop-notification-toast-title {
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--ink);
+}
+
+.sop-notification-toast-desc {
+    margin-block-start: .2rem;
+    font-size: .8125rem;
+    line-height: 1.4;
+    color: var(--muted);
 }
 
 .sop-toast-progress {
-    block-size: 3px;
-    inline-size: 100%;
-    background: var(--toast-progress-color);
-    transform-origin: left center;
-    animation: sop-toast-progress var(--toast-duration) linear forwards;
+    display: none;
 }
 
-.sop-notification-toasts .toast:is(:hover, :focus-within) .sop-toast-progress {
-    animation-play-state: paused;
-}
-
-@keyframes sop-toast-progress {
+@keyframes sop-toast-in {
     from {
-        transform: scaleX(1);
+        opacity: 0;
+        transform: translateY(-6px);
     }
 
     to {
-        transform: scaleX(0);
+        opacity: 1;
+        transform: translateY(0);
     }
 }
 
@@ -860,6 +1145,18 @@ html[data-sidebar-ready] .app-sidebar .navbar-collapse {
 @media (prefers-reduced-motion: reduce) {
     .app-file-dropzone,
     .dashboard-metric-card {
+        transition: none;
+    }
+
+    .sop-toast-progress,
+    .sop-notification-toasts .toast {
+        animation: none;
+    }
+
+    .sop-notification-item,
+    .sop-notification-close,
+    .sop-notif-btn-primary,
+    .sop-notif-btn-ghost {
         transition: none;
     }
 }

@@ -5,6 +5,7 @@ namespace App\Services\Sop;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
+use App\Services\MasterData\MasterDataCatalog;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ class SopQueries
     /** @return array<string, string> */
     public static function organizationNames(): array
     {
-        return config()->array('organizations', []);
+        return MasterDataCatalog::organizationNames();
     }
 
     /** @param Collection<int, string> $versions

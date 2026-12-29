@@ -34,4 +34,12 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+
+    'master_data' => [
+        'base_url' => rtrim((string) env('MASTER_DATA_BASE_URL', 'https://dev.rskm.id/master_v2/api/v1/master-data'), '/'),
+        'client_id' => env('MASTER_DATA_CLIENT_ID'),
+        'client_secret' => env('MASTER_DATA_CLIENT_SECRET'),
+        'timeout' => (int) env('MASTER_DATA_TIMEOUT', 15),
+        'ssl_verify' => filter_var(env('MASTER_DATA_SSL_VERIFY', true), FILTER_VALIDATE_BOOL),
+    ],
 ];

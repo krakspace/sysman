@@ -5,6 +5,7 @@ namespace App\Services\Sop;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
+use App\Services\AdminActivity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,17 @@ final class SimsopSubmission
             ]);
 
             $backup->delete();
+            AdminActivity::record(
+                $actor,
+                'sop',
+                (string) $id,
+                $document['title'],
+                'submitted',
+                after: [
+                    'visibility' => $visibility,
+                    'organization' => $organizationCode ?: $organization,
+                ],
+            );
 
             return $this->receipt($id, null);
         }, 3);
@@ -219,6 +231,17 @@ final class SimsopSubmission
                 DB::table('sop_notifications')->insert(['event_id' => (string) $event, 'recipient_id' => $drafter->id, 'sop_id' => $id,
                     'title' => $content['title'], 'revision_number' => $revision, 'action' => 'revision_requested', 'created_at' => $now]);
             }
+            AdminActivity::record(
+                $actor,
+                'sop',
+                (string) $id,
+                $content['title'],
+                'revision_started',
+                after: [
+                    'number' => $source->number,
+                    'revision' => $revision,
+                ],
+            );
 
             return ['id' => $id, 'number' => $source->number, 'created' => true];
         }, 3);

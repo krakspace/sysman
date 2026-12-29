@@ -2,8 +2,6 @@
 
 <fieldset class="mb-3">
     <legend class="form-label mb-1">{{ __('Visibilitas') }}</legend>
-    <input type="hidden" name="visibility" value="{{ $isPrivate ? 'Private' : 'Public' }}">
-    <input class="visually-hidden" type="checkbox" data-private-visibility tabindex="-1" aria-hidden="true" @checked($isPrivate)>
     <div class="sop-segmented" role="radiogroup" aria-label="{{ __('Visibilitas') }}">
         <button type="button" @class(['sop-segmented__option', 'is-selected' => ! $isPrivate])
             role="radio" aria-checked="{{ $isPrivate ? 'false' : 'true' }}" data-visibility-choice="Public">
@@ -16,5 +14,7 @@
             <span>{{ __('Privat') }}</span>
         </button>
     </div>
+    <input type="hidden" name="visibility" value="{{ $isPrivate ? 'Private' : 'Public' }}">
+    <input class="visually-hidden" type="checkbox" data-private-visibility tabindex="-1" aria-hidden="true" @checked($isPrivate)>
     <p class="form-hint mt-1 mb-0">{{ __('Publik secara bawaan.') }}</p>
 </fieldset>

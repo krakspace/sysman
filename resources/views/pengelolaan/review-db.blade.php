@@ -30,7 +30,7 @@
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}">
         @if ($fromSubmissions)
             @include('partials.sop.errors')
-            <div class="alert alert-success" data-partinjau-status role="status" @unless (session('review_status')) hidden @endunless>{{ session('review_status') ? __(session('review_status')) : '' }}</div>
+            <div class="alert alert-success" data-partinjau-status data-sop-feedback-toast role="status" @unless (session('review_status')) hidden @endunless>{{ session('review_status') ? __(session('review_status')) : '' }}</div>
         @endif
         <div class="partinjau">
             <section class="partinjau-panel" aria-labelledby="partinjau-title">
@@ -113,7 +113,7 @@
                                             <span class="partinjau-document-info">Reviewer {{ $reviewerNames }}</span>
                                         @endif
                                     </button>
-                                    @if ($fromSubmissions)
+                                    @if ($fromSubmissions && ($turn || $canOpenRevision || $canManageSimsop))
                                         <div class="partinjau-card-actions d-flex flex-wrap gap-2">
                                             @if ($turn)
                                                 <x-action-button class="btn-sm" variant="primary" icon="shield-check" :icon-only="false"
@@ -128,8 +128,6 @@
                                                 <x-action-button class="btn-sm" icon="users-group" label="Kelola penugasan" :icon-only="false"
                                                     :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'approval'])" />
                                             @endif
-                                            <x-action-button class="btn-sm" icon="file-description" label="Detail SOP" :icon-only="false"
-                                                :data-partinjau-details="route('sop.submissions.workspace', ['version' => $version->id, 'panel' => 'progress'])" />
                                         </div>
                                     @endif
                                 </article>
@@ -196,7 +194,7 @@
     <a class="btn btn-link p-0 mb-3" href="{{ route('pengelolaan.dalam-pengajuan') }}">{{ __('Kembali ke Dalam Pengajuan') }}</a>
     @include('partials.sop.errors')
     @if (session('review_status'))
-        <div class="alert alert-success" role="status">{{ __(session('review_status')) }}</div>
+        <div class="alert alert-success" data-sop-feedback-toast role="status">{{ __(session('review_status')) }}</div>
     @endif
     <div class="card"><div class="card-body">
         @isset($versions)

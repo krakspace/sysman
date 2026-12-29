@@ -6,8 +6,10 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\MasterData\MasterDataCatalog;
 use Dom\HTMLDocument;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -90,18 +92,18 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseCount('sops', 0);
     }
 
-    public function test_draft_form_reads_the_organization_catalog_from_config(): void
+    public function test_draft_form_reads_the_organization_catalog_from_master_data_cache(): void
     {
         $this->migrateNewSchema();
         $this->authenticateSuperAdmin();
-        config(['organizations.ICT' => 'Teknologi Informasi']);
+        Cache::put(MasterDataCatalog::ORGANIZATIONS_CACHE_KEY, [
+            '1000' => 'Direktorat Utama',
+            'ICT' => 'Teknologi Informasi',
+        ]);
 
         $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertViewHas('organizations', [
+            '1000' => 'Direktorat Utama',
             'ICT' => 'Teknologi Informasi',
-            'HC' => 'Human Capital',
-            'QA' => 'Quality Assurance',
-            'PM' => 'Project Management',
-            'PMO' => 'Project Management Office',
         ]);
     }
 
@@ -392,6 +394,13 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseCount('simsop_master_entries', 0);
         $this->assertDatabaseHas('sops', ['id' => 101, 'title' => 'Dokumen asli']);
         $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => 101, 'document_status' => 'ACTIVE']);
+        $this->assertSame(
+            ['created', 'updated', 'deleted'],
+            DB::table('admin_activities')->where('target_type', 'master_list')->where('target_id', (string) $reference->id)->orderBy('id')->pluck('action')->all()
+        );
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'master_list']))->assertOk()
+            ->assertSeeText('Master List')
+            ->assertSeeText('Acuan audit diperbarui');
     }
 
     public function test_simsop_requires_both_approver_roles_and_submits_browser_drafts_once(): void
@@ -473,6 +482,14 @@ class SimsopSchemaTest extends TestCase
         $this->actingAs($owner)->deleteJson($url, ['version' => 1])->assertConflict();
         $this->deleteJson($url, ['version' => 2])->assertOk();
         $this->getJson(route('account-drafts.index'))->assertExactJson([]);
+        $this->assertSame(
+            ['created', 'deleted'],
+            DB::table('admin_activities')->where('target_type', 'draft')->where('target_id', 'account-draft')->orderBy('id')->pluck('action')->all()
+        );
+        $this->authenticateSuperAdmin();
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'draft']))->assertOk()
+            ->assertSeeText('Draf SOP')
+            ->assertSeeText('Draf diperbarui');
     }
 
     public function test_review_reminders_are_sent_once_to_active_document_owners_with_access(): void
@@ -638,7 +655,7 @@ class SimsopSchemaTest extends TestCase
         $this->get($returnPanel)->assertForbidden();
         $this->getJson($partinjau)->assertOk()->assertJsonPath('edit_form', null)->assertJsonPath('approval', null);
         $this->actingAs($first)->get($list)->assertOk()->assertSeeText('Review SOP')
-            ->assertSee('data-partinjau-details="'.$progress.'"', false)->assertSeeText('Dalam pemeriksaan')
+            ->assertDontSee('data-partinjau-details="'.$progress.'"', false)->assertSeeText('Dalam pemeriksaan')
             ->assertSee('data-partinjau-details="'.$returnPanel.'"', false)
             ->assertDontSee('id="reviewListBody"', false)->assertDontSee('data-submission-preview', false);
         $this->get($returnPanel)->assertOk()->assertSeeText('Catatan revisi (wajib)')
@@ -649,7 +666,8 @@ class SimsopSchemaTest extends TestCase
             ->assertSee('data-confirm-detail="The revision notes will be sent to the Drafter."', false);
         $this->withSession(['locale' => 'id']);
         $this->get(route('pengelolaan.dalam-pengajuan', ['q' => 'ICT', 'cards' => 1]))->assertOk()
-            ->assertSeeTextInOrder(['Alur Review', 'Diajukan', 'Dalam pemeriksaan', 'Reviewer '.$first->name, 'Detail SOP'])
+            ->assertSeeTextInOrder(['Alur Review', 'Diajukan', 'Dalam pemeriksaan', 'Reviewer '.$first->name])
+            ->assertDontSeeText('Detail SOP')
             ->assertDontSeeText('Nomor dibuat saat penetapan')
             ->assertSee('data-partinjau-results', false)->assertDontSeeText('Preview PDF');
         $this->get($partinjauEntry)->assertOk()->assertSee('data-partinjau-initial-id="'.$id.'"', false)
@@ -743,6 +761,15 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseHas('sops', ['id' => $id, 'code' => 'KM_ICT_001', 'establish_by' => $director->name]);
         $this->get(route('pengelolaan.dalam-pengajuan', ['q' => 'KM_ICT_001', 'cards' => 1]))->assertOk()
             ->assertSeeText('Dokumen tidak ditemukan.')->assertDontSeeText('Alur Review Diperbarui');
+        $this->assertSame(
+            ['submitted', 'review_approved', 'review_edited', 'review_approved', 'review_approved', 'established'],
+            DB::table('admin_activities')->where('target_type', 'sop')->where('target_id', (string) $id)->orderBy('id')->pluck('action')->all()
+        );
+        $this->authenticateSuperAdmin();
+        $this->get(route('administrasi.aktivitas-admin', ['type' => 'sop']))->assertOk()
+            ->assertSeeText('Dokumen SOP')
+            ->assertSeeText('Alur Review Diperbarui')
+            ->assertSeeText('Ditetapkan');
         $this->get(route('sop.review.index', ['q' => 'KM_ICT_001', 'cards' => 1]))
             ->assertOk()->assertSeeText('Alur Review Diperbarui')->assertSeeText('Disetujui');
         $this->getJson($partinjau)->assertOk()->assertJsonPath('tracking.2.state', 'done')

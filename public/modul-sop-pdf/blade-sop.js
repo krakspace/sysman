@@ -2710,7 +2710,12 @@
       resetDocument();
       feedback(previewMessage, "Pilih dokumen dari daftar");
       feedback(saveFeedback, "");
-      feedback(reviewStatus, message || "Persetujuan disimpan.");
+      const statusMessage = message || "Persetujuan disimpan.";
+      if (document.dispatchEvent(new CustomEvent("sop:feedback", { detail: t(statusMessage), cancelable: true }))) {
+        feedback(reviewStatus, statusMessage);
+      } else if (reviewStatus) {
+        feedback(reviewStatus, "");
+      }
       search.elements.workspace?.remove();
       refreshCards();
     }
@@ -2850,7 +2855,12 @@
           throw new Error(validationError || result?.message || "Perubahan gagal disimpan.");
         }
         saved = true;
-        feedback(saveFeedback, result.message || "Perubahan disimpan.");
+        const savedMessage = result.message || "Perubahan disimpan.";
+        if (document.dispatchEvent(new CustomEvent("sop:feedback", { detail: t(savedMessage), cancelable: true }))) {
+          feedback(saveFeedback, savedMessage);
+        } else {
+          feedback(saveFeedback, "");
+        }
         loadDocument();
         refreshCards();
       } catch (error) {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\DraftBackup;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DraftBackup\SaveDraftBackupRequest;
 use App\Models\User;
+use App\Services\AdminActivity;
 use App\Services\Sop\AccountDrafts;
 use App\Services\Sop\SopQueries;
 use Illuminate\Database\Query\Builder;
@@ -65,8 +66,11 @@ class DraftBackupController extends Controller
         $user = $request->user();
         DB::transaction(function () use ($user, $key, $validated): void {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $draft = AccountDrafts::query($user)->where('draft_key', $key)->where('version', $validated['version'])->first(['title']);
             $deleted = AccountDrafts::query($user)->where('draft_key', $key)->where('version', $validated['version'])->delete();
             abort_unless($deleted, 409, __('Versi draf telah berubah.'));
+
+            AdminActivity::record($user, 'draft', $key, $draft?->title ?: $key, 'deleted');
         });
 
         return response()->json(['deleted' => true]);
@@ -86,10 +90,14 @@ class DraftBackupController extends Controller
             'updated_at' => now(),
         ];
         if ($version === 0) {
-            $saved = DB::table('draft_backups')->insertOrIgnore($values + [
+            $inserted = DB::table('draft_backups')->insertOrIgnore($values + [
                 'session_key' => $scope,
                 'draft_key' => $key,
             ]);
+            $saved = $inserted;
+            if ($inserted && $request->routeIs('account-drafts.save')) {
+                AdminActivity::record($request->user(), 'draft', $key, $validated['data']['title'] ?: $key, 'created');
+            }
         } else {
             $saved = (clone $drafts)->where('draft_key', $key)->where('version', $version)->update($values);
         }

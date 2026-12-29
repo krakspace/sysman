@@ -4,6 +4,7 @@
 
     const toggle = root.querySelector('[data-notification-toggle]');
     const badge = root.querySelector('[data-notification-badge]');
+    const headerCount = root.querySelector('[data-notification-header-count]');
     const status = root.querySelector('[data-notification-status]');
     const list = root.querySelector('[data-notification-list]');
     const pages = root.querySelector('[data-notification-pages]');
@@ -60,8 +61,13 @@
     }
 
     function setUnread(count) {
-        badge.textContent = count > 99 ? '99+' : count;
+        const display = count > 99 ? '99+' : count;
+        badge.textContent = display;
         badge.classList.toggle('d-none', count === 0);
+        if (headerCount) {
+            headerCount.textContent = display;
+            headerCount.classList.toggle('d-none', count === 0);
+        }
         toggle.setAttribute('aria-label', window.appText(count ? 'Notifikasi SOP, :count belum dibaca' : 'Notifikasi SOP', { count }));
     }
 
@@ -94,6 +100,8 @@
             }
             unread.classList.add('d-none');
             button.classList.add('d-none');
+            const row = button.closest('[data-unread]');
+            if (row) row.dataset.unread = 'false';
             item.read = true;
             setStatus('');
             return true;
@@ -128,6 +136,7 @@
             const mark = row.querySelector('[data-notification-read]');
             const close = row.querySelector('[data-notification-close]');
             const link = row.querySelector('[data-notification-document]');
+            row.dataset.unread = item.read ? 'false' : 'true';
             unread.classList.toggle('d-none', item.read);
             mark.classList.toggle('d-none', item.read);
             mark.setAttribute('aria-label', window.appText('Tandai sudah dibaca: :title', { title: item.title }));
@@ -181,6 +190,8 @@
             if (item.feedback) {
                 message = item.title;
                 toast.classList.add('sop-feedback-toast');
+                toast.querySelector('[data-toast-icon="info"]')?.setAttribute('hidden', '');
+                toast.querySelector('[data-toast-icon="success"]')?.removeAttribute('hidden');
                 toast.querySelector('[data-notification-title]').textContent = message;
                 toast.querySelector('[data-notification-description]').hidden = true;
             } else {
@@ -201,32 +212,7 @@
             };
             toast.querySelector('[data-notification-dismiss]').addEventListener('click', dismiss);
             const progress = toast.querySelector('[data-notification-progress]');
-            if (item.feedback) {
-                const duration = 5000;
-                toast.style.setProperty('--toast-duration', `${duration}ms`);
-                const closeWhenIdle = () => {
-                    if (!toast.isConnected) return;
-                    if (toast.matches(':hover')) {
-                        toast.addEventListener('mouseleave', () => window.setTimeout(closeWhenIdle, 500), { once: true });
-                    } else if (toast.contains(document.activeElement)) {
-                        toast.addEventListener('focusout', () => window.setTimeout(closeWhenIdle, 1000), { once: true });
-                    } else {
-                        dismiss();
-                    }
-                };
-                if (progress) {
-                    progress.addEventListener('animationend', closeWhenIdle, { once: true });
-                }
-                window.setTimeout(() => {
-                    if (!toast.isConnected) return;
-                    const animName = progress ? window.getComputedStyle(progress).animationName : 'none';
-                    if (animName === 'none' || !progress) {
-                        closeWhenIdle();
-                    } else if (!toast.matches(':hover') && !toast.contains(document.activeElement)) {
-                        closeWhenIdle();
-                    }
-                }, duration + 300);
-            } else if (progress) {
+            if (progress) {
                 progress.hidden = true;
             }
             toasts.append(toast);
@@ -288,11 +274,24 @@
         }
     }
 
+    function consumeFeedbackAlerts() {
+        document.querySelectorAll('[data-sop-feedback-toast]').forEach(alert => {
+            const message = alert.textContent.trim();
+            if (!message || alert.hidden) return;
+            alert.hidden = true;
+            pendingToasts.push({ feedback: true, title: message });
+        });
+        showPendingToasts();
+    }
+
     document.addEventListener('sop:feedback', event => {
         if (typeof event.detail !== 'string' || !event.detail.trim()) return;
         event.preventDefault();
         pendingToasts.push({ feedback: true, title: event.detail });
         showPendingToasts();
+    });
+    document.addEventListener('app:page-changed', () => {
+        window.requestAnimationFrame(consumeFeedbackAlerts);
     });
     toggle.addEventListener('shown.bs.dropdown', () => loadInbox());
     prev.addEventListener('click', () => loadInbox(previousPage, -1));
@@ -303,5 +302,6 @@
         else poll();
     }, true);
     window.setInterval(poll, 45000);
+    consumeFeedbackAlerts();
     poll();
 })();

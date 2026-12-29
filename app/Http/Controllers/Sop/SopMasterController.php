@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Sop;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsurePageAccess;
+use App\Services\AdminActivity;
 use App\Services\Sop\SopQueries;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -61,11 +62,47 @@ class SopMasterController extends Controller
         $data['sop_id'] ??= null;
 
         try {
-            if ($existing) {
-                DB::table($table)->where('id', $entry)->update($data);
-            } else {
-                DB::table($table)->insert($data);
-            }
+            DB::transaction(function () use ($request, $simsop, $table, $entry, $existing, $data): void {
+                $actor = $request->user('web');
+                if ($existing) {
+                    DB::table($table)->where('id', $entry)->update($data);
+                    if ($simsop) {
+                        AdminActivity::record(
+                            $actor,
+                            'master_list',
+                            (string) $existing->id,
+                            $data['title'],
+                            'updated',
+                            [
+                                'title' => $existing->title,
+                                'organization_id' => $existing->organization_id,
+                                'sop_id' => $existing->sop_id,
+                            ],
+                            [
+                                'title' => $data['title'],
+                                'organization_id' => $data['organization_id'],
+                                'sop_id' => $data['sop_id'],
+                            ],
+                        );
+                    }
+                } else {
+                    $entryId = DB::table($table)->insertGetId($data);
+                    if ($simsop) {
+                        AdminActivity::record(
+                            $actor,
+                            'master_list',
+                            (string) $entryId,
+                            $data['title'],
+                            'created',
+                            after: [
+                                'title' => $data['title'],
+                                'organization_id' => $data['organization_id'],
+                                'sop_id' => $data['sop_id'],
+                            ],
+                        );
+                    }
+                }
+            });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['title' => __('Judul acuan atau SOP terkait sudah digunakan.')])
                 ->errorBag($errorBag);
@@ -75,10 +112,30 @@ class SopMasterController extends Controller
             ->with('status', $existing ? 'Acuan SOP diperbarui.' : 'Acuan SOP ditambahkan.');
     }
 
-    public function destroy(int $entry): RedirectResponse
+    public function destroy(Request $request, int $entry): RedirectResponse
     {
-        $table = SopQueries::usesSimsop() ? 'simsop_master_entries' : 'sop_master_entries';
-        abort_unless(DB::table($table)->where('id', $entry)->delete(), 404);
+        $simsop = SopQueries::usesSimsop();
+        $table = $simsop ? 'simsop_master_entries' : 'sop_master_entries';
+        $existing = DB::table($table)->find($entry);
+        abort_unless($existing, 404);
+
+        DB::transaction(function () use ($request, $simsop, $table, $entry, $existing): void {
+            abort_unless(DB::table($table)->where('id', $entry)->delete(), 404);
+            if ($simsop) {
+                AdminActivity::record(
+                    $request->user('web'),
+                    'master_list',
+                    (string) $existing->id,
+                    $existing->title,
+                    'deleted',
+                    [
+                        'title' => $existing->title,
+                        'organization_id' => $existing->organization_id,
+                        'sop_id' => $existing->sop_id,
+                    ],
+                );
+            }
+        });
 
         return to_route(EnsurePageAccess::SOP_LIBRARY, ['tab' => 'master-list'])->with('status', 'Acuan SOP dihapus.');
     }

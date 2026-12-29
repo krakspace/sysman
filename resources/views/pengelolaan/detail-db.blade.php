@@ -4,7 +4,7 @@
     @include('partials.sop.assets')
     @include('partials.sop.errors')
     @if (session('review_status'))
-        <div class="alert alert-success" role="status">{{ __(session('review_status')) }}</div>
+        <div class="alert alert-success" data-sop-feedback-toast role="status">{{ __(session('review_status')) }}</div>
     @endif
     <div id="sop-module-root" class="card sop-module mb-3" data-page-mode="published-pdf"
         data-pdf-lib-url="{{ asset('modul-sop-pdf/assets/pdf-lib.min.js') }}"><div class="card-body">

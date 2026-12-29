@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class AdminActivity
 {
@@ -26,8 +27,14 @@ final class AdminActivity
         }
 
         DB::table('admin_activities')->insert([
-            'actor_id' => $actor->id, 'actor_name' => $actor->name, 'target_type' => $type, 'target_id' => $id,
-            'target_name' => $name, 'action' => $action, 'changes' => json_encode($changes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'created_at' => now(),
+            'actor_id' => $actor->id,
+            'actor_name' => Str::limit($actor->name, 255, ''),
+            'target_type' => $type,
+            'target_id' => Str::limit($id, 100, ''),
+            'target_name' => Str::limit($name, 255, ''),
+            'action' => $action,
+            'changes' => json_encode($changes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'created_at' => now(),
         ]);
     }
 }

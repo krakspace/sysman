@@ -77,15 +77,15 @@
                     </div>
                     @if ($hasVisibilityChange)
                         <p class="small text-break mb-0 mt-1">
-                            <strong>Visibilitas</strong>
-                            {{ $visibilityLabels[strtolower($visibility['before'])] ?? $visibility['before'] }}
+                            <strong>{{ __('Visibilitas') }}</strong>
+                            {{ __($visibilityLabels[strtolower($visibility['before'])] ?? $visibility['before']) }}
                             &rarr;
-                            {{ $visibilityLabels[strtolower($visibility['after'])] ?? $visibility['after'] }}
+                            {{ __($visibilityLabels[strtolower($visibility['after'])] ?? $visibility['after']) }}
                         </p>
                     @endif
                     @foreach (['added' => 'Ditambahkan', 'removed' => 'Dihapus'] as $change => $changeLabel)
                         @if (!empty($approverChanges[$change]))
-                            <p class="small fw-semibold mb-0 mt-1">{{ $changeLabel }}</p>
+                            <p class="small fw-semibold mb-0 mt-1">{{ __($changeLabel) }}</p>
                             <ul class="small mb-0">
                                 @foreach ($approverChanges[$change] as $approver)
                                     <li>{{ $approver['name'] }} @if (filled($approver['role'] ?? null)) ({{ $approver['role'] }}) @endif</li>
@@ -98,7 +98,7 @@
                     @endif
                     @if (! empty($changes['document_fields']))
                         <p class="small mb-0 mt-1"><strong>{{ __('Bagian diubah') }}</strong>
-                            {{ implode(', ', array_map(fn ($field) => $fieldLabels[$field] ?? $field, $changes['document_fields'])) }}
+                            {{ implode(', ', array_map(fn ($field) => __($fieldLabels[$field] ?? $field), $changes['document_fields'])) }}
                         </p>
                     @endif
                     @if ($event['action'] === 'unit_invitation_approved' && isset($changes['organization_id']))
@@ -107,9 +107,9 @@
                     @if ($event['action'] === 'unit_access_changed')
                         @foreach (['private_unit_ids' => 'Akses privat', 'invited_unit_ids' => 'Undangan'] as $field => $label)
                             @if (($changes['before'][$field] ?? []) !== ($changes['after'][$field] ?? []))
-                                <p class="small mb-0 mt-1"><strong>{{ $label }}</strong>
-                                    {{ implode(', ', $changes['before'][$field]) ?: 'Kosong' }}
-                                    &rarr; {{ implode(', ', $changes['after'][$field]) ?: 'Kosong' }}
+                                <p class="small mb-0 mt-1"><strong>{{ __($label) }}</strong>
+                                    {{ implode(', ', $changes['before'][$field]) ?: __('Kosong') }}
+                                    &rarr; {{ implode(', ', $changes['after'][$field]) ?: __('Kosong') }}
                                 </p>
                             @endif
                         @endforeach

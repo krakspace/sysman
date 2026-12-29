@@ -60,7 +60,19 @@ class SopUploadTest extends TestCase
             'target_name' => 'SOP Penggunaan Alat',
             'action' => 'uploaded',
         ]);
-        $activity = DB::table('admin_activities')->where('target_id', $upload->id)->sole();
+        $this->assertDatabaseHas('admin_activities', [
+            'actor_id' => $user->id,
+            'target_type' => 'sop_upload',
+            'target_id' => $upload->id,
+            'action' => 'previewed',
+        ]);
+        $this->assertDatabaseHas('admin_activities', [
+            'actor_id' => $user->id,
+            'target_type' => 'sop_upload',
+            'target_id' => $upload->id,
+            'action' => 'downloaded',
+        ]);
+        $activity = DB::table('admin_activities')->where('target_id', $upload->id)->where('action', 'uploaded')->sole();
         $changes = json_decode($activity->changes, true);
         $this->assertSame('Prosedur Alat.pdf', $changes['original_name']['after'] ?? null);
         $this->assertSame(strlen($pdf), $changes['size_bytes']['after'] ?? null);
@@ -72,6 +84,8 @@ class SopUploadTest extends TestCase
             ->assertSeeText('SOP Penggunaan Alat')
             ->assertSeeText('Unggah SOP')
             ->assertSeeText('Diunggah')
+            ->assertSeeText('Dipratinjau')
+            ->assertSeeText('Diunduh')
             ->assertSeeText('Prosedur Alat.pdf');
     }
 

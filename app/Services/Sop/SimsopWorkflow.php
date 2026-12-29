@@ -6,6 +6,7 @@ use App\Http\Controllers\User\UserImpersonationController;
 use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
+use App\Services\AdminActivity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -193,11 +194,13 @@ final class SimsopWorkflow
                 if ($document->workflow_status === 'DRAFT') {
                     $this->record($document, $actor, 'revision_submitted', 'submitted', [$reviewers[0]], $audit + ['stage' => 'drafter']);
                     $this->markActorNotificationsRead($actor, $id);
+                    AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'submitted');
 
                     return 'Revisi diajukan untuk pemeriksaan Reviewer.';
                 }
                 $this->record($document, $actor, 'resubmitted', 'resubmit', [$reviewers[0]], $audit + ['stage' => 'drafter']);
                 $this->markActorNotificationsRead($actor, $id);
+                AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'resubmitted');
 
                 return 'Revisi diajukan kembali untuk pemeriksaan Reviewer.';
             }
@@ -225,6 +228,10 @@ final class SimsopWorkflow
                 $notice = $stage === 'reviewer' ? 'return' : 'return_establishment';
                 $this->record($document, $actor, 'returned', $notice, [$drafter?->id], $audit + ['drafter_id' => $drafter?->id], $input['note']);
                 $this->markActorNotificationsRead($actor, $id);
+                AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'returned', after: [
+                    'stage' => $stage,
+                    'note' => Str::limit($input['note'], 255, ''),
+                ]);
 
                 return $drafter ? 'SOP dikembalikan ke Drafter beserta catatan revisi.' : 'SOP dikembalikan. Penugasan Drafter belum tersedia.';
             }
@@ -239,6 +246,7 @@ final class SimsopWorkflow
                     'lock_version' => DB::raw('lock_version + 1')]);
                 $this->record($document, $actor, 'review_approved', 'initial', [$document->created_by, $next ?? ($turn['establishers'][0] ?? null)], $audit);
                 $this->markActorNotificationsRead($actor, $id);
+                AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'review_approved');
 
                 return $next === null ? 'Semua Reviewer telah menyetujui. SOP menunggu penetapan.' : 'Paraf dicatat. SOP diteruskan ke Reviewer berikutnya.';
             }
@@ -247,6 +255,7 @@ final class SimsopWorkflow
                 $state->increment('lock_version');
                 $this->record($document, $actor, 'establishment_approved', 'establishment_approved', [$document->created_by, $next], $audit);
                 $this->markActorNotificationsRead($actor, $id);
+                AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'approved');
 
                 return 'Persetujuan dicatat. SOP diteruskan ke Establisher berikutnya.';
             }
@@ -283,6 +292,9 @@ final class SimsopWorkflow
                 'effective_date' => $now->copy()->setTimezone('Asia/Jakarta')->toDateString(), 'lock_version' => DB::raw('lock_version + 1')]);
             $this->record($document, $actor, 'establishment_approved', 'established', [$document->created_by], $audit);
             $this->markActorNotificationsRead($actor, $id);
+            AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'established', after: [
+                'number' => $number,
+            ]);
 
             return 'SOP berhasil ditetapkan dan sudah berlaku di Pustaka SOP.';
         }, 3);
@@ -411,6 +423,11 @@ final class SimsopWorkflow
         $this->record($document, $actor, 'approvers_changed', 'approvers_changed', [$recipient], [
             'reviewer_ids' => $reviewers, 'establisher_ids' => $establishers,
         ]);
+        $approverNames = User::query()->whereIn('id', [...$reviewers, ...$establishers])->pluck('name', 'id');
+        AdminActivity::record($actor, 'sop', (string) $document->id, $document->title ?? 'SOP tanpa judul', 'approvers_changed', after: [
+            'reviewers' => array_values(array_map(fn (string $id): string => $approverNames->get($id, $id), $reviewers)),
+            'establishers' => array_values(array_map(fn (string $id): string => $approverNames->get($id, $id), $establishers)),
+        ]);
 
         return 'Penugasan SOP berhasil dilengkapi.';
     }
@@ -461,10 +478,16 @@ final class SimsopWorkflow
         $audit['content'] = array_intersect_key($updated, array_flip($contentFields));
         if ($this->canEditRevision($document)) {
             $this->record($document, $actor, 'review_edited', 'review_edited', [], $audit);
+            AdminActivity::record($actor, 'sop', (string) $document->id, $updated['title'] ?: ($document->title ?? 'SOP tanpa judul'), 'review_edited', after: [
+                'fields' => $changed,
+            ]);
 
             return 'Perubahan revisi disimpan. Buka revisi kembali untuk mengajukannya.';
         }
         $this->record($document, $actor, 'review_edited', 'review_edited', [$document->created_by, $firstReviewer], $audit);
+        AdminActivity::record($actor, 'sop', (string) $document->id, $updated['title'] ?: ($document->title ?? 'SOP tanpa judul'), 'review_edited', after: [
+            'fields' => $changed,
+        ]);
 
         return 'Perubahan disimpan. Pemeriksaan dilanjutkan dari Reviewer pertama.';
     }

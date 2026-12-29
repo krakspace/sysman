@@ -43,7 +43,7 @@
                             </td>
                         @endif
                         <th scope="row"><span class="app-truncated-text" data-truncated-text>{{ $entry->title }}</span></th>
-                        <td><span class="app-truncated-text" data-truncated-text>{{ $entry->organization_id !== '' ? (config('organizations')[$entry->organization_id] ?? $entry->organization_id) : '—' }}</span></td>
+                        <td><span class="app-truncated-text" data-truncated-text>{{ $entry->organization_id !== '' ? (\App\Services\Sop\SopQueries::organizationNames()[$entry->organization_id] ?? $entry->organization_id) : '—' }}</span></td>
                         <td>{{ $entry->number ?: '—' }}</td>
                         <td><x-status-badge :status="$entry->availability" /></td>
                     </tr>
@@ -97,7 +97,7 @@
 
 @if ($canManageEntries)
     <datalist id="master-organization-options">
-        @foreach (config('organizations', []) as $code => $name)
+        @foreach (\App\Services\Sop\SopQueries::organizationNames() as $code => $name)
             <option value="{{ $code }}" label="{{ $name }}"></option>
         @endforeach
     </datalist>

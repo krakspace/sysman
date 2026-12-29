@@ -1,4 +1,27 @@
 (() => {
+  function enhanceSelect(select) {
+    const jquery = window.jQuery;
+    if (!jquery?.fn?.select2 || select.classList.contains("select2-hidden-accessible")) return;
+    jquery(select).select2({
+      width: "100%",
+      closeOnSelect: false,
+      placeholder: select.dataset.placeholder || "",
+      dropdownParent: select.closest("dialog") || document.body,
+      language: window.__locale ?? "id",
+      templateResult: item => (item.disabled ? null : item.text)
+    }).on("change.sopUnitSelect", () => {
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  function destroySelects(root) {
+    const jquery = window.jQuery;
+    if (!jquery?.fn?.select2) return;
+    root.querySelectorAll("select[data-unit-select].select2-hidden-accessible").forEach(select => {
+      jquery(select).off(".sopUnitSelect").select2("destroy");
+    });
+  }
+
   function sync(form, ownerId) {
     const fields = form.querySelector("[data-unit-fields]");
     if (!fields) return;
@@ -18,14 +41,30 @@
 
     fields.querySelectorAll("[data-unit-selection]").forEach(group => {
       let hasOptions = false;
-      group.querySelectorAll("[data-unit-option]").forEach(label => {
-        const box = label.querySelector("input");
-        const isOwner = box.value === fields.dataset.ownerId;
-        label.hidden = box.disabled = isOwner;
-        if (isOwner) box.checked = false;
-        else hasOptions = true;
-      });
+      const select = group.querySelector("select[data-unit-select]");
+      if (select) {
+        enhanceSelect(select);
+        for (const option of select.options) {
+          const isOwner = option.value === fields.dataset.ownerId;
+          option.disabled = isOwner;
+          if (isOwner) option.selected = false;
+          else hasOptions = true;
+        }
+        if (window.jQuery?.fn?.select2 && select.classList.contains("select2-hidden-accessible")) {
+          window.jQuery(select).trigger("change.select2");
+        }
+      } else {
+        group.querySelectorAll("[data-unit-option]").forEach(label => {
+          const box = label.querySelector("input");
+          const isOwner = box.value === fields.dataset.ownerId;
+          label.hidden = box.disabled = isOwner;
+          if (isOwner) box.checked = false;
+          else hasOptions = true;
+        });
+      }
       group.querySelector("[data-unit-options-empty]").hidden = hasOptions;
+      const optionsList = group.querySelector("[data-unit-options-list]");
+      if (optionsList) optionsList.hidden = !hasOptions;
     });
   }
 
@@ -34,9 +73,16 @@
     privateVisibility.checked = settings ? settings.visibility === "Private" : privateVisibility.defaultChecked;
     form.querySelectorAll("[data-unit-selection]").forEach(group => {
       const selected = settings?.[group.dataset.unitSelection];
-      group.querySelectorAll('input[type="checkbox"]').forEach(box => {
-        box.checked = selected ? selected.includes(box.value) : box.defaultChecked;
-      });
+      const select = group.querySelector("select[data-unit-select]");
+      if (select) {
+        for (const option of select.options) {
+          option.selected = selected ? selected.includes(option.value) : option.defaultSelected;
+        }
+      } else {
+        group.querySelectorAll('input[type="checkbox"]').forEach(box => {
+          box.checked = selected ? selected.includes(box.value) : box.defaultChecked;
+        });
+      }
     });
     sync(form, ownerId);
   }
@@ -44,9 +90,16 @@
   function read(form) {
     const settings = { visibility: form.elements.visibility.value };
     form.querySelectorAll("[data-unit-selection]").forEach(group => {
-      settings[group.dataset.unitSelection] = [...group.querySelectorAll('input[type="checkbox"]:checked')]
-        .filter(box => !box.disabled)
-        .map(box => box.value);
+      const select = group.querySelector("select[data-unit-select]");
+      if (select) {
+        settings[group.dataset.unitSelection] = [...select.selectedOptions]
+          .filter(option => !option.disabled)
+          .map(option => option.value);
+      } else {
+        settings[group.dataset.unitSelection] = [...group.querySelectorAll('input[type="checkbox"]:checked')]
+          .filter(box => !box.disabled)
+          .map(box => box.value);
+      }
     });
     return settings;
   }
@@ -104,6 +157,7 @@
 
   function mount(root) {
     root.querySelectorAll("[data-approval-group]").forEach(updateApprovers);
+    root.querySelectorAll("select[data-unit-select]").forEach(enhanceSelect);
   }
 
   if (document.readyState === "loading") {
@@ -111,7 +165,10 @@
   } else {
     mount(document);
   }
-  document.addEventListener("app:page-changed", () => mount(document));
+  document.addEventListener("app:page-changed", () => {
+    destroySelects(document);
+    mount(document);
+  });
 
-  window.SopUnitAccess = { sync, restore, read, mount };
+  window.SopUnitAccess = { sync, restore, read, mount, destroySelects };
 })();

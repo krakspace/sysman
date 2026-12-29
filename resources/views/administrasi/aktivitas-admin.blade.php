@@ -11,9 +11,66 @@
 
 @section('content')
     @php
-        $types = ['user' => __('Pengguna'), 'role' => __('Peran'), 'permission' => __('Izin'), 'session' => __('Sesi'), 'sop_upload' => __('Unggah SOP')];
-        $actions = ['created' => __('Ditambahkan'), 'updated' => __('Diperbarui'), 'deleted' => __('Dihapus'), 'uploaded' => __('Diunggah'), 'login' => __('Masuk'), 'logout' => __('Keluar'), 'impersonation_start' => __('Masuk sebagai'), 'impersonation_end' => __('Selesai masuk sebagai')];
-        $labels = ['name' => __('Nama'), 'username' => __('Username'), 'email' => __('Email'), 'employee_code' => __('NIK'), 'phone_number' => __('Nomor telepon'), 'organization_id' => __('ID organisasi'), 'organization_code' => __('Kode organisasi'), 'job_title' => __('Jabatan'), 'is_active' => __('Status'), 'roles' => __('Peran'), 'permissions' => __('Izin'), 'password_changed' => __('Password diperbarui'), 'original_name' => __('Nama berkas'), 'size_bytes' => __('Ukuran berkas')];
+        $types = [
+            'user' => __('Pengguna'),
+            'role' => __('Peran'),
+            'permission' => __('Izin'),
+            'session' => __('Sesi'),
+            'sop_upload' => __('Unggah SOP'),
+            'master_list' => __('Master List'),
+            'sop' => __('Dokumen SOP'),
+            'draft' => __('Draf SOP'),
+        ];
+        $actions = [
+            'created' => __('Ditambahkan'),
+            'updated' => __('Diperbarui'),
+            'deleted' => __('Dihapus'),
+            'uploaded' => __('Diunggah'),
+            'previewed' => __('Dipratinjau'),
+            'downloaded' => __('Diunduh'),
+            'submitted' => __('Diajukan'),
+            'resubmitted' => __('Diajukan kembali'),
+            'review_edited' => __('Diubah saat review'),
+            'review_approved' => __('Diparaf'),
+            'approved' => __('Disetujui'),
+            'established' => __('Ditetapkan'),
+            'returned' => __('Dikembalikan'),
+            'revision_started' => __('Revisi dimulai'),
+            'approvers_changed' => __('Penugasan diubah'),
+            'deactivated' => __('Dinonaktifkan'),
+            'revision_requested' => __('Diminta revisi'),
+            'login' => __('Masuk'),
+            'logout' => __('Keluar'),
+            'impersonation_start' => __('Masuk sebagai'),
+            'impersonation_end' => __('Selesai masuk sebagai'),
+        ];
+        $labels = [
+            'name' => __('Nama'),
+            'username' => __('Username'),
+            'email' => __('Email'),
+            'employee_code' => __('NIK'),
+            'phone_number' => __('Nomor telepon'),
+            'organization_id' => __('ID organisasi'),
+            'organization_code' => __('Kode organisasi'),
+            'organization' => __('Organisasi'),
+            'job_title' => __('Jabatan'),
+            'is_active' => __('Status'),
+            'roles' => __('Peran'),
+            'permissions' => __('Izin'),
+            'password_changed' => __('Password diperbarui'),
+            'original_name' => __('Nama berkas'),
+            'size_bytes' => __('Ukuran berkas'),
+            'title' => __('Judul'),
+            'sop_id' => __('ID SOP'),
+            'visibility' => __('Visibilitas'),
+            'number' => __('Nomor SOP'),
+            'revision' => __('Revisi'),
+            'stage' => __('Tahap'),
+            'note' => __('Catatan'),
+            'fields' => __('Bagian diubah'),
+            'reviewers' => __('Reviewer'),
+            'establishers' => __('Establisher'),
+        ];
         $display = fn ($value, ?string $field = null) => match (true) {
             is_bool($value) => $value ? __('Ya') : __('Tidak'),
             is_array($value) => implode(', ', $value) ?: '—',
@@ -55,7 +112,7 @@
                         <td><span class="app-truncated-text" data-truncated-text>{{ $activity->actor_name }}</span></td>
                         <td>{{ $types[$activity->target_type] ?? $activity->target_type }}</td>
                         <td><span class="app-truncated-text" data-truncated-text>{{ $activity->target_name }}</span></td>
-                        <td><x-status-badge :tone="$activity->action === 'deleted' ? 'danger' : 'neutral'">{{ $actions[$activity->action] ?? $activity->action }}</x-status-badge></td>
+                        <td><x-status-badge :tone="in_array($activity->action, ['deleted', 'deactivated'], true) ? 'danger' : 'neutral'">{{ $actions[$activity->action] ?? $activity->action }}</x-status-badge></td>
                         <td>
                             @if (empty($changes))
                                 <span class="text-secondary">—</span>

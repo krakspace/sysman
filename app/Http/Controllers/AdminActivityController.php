@@ -10,7 +10,7 @@ class AdminActivityController extends Controller
 {
     public function __invoke(Request $request): View
     {
-        $filters = $request->validate(['q' => 'nullable|string|max:180', 'type' => 'nullable|in:user,role,permission,session,sop_upload']);
+        $filters = $request->validate(['q' => 'nullable|string|max:180', 'type' => 'nullable|in:user,role,permission,session,sop_upload,master_list,sop,draft']);
         $search = $filters['q'] ?? '';
         $type = $filters['type'] ?? '';
         $activities = DB::table('admin_activities')

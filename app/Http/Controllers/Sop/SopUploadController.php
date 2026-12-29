@@ -115,11 +115,19 @@ class SopUploadController extends Controller
 
     public function preview(Request $request, string $upload): StreamedResponse
     {
-        [$stream, $name] = $this->openUploadStream(
+        [$stream, $name, $record] = $this->openUploadStream(
             $request,
             $upload,
             'Could not preview a SOP from RustFS.',
             'Berkas SOP tidak dapat ditampilkan. Coba lagi.',
+        );
+        AdminActivity::record(
+            $request->user('web'),
+            'sop_upload',
+            $record->id,
+            $record->title,
+            'previewed',
+            after: ['original_name' => $record->original_name],
         );
 
         return response()->stream(function () use ($stream): void {
@@ -140,11 +148,19 @@ class SopUploadController extends Controller
 
     public function download(Request $request, string $upload): StreamedResponse
     {
-        [$stream, $name] = $this->openUploadStream(
+        [$stream, $name, $record] = $this->openUploadStream(
             $request,
             $upload,
             'Could not download a SOP from RustFS.',
             'Berkas SOP tidak dapat diunduh. Coba lagi.',
+        );
+        AdminActivity::record(
+            $request->user('web'),
+            'sop_upload',
+            $record->id,
+            $record->title,
+            'downloaded',
+            after: ['original_name' => $record->original_name],
         );
 
         return response()->streamDownload(function () use ($stream): void {
@@ -161,7 +177,7 @@ class SopUploadController extends Controller
     }
 
     /**
-     * @return array{0: resource, 1: string}
+     * @return array{0: resource, 1: string, 2: object}
      */
     private function openUploadStream(Request $request, string $upload, string $logMessage, string $failureMessage): array
     {
@@ -178,7 +194,7 @@ class SopUploadController extends Controller
         abort_unless(is_resource($stream), 503, __($failureMessage));
         $name = Str::slug(pathinfo($record->original_name, PATHINFO_FILENAME)) ?: 'sop';
 
-        return [$stream, $name];
+        return [$stream, $name, $record];
     }
 
     private function uploadsFor(Request $request): Builder

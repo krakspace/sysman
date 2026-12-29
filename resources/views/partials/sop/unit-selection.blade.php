@@ -1,23 +1,31 @@
-@php($selected = array_map('strval', array_filter((array) $selected, 'is_scalar')))
+@php
+    $selected = array_map('strval', array_filter((array) $selected, 'is_scalar'));
+    $hasVisibleOptions = (bool) array_diff_key($options, [$ownerId => true]);
+    $selectId = $prefix.'-'.$field;
+@endphp
 
 <fieldset class="mb-3" data-unit-selection="{{ $field }}"
     @if ($field === 'private_unit_ids') data-private-units @endif
     aria-describedby="{{ $prefix }}-{{ $field }}-help"
     @if ($hidden) hidden disabled @endif>
-    <legend class="h4">{{ __($label) }}</legend>
+    <legend class="form-label mb-1">{{ __($label) }}</legend>
     <p class="form-hint mb-2" id="{{ $prefix }}-{{ $field }}-help">{{ $help }}</p>
     <input type="hidden" name="{{ $field }}_present" value="1">
-    @foreach ($options as $id => $name)
-        @php($isOwner = (string) $id === $ownerId)
-        <div data-unit-option @if ($isOwner) hidden @endif>
-            <label class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" name="{{ $field }}[]" value="{{ $id }}"
-                    @checked(! $isOwner && in_array((string) $id, $selected, true)) @disabled($isOwner)>
-                <span class="form-check-label">{{ $name }}</span>
-            </label>
-        </div>
-    @endforeach
-    <p class="text-secondary mb-0" data-unit-options-empty @if (array_diff_key($options, [$ownerId => true])) hidden @endif>
+    <div class="sop-unit-select-wrap" data-unit-options-list @if (! $hasVisibleOptions) hidden @endif>
+        <select class="form-select" id="{{ $selectId }}" name="{{ $field }}[]" multiple
+            data-unit-select
+            data-placeholder="{{ __('Pilih unit…') }}"
+            aria-label="{{ __($label) }}"
+            aria-describedby="{{ $prefix }}-{{ $field }}-help">
+            @foreach ($options as $id => $name)
+                @php($isOwner = (string) $id === $ownerId)
+                <option value="{{ $id }}" data-unit-option
+                    @selected(! $isOwner && in_array((string) $id, $selected, true))
+                    @disabled($isOwner)>{{ $name }}</option>
+            @endforeach
+        </select>
+    </div>
+    <p class="text-secondary mb-0" data-unit-options-empty @if ($hasVisibleOptions) hidden @endif>
         {{ __('Tidak ada unit tambahan yang dapat dipilih.') }}
     </p>
 </fieldset>
