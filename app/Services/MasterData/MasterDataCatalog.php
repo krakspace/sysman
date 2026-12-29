@@ -2,30 +2,57 @@
 
 namespace App\Services\MasterData;
 
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Request;
+use Throwable;
+use WeakMap;
 
 final class MasterDataCatalog
 {
-    public const ORGANIZATIONS_CACHE_KEY = 'master_data.organizations.v1';
-
-    private const CACHE_TTL_HOURS = 24;
+    /** @var WeakMap<Request, array<string, string>>|null */
+    private static ?WeakMap $requestMemo = null;
 
     public function __construct(private MasterDataClient $client) {}
 
     /**
+     * Fetch active organization names live from Master-Data-v2.
+     * Memoized in memory only for the lifetime of a single routed HTTP request.
+     *
      * @return array<string, string>
      */
     public static function organizationNames(): array
     {
-        $cached = Cache::get(self::ORGANIZATIONS_CACHE_KEY);
+        $catalog = app(self::class);
+        if (! $catalog->client->isConfigured()) {
+            return [];
+        }
 
-        return is_array($cached) ? $cached : [];
+        $request = app()->bound('request') ? app('request') : null;
+        $useRequestMemo = $request instanceof Request && $request->route() !== null;
+
+        if ($useRequestMemo) {
+            self::$requestMemo ??= new WeakMap;
+            if (isset(self::$requestMemo[$request])) {
+                return self::$requestMemo[$request];
+            }
+        }
+
+        try {
+            $names = $catalog->fetchOrganizations();
+        } catch (Throwable) {
+            $names = [];
+        }
+
+        if ($useRequestMemo) {
+            self::$requestMemo[$request] = $names;
+        }
+
+        return $names;
     }
 
     /**
      * @return array<string, string>
      */
-    public function syncOrganizations(): array
+    public function fetchOrganizations(): array
     {
         $records = $this->client->all('organizations', ['active' => 1]);
         $names = [];
@@ -39,13 +66,15 @@ final class MasterDataCatalog
         }
 
         ksort($names);
-        Cache::put(self::ORGANIZATIONS_CACHE_KEY, $names, now()->addHours(self::CACHE_TTL_HOURS));
 
         return $names;
     }
 
-    public function clearCache(): void
+    /**
+     * @return array<string, string>
+     */
+    public function syncOrganizations(): array
     {
-        Cache::forget(self::ORGANIZATIONS_CACHE_KEY);
+        return $this->fetchOrganizations();
     }
 }

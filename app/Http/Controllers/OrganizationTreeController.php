@@ -20,7 +20,7 @@ class OrganizationTreeController extends Controller
         try {
             $tree = $client->getOrganizationTree($request->boolean('refresh'));
 
-            return response()->json($tree);
+            return response()->json($tree)->header('Cache-Control', 'private, no-store');
         } catch (MasterDataException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),
@@ -33,7 +33,7 @@ class OrganizationTreeController extends Controller
         try {
             $payload = $client->getOrganizationPositions($organizationId, $request->boolean('refresh'));
 
-            return response()->json($payload);
+            return response()->json($payload)->header('Cache-Control', 'private, no-store');
         } catch (MasterDataException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),

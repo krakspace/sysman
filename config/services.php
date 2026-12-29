@@ -40,7 +40,6 @@ return [
         'client_id' => env('MASTER_V2_CLIENT_ID', env('MASTER_DATA_CLIENT_ID', env('client_id'))),
         'client_secret' => env('MASTER_V2_CLIENT_SECRET', env('MASTER_DATA_CLIENT_SECRET', env('client_secret'))),
         'timeout' => (int) env('MASTER_V2_TIMEOUT', env('MASTER_DATA_TIMEOUT', 15)),
-        'cache_ttl' => (int) env('MASTER_V2_CACHE_TTL', 300),
         'ssl_verify' => filter_var(env('MASTER_V2_SSL_VERIFY', env('MASTER_DATA_SSL_VERIFY', true)), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
     ],
 

@@ -48,7 +48,7 @@ class SopWorkspaceTest extends TestCase
             ->assertSee(asset('modul-sop-pdf/blade-sop.js'), false);
 
         $document = HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
-        $this->assertNotNull($document->querySelector('#submissionForm select[name="reviewers"][multiple][required][data-limit="3"]'));
+        $this->assertNotNull($document->querySelector('#submissionForm select[name="reviewers"][multiple][required][data-limit="10"]'));
         $this->assertNotNull($document->querySelector('#submissionForm select[name="establishers"][multiple][required][data-limit="1"]'));
         $this->assertNotNull($document->querySelector('#submissionForm input[name="visibility"][type="hidden"][value="Public"]'));
         $this->assertNotNull($document->querySelector('#submissionForm input[data-private-visibility][type="checkbox"]:not([checked])'));

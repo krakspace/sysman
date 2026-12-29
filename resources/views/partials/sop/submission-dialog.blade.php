@@ -29,7 +29,7 @@
             @include('partials.sop.visibility', ['visibility' => 'Public'])
             @include('partials.sop.unit-fields', ['unitAccess' => $unitAccess ?? [], 'prefix' => 'submission', 'visibility' => 'Public'])
             @foreach ([
-                'reviewers' => ['Reviewer', $reviewers, 3, 'Urutan tag menentukan giliran pemeriksaan.'],
+                'reviewers' => ['Reviewer', $reviewers, 10, 'Terisi otomatis dari atasan berjenjang (jabatan vacant dilewati). Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.'],
                 'establishers' => ['Establisher', $establishers, ($usesSimsop ?? true) ? 1 : 2, ($usesSimsop ?? true) ? 'Otomatis Direktur RS (turunan Direktur RS) atau Direktur PT.' : ''],
             ] as $field => [$role, $people, $limit, $help])
                 <div @class(['position-relative', 'mb-3' => ! $loop->last])>

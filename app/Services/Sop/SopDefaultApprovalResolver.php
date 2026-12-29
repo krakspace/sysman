@@ -9,15 +9,16 @@ use Illuminate\Support\Collection;
 
 class SopDefaultApprovalResolver
 {
-    private const MAX_REVIEWERS = 3;
+    private const MAX_REVIEWERS = 10;
 
     private const MAX_HOPS = 12;
 
     public function __construct(private readonly MasterDataClient $client) {}
 
     /**
-     * Resolve default hierarchical Reviewers (up to 3, bottom-up) and Establisher (max 1:
-     * Direktur RS for RS-branch positions, Direktur PT otherwise) from Master-Data-v2.
+     * Resolve default hierarchical Reviewers (up to 10, bottom-up, skipping vacant positions)
+     * and Establisher (max 1: Direktur RS for RS-branch positions, Direktur PT otherwise)
+     * from Master-Data-v2.
      *
      * @param  Collection<int, array<string, mixed>>  $eligibleReviewers
      * @param  Collection<int, array<string, mixed>>  $eligibleEstablishers
@@ -41,6 +42,7 @@ class SopDefaultApprovalResolver
                 'reviewer_ids' => [],
                 'establisher_ids' => [],
                 'steps' => [],
+                'skipped_vacant' => [],
                 'all_units' => [],
             ];
         }
@@ -144,6 +146,7 @@ class SopDefaultApprovalResolver
         $branch = 'pt';
         $establisherPos = $ptDirectorPos;
         $reviewerPositions = [];
+        $skippedVacant = [];
 
         if ($startPosition !== null) {
             $visited = [];
@@ -152,8 +155,8 @@ class SopDefaultApprovalResolver
 
             if ($this->isHospitalDirectorPosition($startPosition)) {
                 // Unit Rumah Sakit itself reports upward to SEVP Operational -> Direktur PT.
-                $currentId = $startPosition['parent_id'] ?? null;
                 $visited[(int) $startPosition['id']] = true;
+                $currentId = $this->resolveParentPositionId($startPosition, $positionsById, $orgsById, $positionsByOrg, $visited);
             } elseif ($this->isCompanyDirectorPosition($startPosition)) {
                 $currentId = null;
                 $branch = 'pt';
@@ -162,7 +165,7 @@ class SopDefaultApprovalResolver
                 $currentId = (int) $startPosition['id'];
             } else {
                 $visited[(int) $startPosition['id']] = true;
-                $currentId = $startPosition['parent_id'] ?? null;
+                $currentId = $this->resolveParentPositionId($startPosition, $positionsById, $orgsById, $positionsByOrg, $visited);
             }
 
             while ($currentId !== null && isset($positionsById[(int) $currentId]) && $hops < self::MAX_HOPS) {
@@ -186,12 +189,22 @@ class SopDefaultApprovalResolver
                     break;
                 }
 
-                if (! isset($seenPosIds[$curId])) {
+                if ($this->isPositionVacant($curId, $holdersByPosition)) {
+                    $skippedVacant[] = [
+                        'position_id' => $curId,
+                        'position_name' => (string) ($current['name'] ?? ''),
+                        'level_name' => $current['level_name'] ?? null,
+                        'organization_id' => (int) ($current['organization_id'] ?? 0),
+                        'organization_code' => (string) ($current['organization_code'] ?? ''),
+                        'organization_name' => (string) ($current['organization_name'] ?? ''),
+                        'reason' => 'vacant',
+                    ];
+                } elseif (! isset($seenPosIds[$curId])) {
                     $seenPosIds[$curId] = true;
                     $reviewerPositions[] = $current;
                 }
 
-                $currentId = $current['parent_id'] ?? null;
+                $currentId = $this->resolveParentPositionId($current, $positionsById, $orgsById, $positionsByOrg, $visited);
             }
         }
 
@@ -237,8 +250,65 @@ class SopDefaultApprovalResolver
             'reviewer_ids' => $reviewerIds,
             'establisher_ids' => $establisherIds,
             'steps' => $steps,
+            'skipped_vacant' => $skippedVacant,
             'all_units' => $allUnits,
         ];
+    }
+
+    /**
+     * @param  array<int, list<array<string, mixed>>>  $holdersByPosition
+     */
+    private function isPositionVacant(int $positionId, array $holdersByPosition): bool
+    {
+        return empty($holdersByPosition[$positionId]);
+    }
+
+    /**
+     * Resolve the next upward position ID, preferring explicit position.parent_id
+     * and falling back to the highest-ranked position in ancestor organizations.
+     *
+     * @param  array<string, mixed>  $position
+     * @param  array<int, array<string, mixed>>  $positionsById
+     * @param  array<int, array<string, mixed>>  $orgsById
+     * @param  array<int, list<array<string, mixed>>>  $positionsByOrg
+     * @param  array<int, bool>  $visitedPosIds
+     */
+    private function resolveParentPositionId(
+        array $position,
+        array $positionsById,
+        array $orgsById,
+        array $positionsByOrg,
+        array $visitedPosIds,
+    ): ?int {
+        $parentPosId = $position['parent_id'] ?? null;
+        if ($parentPosId !== null && is_numeric($parentPosId)) {
+            $candidateId = (int) $parentPosId;
+            if (isset($positionsById[$candidateId]) && ! isset($visitedPosIds[$candidateId])) {
+                return $candidateId;
+            }
+        }
+
+        $orgId = (int) ($position['organization_id'] ?? 0);
+        if ($orgId <= 0 || ! isset($orgsById[$orgId])) {
+            return null;
+        }
+
+        $visitedOrgs = [$orgId => true];
+        $parentOrgId = $orgsById[$orgId]['parent_id'] ?? null;
+        while ($parentOrgId !== null && isset($orgsById[(int) $parentOrgId]) && ! isset($visitedOrgs[(int) $parentOrgId])) {
+            $pOrgId = (int) $parentOrgId;
+            $visitedOrgs[$pOrgId] = true;
+            $head = $positionsByOrg[$pOrgId][0] ?? null;
+            if ($head !== null) {
+                $headId = (int) $head['id'];
+                if (! isset($visitedPosIds[$headId])) {
+                    return $headId;
+                }
+            }
+            $parentOrgId = $orgsById[$pOrgId]['parent_id'] ?? null;
+        }
+
+        return null;
     }
 
     /**
@@ -246,9 +316,19 @@ class SopDefaultApprovalResolver
      */
     private function isHospitalDirectorPosition(array $position): bool
     {
-        return (int) ($position['id'] ?? 0) === 103
-            || trim((string) ($position['code'] ?? '')) === '1021000000'
-            || strcasecmp(trim((string) ($position['name'] ?? '')), 'Direktur Rumah Sakit') === 0;
+        $name = trim((string) ($position['name'] ?? ''));
+        $orgName = trim((string) ($position['organization_name'] ?? ''));
+
+        if ($name === '' || stripos($name, 'Vice') !== false || stripos($name, 'Wakil') !== false) {
+            return false;
+        }
+
+        if (strcasecmp($name, 'Direktur Rumah Sakit') === 0) {
+            return true;
+        }
+
+        return stripos($name, 'Direktur') !== false
+            && (stripos($name, 'Rumah Sakit') !== false || strcasecmp($orgName, 'Rumah Sakit') === 0);
     }
 
     /**
@@ -256,13 +336,19 @@ class SopDefaultApprovalResolver
      */
     private function isCompanyDirectorPosition(array $position): bool
     {
-        if ((int) ($position['id'] ?? 0) === 1) {
+        if ($this->isHospitalDirectorPosition($position) || ($position['parent_id'] ?? null) !== null) {
+            return false;
+        }
+
+        if ((int) ($position['level_sort'] ?? 0) === 1) {
             return true;
         }
 
-        return ($position['parent_id'] ?? null) === null
-            && (int) ($position['level_sort'] ?? 0) === 1
-            && stripos((string) ($position['name'] ?? ''), 'Direktur') !== false;
+        $name = trim((string) ($position['name'] ?? ''));
+
+        return stripos($name, 'Direktur') !== false
+            && stripos($name, 'Vice') === false
+            && stripos($name, 'Wakil') === false;
     }
 
     /**
@@ -332,8 +418,9 @@ class SopDefaultApprovalResolver
         $posId = (int) $position['id'];
         $holders = $holdersByPosition[$posId] ?? [];
         $primaryHolder = $holders[0] ?? null;
+        $vacant = $holders === [];
 
-        $matchedUser = $this->matchEligibleUser($position, $holders, $eligibleUsers, $usedUserIds);
+        $matchedUser = $vacant ? null : $this->matchEligibleUser($position, $holders, $eligibleUsers, $usedUserIds);
 
         return [
             'type' => $type,
@@ -347,6 +434,7 @@ class SopDefaultApprovalResolver
             'holder_code' => $primaryHolder['employee_code'] ?? null,
             'matched_user_id' => $matchedUser['id'] ?? null,
             'matched_user_name' => $matchedUser['name'] ?? null,
+            'vacant' => $vacant,
         ];
     }
 
@@ -363,6 +451,10 @@ class SopDefaultApprovalResolver
         Collection $eligibleUsers,
         array $usedUserIds,
     ): ?array {
+        if ($holders === []) {
+            return null;
+        }
+
         $candidates = $eligibleUsers
             ->reject(fn (array $user): bool => isset($usedUserIds[$user['id']]))
             ->values();
