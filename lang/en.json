@@ -962,5 +962,10 @@
     "Reviewer :num": "Reviewer :num",
     "Establisher": "Establisher",
     ":pos belum terhubung ke akun lokal dengan izin yang sesuai": ":pos is not yet linked to a local account with matching permission",
-    ":count posisi pada jalur otomatis belum memiliki akun lokal aktif yang cocok. Lengkapi pilihan secara manual bila diperlukan.": ":count position(s) in the automatic route do not have a matching active local account yet. Complete selections manually if needed."
+    ":count posisi pada jalur otomatis belum memiliki akun lokal aktif yang cocok. Lengkapi pilihan secara manual bila diperlukan.": ":count position(s) in the automatic route do not have a matching active local account yet. Complete selections manually if needed.",
+    "Draf dan catatan revisi akan dikembalikan ke Reviewer.": "The draft and revision notes will be returned to the Reviewer.",
+    "Yakin ingin mengembalikan SOP ke Reviewer?": "Are you sure you want to return the SOP to the Reviewer?",
+    "Catatan revisi dikirim ke Reviewer.": "The revision notes will be sent to the Reviewer.",
+    "Kembalikan ke Reviewer": "Return to Reviewer",
+    "SOP dikembalikan ke Reviewer beserta catatan revisi.": "The SOP has been returned to the Reviewer with revision notes."
 }

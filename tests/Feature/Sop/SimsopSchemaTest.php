@@ -809,20 +809,33 @@ class SimsopSchemaTest extends TestCase
         $event = DB::table('sop_activities')->where('sop_id', $id)->max('id');
         $this->actingAs($establisher)->get(route('pengelolaan.dalam-pengajuan'))->assertOk()
             ->assertSee('data-partinjau-details="'.route('sop.submissions.workspace', ['version' => $id, 'panel' => 'return']).'"', false);
+        $this->get(route('sop.submissions.workspace', ['version' => $id, 'panel' => 'return']))->assertOk()
+            ->assertSeeText('Kembalikan ke Reviewer');
         $this->postJson($decision, ['action' => 'return', 'event_id' => $event, 'note' => 'Lengkapi prosedurnya.'])->assertOk();
-        $returned = DB::table('sop_activities')->where('sop_id', $id)->where('action', 'returned')->first();
-        $notification = ['event_id' => (string) $returned->id, 'sop_id' => $id, 'action' => 'return_establishment'];
-        $this->assertDatabaseHas('sop_notifications', $notification + ['recipient_id' => $drafter->id]);
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'IN_REVIEW']);
+        $returnedByEstablisher = DB::table('sop_activities')->where('sop_id', $id)->where('action', 'returned')->latest('id')->first();
+        $notification = ['event_id' => (string) $returnedByEstablisher->id, 'sop_id' => $id, 'action' => 'return_establishment'];
+        $this->assertDatabaseHas('sop_notifications', $notification + ['recipient_id' => $reviewer->id]);
+        $this->assertDatabaseMissing('sop_notifications', $notification + ['recipient_id' => $drafter->id]);
         $this->assertDatabaseMissing('sop_notifications', $notification + ['recipient_id' => $admin->id]);
 
         $tracking = route('sop.submissions.workspace', ['version' => $id, 'partinjau' => 1]);
-        $this->getJson($tracking)->assertOk()->assertJsonPath('tracking.1.state', 'done')
-            ->assertJsonPath('tracking.2.label', 'Perlu revisi')->assertJsonPath('tracking.2.state', 'needs-revision');
+        $this->actingAs($reviewer)->getJson($tracking)->assertOk()->assertJsonPath('tracking.1.label', 'Ditinjau')
+            ->assertJsonPath('tracking.1.state', 'current')->assertJsonPath('tracking.2.state', 'pending');
+        $this->get(route('sop.submissions.workspace', $id))->assertOk()
+            ->assertSeeText('Catatan revisi dari Establisher')
+            ->assertSeeText('Lengkapi prosedurnya.');
+
+        // Reviewer chooses not to edit themselves and returns with notes to the Drafter.
+        $this->postJson($decision, ['action' => 'return', 'event_id' => $returnedByEstablisher->id, 'note' => 'Perinci langkah prosedur sesuai catatan Establisher.'])->assertOk();
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'NEEDS_REVISION']);
+        $returnedByReviewer = DB::table('sop_activities')->where('sop_id', $id)->where('action', 'returned')->latest('id')->first();
+        $this->assertDatabaseHas('sop_notifications', ['event_id' => (string) $returnedByReviewer->id, 'sop_id' => $id, 'action' => 'return', 'recipient_id' => $drafter->id]);
 
         $this->actingAs($drafter)->get(route('pengelolaan.draf-sop'))->assertOk()
-            ->assertSeeText('Lengkapi prosedurnya.')->assertSeeText('Buka revisi');
+            ->assertSeeText('Perinci langkah prosedur sesuai catatan Establisher.')->assertSeeText('Buka revisi');
         $this->get(route('sop.submissions.workspace', $id))->assertOk()->assertSeeText('Ajukan ulang');
-        $input = ['action' => 'resubmit', 'event_id' => $returned->id, 'visibility' => 'Private', 'related_units' => ['Laboratorium'],
+        $input = ['action' => 'resubmit', 'event_id' => $returnedByReviewer->id, 'visibility' => 'Private', 'related_units' => ['Laboratorium'],
             'fields' => ['title' => 'SOP Penugasan', 'procedure' => 'Langkah pemeriksaan diperinci.']];
         $this->actingAs($admin)->postJson($decision, $input)->assertForbidden();
         $this->actingAs($drafter)->postJson($decision, $input)->assertOk();
@@ -831,6 +844,21 @@ class SimsopSchemaTest extends TestCase
             ->assertJsonPath('tracking.1.state', 'current')->assertJsonPath('tracking.2.state', 'pending');
         $this->actingAs($reviewer)->getJson(route('sop.submissions.preview', $id))->assertOk()->assertJsonCount(0, 'approvals')
             ->assertJsonPath('procedure.ops.0.insert', "Langkah pemeriksaan diperinci.\n")->assertJsonPath('approval.stage', 'reviewer');
+
+        // Reviewer approves, Establisher returns again, and this time Reviewer edits directly ("Ubah Sendiri? = Ya").
+        $this->actingAs($reviewer)->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect();
+        $eventBeforeSecondReturn = DB::table('sop_activities')->where('sop_id', $id)->max('id');
+        $this->actingAs($establisher)->postJson($decision, ['action' => 'return', 'event_id' => $eventBeforeSecondReturn, 'note' => 'Rapikan judul SOP.'])->assertOk();
+        $secondReturn = DB::table('sop_activities')->where('sop_id', $id)->where('action', 'returned')->latest('id')->first();
+        $this->actingAs($reviewer)->postJson($decision, [
+            'action' => 'edit', 'event_id' => $secondReturn->id, 'visibility' => 'Private', 'related_units' => ['Laboratorium'],
+            'fields' => ['title' => 'SOP Penugasan Final', 'procedure' => 'Langkah pemeriksaan diperinci.'],
+        ])->assertOk();
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'IN_REVIEW']);
+        $this->actingAs($reviewer)->post($decision, [...$this->previewApproval((string) $id), 'action' => 'initial'])->assertRedirect();
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'WAITING_ESTABLISHMENT']);
+        $this->actingAs($establisher)->post($decision, $this->previewApproval((string) $id))->assertRedirect();
+        $this->assertDatabaseHas('sop_workflow_states', ['sop_id' => $id, 'workflow_status' => 'ESTABLISHED', 'document_status' => 'ACTIVE']);
     }
 
     public function test_drafter_can_revise_a_published_sop_and_the_old_version_is_archived_only_at_publication(): void

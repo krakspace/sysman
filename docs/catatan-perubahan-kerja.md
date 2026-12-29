@@ -117,3 +117,20 @@ Dokumen ini mencatat seluruh perubahan yang dikerjakan pada branch `dev`, besert
   - `database/migrations/2026_12_28_084733_create_establisher_settings_table.php`
 - **Verifikasi:**
   - `php artisan migrate --no-interaction` berhasil membuat tabel `establisher_settings` di PostgreSQL lokal.
+
+---
+
+## 29 Desember 2026
+
+### 7. Penyesuaian Alur Pengembalian Establisher ke Reviewer (Flowchart Terbaru `GitSop KM`)
+- **Tujuan:** Menyelaraskan alur pengembalian (revisi) dari **Establisher** agar sesuai dengan flowchart terbaru `GitSop KM`: ketika Establisher memilih `Approve? = Tidak` dan memberikan catatan revisi, dokumen dikembalikan terlebih dahulu ke **Reviewer** (bukan langsung ke Drafter), sehingga Reviewer dapat membaca catatan Establisher lalu memilih **Ubah Sendiri (`Ya`)** atau mengembalikannya ke **Drafter (`Tidak`)**.
+- **Mekanisme:**
+  - Di `SimsopWorkflow::decide()`: saat `$stage === 'establisher'` dan `$decision === 'return'` (selama daftar Reviewer tersedia), status dikembalikan ke `IN_REVIEW`, paraf sebelumnya otomatis ter-reset (karena `returned` termasuk `APPROVAL_RESET_ACTIONS`), dan notifikasi `return_establishment` dikirim ke Reviewer pertama.
+  - Di `SimsopWorkflow::workspace()` & `review-workspace.blade.php`: menampilkan banner **Catatan revisi dari Establisher** pada tab edit milik Reviewer saat `workflow_status === 'IN_REVIEW'` (dan otomatis hilang setelah Reviewer mengedit atau Drafter mengajukan ulang).
+  - Di `return-form.blade.php` & `lang/en.json`: menyesuaikan teks & konfirmasi form pengembalian menjadi **Kembalikan ke Reviewer** khusus saat dibuka oleh Establisher, sementara Reviewer tetap **Kembalikan ke Drafter**.
+- **File terkait:**
+  - `app/Services/Sop/SimsopWorkflow.php`
+  - `resources/views/pengelolaan/review-workspace.blade.php`
+  - `resources/views/partials/sop/review/return-form.blade.php`
+  - `lang/en.json`
+  - `tests/Feature/Sop/SimsopSchemaTest.php`

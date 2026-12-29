@@ -39,7 +39,7 @@
     @unless ($progressOnly)
     <section id="workspace-panel-edit" @class(['tab-pane', 'active' => $selectedTab === 'edit'])
         role="tabpanel" aria-labelledby="workspace-tab-edit" tabindex="0">
-        @if ($revision && in_array($document->workflow_status, ['NEEDS_REVISION', 'DRAFT'], true) && filled($revision->note))
+        @if ($revision && filled($revision->note) && (in_array($document->workflow_status, ['NEEDS_REVISION', 'DRAFT'], true) || ($document->workflow_status === 'IN_REVIEW' && $revision->action === 'return_establishment')))
             @php
                 $revisionRole = $revision->action === 'return_establishment' ? 'Establisher' : 'Reviewer';
                 $revisionActor = $revision->actor_name ?? null;

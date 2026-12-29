@@ -5,11 +5,26 @@ namespace Tests;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\LoginCaptcha;
+use App\Services\MasterData\MasterDataCatalog;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Cache;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::put(MasterDataCatalog::ORGANIZATIONS_CACHE_KEY, [
+            'ICT' => 'Information & Communication Technologies',
+            'HC' => 'Human Capital',
+            'QA' => 'Quality Assurance',
+            'PM' => 'Project Management',
+            'PMO' => 'Project Management Office',
+        ]);
+    }
+
     /** @return array{email: string, password: string, captcha_id: string, captcha: string} */
     protected function loginPayloadWithCaptchaStub(string $email, string $password): array
     {

@@ -85,6 +85,10 @@ final class SimsopWorkflow
             && $this->drafters->isAssigned($request->user('web'), $document->id);
         $returned = $events->where('action', 'returned')->last()
             ?? $events->where('action', 'revision_started')->filter(fn (stdClass $event): bool => filled($event->note))->last();
+        $latestResubmitOrEdit = $events->whereIn('action', ['resubmitted', 'review_edited'])->last();
+        if ($returned !== null && $document->workflow_status === 'IN_REVIEW' && $latestResubmitOrEdit !== null && $latestResubmitOrEdit->id > $returned->id) {
+            $returned = null;
+        }
         $revision = $returned === null ? null : (object) [
             'version_id' => $document->id, 'actor_id' => $returned->actor_id, 'actor_name' => $returned->actor_name, 'note' => $returned->note,
             'action' => $returned->action === 'revision_started'
@@ -223,6 +227,27 @@ final class SimsopWorkflow
             }
 
             if ($decision === 'return') {
+                if ($stage === 'establisher' && $turn['reviewers'] !== []) {
+                    $firstReviewer = $turn['reviewers'][0];
+                    $state->update(['workflow_status' => 'IN_REVIEW', 'lock_version' => DB::raw('lock_version + 1')]);
+                    $this->record(
+                        $document,
+                        $actor,
+                        'returned',
+                        'return_establishment',
+                        [$firstReviewer],
+                        $audit + ['target' => 'reviewer', 'reviewer_id' => $firstReviewer],
+                        $input['note'],
+                    );
+                    $this->markActorNotificationsRead($actor, $id);
+                    AdminActivity::record($actor, 'sop', (string) $id, $document->title ?? 'SOP tanpa judul', 'returned', after: [
+                        'stage' => $stage,
+                        'note' => Str::limit($input['note'], 255, ''),
+                    ]);
+
+                    return 'SOP dikembalikan ke Reviewer beserta catatan revisi.';
+                }
+
                 $drafter = $this->drafters->forReturn($document);
                 $state->update(['workflow_status' => 'NEEDS_REVISION', 'lock_version' => DB::raw('lock_version + 1')]);
                 $notice = $stage === 'reviewer' ? 'return' : 'return_establishment';
