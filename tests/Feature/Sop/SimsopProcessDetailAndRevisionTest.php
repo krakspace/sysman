@@ -231,6 +231,7 @@ class SimsopProcessDetailAndRevisionTest extends TestCase
         ]);
         DB::purge('sqlite');
         $this->artisan('migrate', ['--database' => 'sqlite'])->assertSuccessful();
+        $this->fakeMasterDataOrganizations();
 
         $this->travelTo(Carbon::parse('2026-12-10 02:00:00 UTC'));
 

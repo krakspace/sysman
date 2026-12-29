@@ -6,11 +6,10 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use App\Services\MasterData\MasterDataCatalog;
 use Dom\HTMLDocument;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -92,13 +91,26 @@ class SimsopSchemaTest extends TestCase
         $this->assertDatabaseCount('sops', 0);
     }
 
-    public function test_draft_form_reads_the_organization_catalog_from_master_data_cache(): void
+    public function test_draft_form_reads_the_organization_catalog_live_from_master_data_api(): void
     {
         $this->migrateNewSchema();
         $this->authenticateSuperAdmin();
-        Cache::put(MasterDataCatalog::ORGANIZATIONS_CACHE_KEY, [
-            '1000' => 'Direktorat Utama',
-            'ICT' => 'Teknologi Informasi',
+        config()->set('services.master_data', [
+            'base_url' => 'https://master.example.test/api/v1/master-data',
+            'client_id' => 'test-client-id',
+            'client_secret' => 'test-client-secret',
+            'timeout' => 10,
+            'ssl_verify' => true,
+        ]);
+        Http::fake([
+            'master.example.test/api/v1/master-data/organizations*' => Http::response([
+                'success' => true,
+                'data' => [
+                    ['id' => 1, 'code' => '1000', 'name' => 'Direktorat Utama'],
+                    ['id' => 2, 'code' => 'ICT', 'name' => 'Teknologi Informasi'],
+                ],
+                'meta' => ['current_page' => 1, 'per_page' => 100, 'total' => 2, 'last_page' => 1],
+            ]),
         ]);
 
         $this->get(route('pengelolaan.draf-sop'))->assertOk()->assertViewHas('organizations', [
@@ -406,6 +418,7 @@ class SimsopSchemaTest extends TestCase
     public function test_simsop_requires_both_approver_roles_and_submits_browser_drafts_once(): void
     {
         $this->migrateNewSchema();
+        $this->fakeMasterDataOrganizations();
 
         $this->authenticateSuperAdmin();
         $reviewer = User::factory()->create(['is_active' => true, 'organization_id' => 'HC']);
@@ -526,6 +539,7 @@ class SimsopSchemaTest extends TestCase
     public function test_submission_trims_document_edges_and_preserves_procedure_formatting(bool $encoded): void
     {
         $this->migrateNewSchema();
+        $this->fakeMasterDataOrganizations();
         $this->authenticateSuperAdmin();
         [$reviewer, $establisher] = User::factory()->count(2)->create(['is_active' => true])->all();
         foreach (['Reviewer' => [$reviewer, EnsurePageAccess::SOP_REVIEW], 'Establisher' => [$establisher, EnsurePageAccess::SOP_ESTABLISH]] as $name => [$user, $page]) {
@@ -611,6 +625,7 @@ class SimsopSchemaTest extends TestCase
     public function test_simsop_reviews_in_order_and_only_the_establisher_can_publish(): void
     {
         $this->migrateNewSchema();
+        $this->fakeMasterDataOrganizations();
         $this->authenticateSuperAdmin();
         $first = User::factory()->create(['name' => 'Pemeriksa Pertama', 'is_active' => true]);
         $second = User::factory()->create(['name' => 'Pemeriksa Kedua', 'is_active' => true]);
@@ -782,6 +797,7 @@ class SimsopSchemaTest extends TestCase
     public function test_establisher_returns_admin_submission_to_the_assigned_drafter_who_can_resubmit(): void
     {
         $this->migrateNewSchema();
+        $this->fakeMasterDataOrganizations();
         $this->authenticateSuperAdmin();
         $admin = auth()->user();
         $drafter = User::factory()->create(['is_active' => true]);
@@ -864,6 +880,7 @@ class SimsopSchemaTest extends TestCase
     public function test_drafter_can_revise_a_published_sop_and_the_old_version_is_archived_only_at_publication(): void
     {
         $this->migrateNewSchema();
+        $this->fakeMasterDataOrganizations();
         $this->travelTo(Carbon::parse('2026-12-08 19:10:00 UTC'));
         $drafter = User::factory()->create(['is_active' => true, 'organization_id' => 'ICT']);
         $otherDrafter = User::factory()->create(['is_active' => true, 'organization_id' => 'ICT']);

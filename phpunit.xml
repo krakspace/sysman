@@ -32,5 +32,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="MASTER_DATA_CLIENT_ID" value=""/>
+        <env name="MASTER_DATA_CLIENT_SECRET" value=""/>
+        <env name="MASTER_V2_CLIENT_ID" value=""/>
+        <env name="MASTER_V2_CLIENT_SECRET" value=""/>
+        <env name="client_id" value=""/>
+        <env name="client_secret" value=""/>
     </php>
 </phpunit>

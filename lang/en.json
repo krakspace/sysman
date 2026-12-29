@@ -967,5 +967,12 @@
     "Yakin ingin mengembalikan SOP ke Reviewer?": "Are you sure you want to return the SOP to the Reviewer?",
     "Catatan revisi dikirim ke Reviewer.": "The revision notes will be sent to the Reviewer.",
     "Kembalikan ke Reviewer": "Return to Reviewer",
-    "SOP dikembalikan ke Reviewer beserta catatan revisi.": "The SOP has been returned to the Reviewer with revision notes."
+    "SOP dikembalikan ke Reviewer beserta catatan revisi.": "The SOP has been returned to the Reviewer with revision notes.",
+    "Terisi otomatis dari atasan berjenjang (jabatan vacant dilewati). Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.": "Auto-filled from tiered superiors (vacant positions skipped). You can manually add, remove, or reorder Reviewers.",
+    "Dilewati (vacant):": "Skipped (vacant):",
+    ":pos sedang kosong (vacant)": ":pos is currently vacant",
+    "Seluruh jabatan atasan pada jalur otomatis sedang kosong (vacant). Pilih minimal satu Reviewer secara manual.": "All superior positions in the automatic route are currently vacant. Select at least one Reviewer manually.",
+    "Jabatan Establisher pada jalur otomatis sedang kosong (vacant). Pilih Establisher secara manual.": "The Establisher position in the automatic route is currently vacant. Select an Establisher manually.",
+    "Unit dengan jabatan kosong (vacant) dilewati otomatis. Anda dapat menambah atau mengubah Reviewer secara manual di bawah.": "Units with vacant manager positions are skipped automatically. You can manually add or change Reviewers below.",
+    "Rute terisi otomatis dari struktur organisasi. Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.": "Route is auto-filled from the organization structure. You can manually add, remove, or reorder Reviewers."
 }

@@ -34,6 +34,7 @@ class SopNumberingControllerTest extends TestCase
 
     public function test_unit_without_a_number_previews_its_first_number(): void
     {
+        $this->fakeMasterDataOrganizations();
         $this->authenticateSuperAdmin();
 
         $this->withSession(['locale' => 'id'])->get(route('administrasi.aturan-penomoran', ['unit' => 'QA']))

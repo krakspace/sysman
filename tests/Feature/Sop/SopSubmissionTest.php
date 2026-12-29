@@ -190,6 +190,7 @@ class SopSubmissionTest extends LegacySopTestCase
 
     public function test_organizations_see_their_own_private_and_all_published_public_sops(): void
     {
+        $this->fakeMasterDataOrganizations();
         $ict = $this->member('Akun ICT', 'pengelolaan.draf-sop', EnsurePageAccess::SOP_LIBRARY);
         $hc = $this->member('Akun HC', 'pengelolaan.draf-sop', EnsurePageAccess::SOP_LIBRARY);
         $ict->update(['organization_id' => 'ICT']);

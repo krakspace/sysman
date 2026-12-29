@@ -5,23 +5,44 @@ namespace Tests;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\LoginCaptcha;
-use App\Services\MasterData\MasterDataCatalog;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
-    protected function setUp(): void
+    /** @param array<string, string>|null $organizations */
+    protected function fakeMasterDataOrganizations(?array $organizations = null): void
     {
-        parent::setUp();
-
-        Cache::put(MasterDataCatalog::ORGANIZATIONS_CACHE_KEY, [
+        $catalog = $organizations ?? [
             'ICT' => 'Information & Communication Technologies',
             'HC' => 'Human Capital',
+            'HRD' => 'Human Resources Development',
             'QA' => 'Quality Assurance',
             'PM' => 'Project Management',
             'PMO' => 'Project Management Office',
+        ];
+
+        $records = [];
+        $id = 1;
+        foreach ($catalog as $code => $name) {
+            $records[] = ['id' => $id++, 'code' => $code, 'name' => $name, 'active' => true];
+        }
+
+        config()->set('services.master_data', [
+            'base_url' => 'https://master.example.test/api/v1/master-data',
+            'client_id' => 'test-client-id',
+            'client_secret' => 'test-client-secret',
+            'timeout' => 10,
+            'ssl_verify' => true,
+        ]);
+
+        Http::fake([
+            'master.example.test/api/v1/master-data/organizations*' => Http::response([
+                'success' => true,
+                'data' => $records,
+                'meta' => ['current_page' => 1, 'per_page' => 100, 'total' => count($records), 'last_page' => 1],
+            ]),
         ]);
     }
 

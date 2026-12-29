@@ -191,6 +191,7 @@ class SopVersionWorkflowTest extends LegacySopTestCase
 
     public function test_returned_sop_is_available_to_its_drafter_when_their_profile_has_no_unit(): void
     {
+        $this->fakeMasterDataOrganizations();
         Event::fake([SopActivityRecorded::class]);
         $drafter = $this->member(null, 'pengelolaan.draf-sop');
         $unrelated = $this->member(null, 'pengelolaan.draf-sop');
