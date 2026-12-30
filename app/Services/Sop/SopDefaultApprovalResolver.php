@@ -5,7 +5,10 @@ namespace App\Services\Sop;
 use App\Models\User;
 use App\Services\MasterData\MasterDataClient;
 use App\Services\MasterData\MasterDataException;
+use App\Services\MasterData\MasterDataUserProvisioner;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SopDefaultApprovalResolver
 {
@@ -38,9 +41,12 @@ class SopDefaultApprovalResolver
                 'reason' => $exception->getMessage(),
                 'branch' => null,
                 'branch_label' => null,
+                'establisher_source' => null,
                 'organization' => null,
                 'reviewer_ids' => [],
                 'establisher_ids' => [],
+                'auto_reviewers' => [],
+                'auto_establishers' => [],
                 'steps' => [],
                 'skipped_vacant' => [],
                 'all_units' => [],
@@ -77,10 +83,10 @@ class SopDefaultApprovalResolver
                 $positionsByOrg[$orgId][] = $position;
             }
 
-            if ($rsDirectorPos === null && $this->isHospitalDirectorPosition($position)) {
+            if ($rsDirectorPos === null && self::isHospitalDirectorPosition($position)) {
                 $rsDirectorPos = $position;
             }
-            if ($ptDirectorPos === null && $this->isCompanyDirectorPosition($position)) {
+            if ($ptDirectorPos === null && self::isCompanyDirectorPosition($position)) {
                 $ptDirectorPos = $position;
             }
         }
@@ -145,6 +151,12 @@ class SopDefaultApprovalResolver
 
         $branch = 'pt';
         $establisherPos = $ptDirectorPos;
+        $establisherSource = 'hierarchy';
+        $customEstablisherPos = $this->resolveEstablisherFromSettings($matchedOrg, $orgsById, $positionsById);
+        if ($customEstablisherPos !== null) {
+            $establisherPos = $customEstablisherPos;
+            $establisherSource = 'settings';
+        }
         $reviewerPositions = [];
         $skippedVacant = [];
 
@@ -153,14 +165,18 @@ class SopDefaultApprovalResolver
             $seenPosIds = [];
             $hops = 0;
 
-            if ($this->isHospitalDirectorPosition($startPosition)) {
+            if ($customEstablisherPos !== null && (int) $startPosition['id'] === (int) $customEstablisherPos['id']) {
+                $currentId = null;
+            } elseif (self::isHospitalDirectorPosition($startPosition)) {
                 // Unit Rumah Sakit itself reports upward to SEVP Operational -> Direktur PT.
                 $visited[(int) $startPosition['id']] = true;
                 $currentId = $this->resolveParentPositionId($startPosition, $positionsById, $orgsById, $positionsByOrg, $visited);
-            } elseif ($this->isCompanyDirectorPosition($startPosition)) {
+            } elseif (self::isCompanyDirectorPosition($startPosition)) {
                 $currentId = null;
                 $branch = 'pt';
-                $establisherPos = $startPosition;
+                if ($customEstablisherPos === null) {
+                    $establisherPos = $startPosition;
+                }
             } elseif ($startIsOrgHeadFromAncestor) {
                 $currentId = (int) $startPosition['id'];
             } else {
@@ -177,16 +193,30 @@ class SopDefaultApprovalResolver
                 $hops++;
                 $current = $positionsById[$curId];
 
-                if ($this->isHospitalDirectorPosition($current)) {
-                    $branch = 'rs';
-                    $establisherPos = $current;
+                if ($customEstablisherPos !== null && $curId === (int) $customEstablisherPos['id']) {
                     break;
                 }
 
-                if ($this->isCompanyDirectorPosition($current)) {
-                    $branch = 'pt';
-                    $establisherPos = $current;
+                if (self::isHospitalDirectorPosition($current)) {
+                    $branch = 'rs';
+                    if ($customEstablisherPos === null) {
+                        $establisherPos = $current;
+                    }
                     break;
+                }
+
+                if (self::isCompanyDirectorPosition($current)) {
+                    $branch = 'pt';
+                    if ($customEstablisherPos === null) {
+                        $establisherPos = $current;
+                    }
+                    break;
+                }
+
+                if (! MasterDataUserProvisioner::isReviewerEligiblePosition($current)) {
+                    $currentId = $this->resolveParentPositionId($current, $positionsById, $orgsById, $positionsByOrg, $visited);
+
+                    continue;
                 }
 
                 if ($this->isPositionVacant($curId, $holdersByPosition)) {
@@ -213,8 +243,10 @@ class SopDefaultApprovalResolver
         }
 
         $usedUserIds = [];
+        $usedExternalKeys = [];
         $steps = [];
         $reviewerIds = [];
+        $autoReviewers = [];
 
         foreach ($reviewerPositions as $pos) {
             $step = $this->buildStep('reviewer', $pos, $holdersByPosition, $eligibleReviewers, $usedUserIds);
@@ -223,25 +255,36 @@ class SopDefaultApprovalResolver
                 $reviewerIds[] = $step['matched_user_id'];
                 $usedUserIds[$step['matched_user_id']] = true;
             }
+            if ($step['option_value'] !== null && ! isset($usedExternalKeys[$step['option_value']]) && count($autoReviewers) < self::MAX_REVIEWERS) {
+                $usedExternalKeys[$step['option_value']] = true;
+                $autoReviewers[] = $this->stepOption($step);
+            }
         }
 
         $establisherIds = [];
+        $autoEstablishers = [];
         if ($establisherPos !== null) {
             $step = $this->buildStep('establisher', $establisherPos, $holdersByPosition, $eligibleEstablishers, $usedUserIds);
             $steps[] = $step;
             if ($step['matched_user_id'] !== null) {
                 $establisherIds[] = $step['matched_user_id'];
             }
+            if ($step['option_value'] !== null && ! isset($usedExternalKeys[$step['option_value']])) {
+                $autoEstablishers[] = $this->stepOption($step);
+            }
         }
 
-        $branchLabel = $branch === 'rs'
-            ? __('Turunan Direktur RS (Establisher: Direktur Rumah Sakit)')
-            : __('Non-Turunan Direktur RS (Establisher: Direktur PT)');
+        $branchLabel = $establisherSource === 'settings' && $establisherPos !== null
+            ? __('Establisher dari Pengaturan (:pos)', ['pos' => (string) ($establisherPos['name'] ?? '')])
+            : ($branch === 'rs'
+                ? __('Turunan Direktur RS (Establisher: Direktur Rumah Sakit)')
+                : __('Non-Turunan Direktur RS (Establisher: Direktur PT)'));
 
         return [
             'available' => true,
             'branch' => $branch,
             'branch_label' => $branchLabel,
+            'establisher_source' => $establisherSource,
             'organization' => $matchedOrg === null ? null : [
                 'id' => (int) $matchedOrg['id'],
                 'code' => (string) ($matchedOrg['code'] ?? ''),
@@ -249,6 +292,8 @@ class SopDefaultApprovalResolver
             ],
             'reviewer_ids' => $reviewerIds,
             'establisher_ids' => $establisherIds,
+            'auto_reviewers' => $autoReviewers,
+            'auto_establishers' => $autoEstablishers,
             'steps' => $steps,
             'skipped_vacant' => $skippedVacant,
             'all_units' => $allUnits,
@@ -314,7 +359,7 @@ class SopDefaultApprovalResolver
     /**
      * @param  array<string, mixed>  $position
      */
-    private function isHospitalDirectorPosition(array $position): bool
+    public static function isHospitalDirectorPosition(array $position): bool
     {
         $name = trim((string) ($position['name'] ?? ''));
         $orgName = trim((string) ($position['organization_name'] ?? ''));
@@ -334,9 +379,9 @@ class SopDefaultApprovalResolver
     /**
      * @param  array<string, mixed>  $position
      */
-    private function isCompanyDirectorPosition(array $position): bool
+    public static function isCompanyDirectorPosition(array $position): bool
     {
-        if ($this->isHospitalDirectorPosition($position) || ($position['parent_id'] ?? null) !== null) {
+        if (self::isHospitalDirectorPosition($position) || ($position['parent_id'] ?? null) !== null) {
             return false;
         }
 
@@ -421,21 +466,115 @@ class SopDefaultApprovalResolver
         $vacant = $holders === [];
 
         $matchedUser = $vacant ? null : $this->matchEligibleUser($position, $holders, $eligibleUsers, $usedUserIds);
+        $holderName = $primaryHolder['employee_name'] ?? null;
+        $holderCode = $primaryHolder['employee_code'] ?? null;
+        $positionName = (string) ($position['name'] ?? '');
+        $orgCode = (string) ($position['organization_code'] ?? '');
+        $orgName = (string) ($position['organization_name'] ?? '');
+        $optionValue = $matchedUser['id']
+            ?? ($vacant ? null : MasterDataUserProvisioner::externalKey($holderCode));
+        $optionLabel = $matchedUser !== null
+            ? trim($matchedUser['name'].(filled($matchedUser['organization_id'] ?? null) ? ' · '.$matchedUser['organization_id'] : ''))
+            : ($optionValue !== null
+                ? trim(($holderName ?: $holderCode).' · '.$positionName.($orgName !== '' ? ' ('.$orgName.')' : ''))
+                : null);
 
         return [
             'type' => $type,
             'position_id' => $posId,
-            'position_name' => (string) ($position['name'] ?? ''),
+            'position_name' => $positionName,
             'level_name' => $position['level_name'] ?? null,
             'organization_id' => (int) ($position['organization_id'] ?? 0),
-            'organization_code' => (string) ($position['organization_code'] ?? ''),
-            'organization_name' => (string) ($position['organization_name'] ?? ''),
-            'holder_name' => $primaryHolder['employee_name'] ?? null,
-            'holder_code' => $primaryHolder['employee_code'] ?? null,
+            'organization_code' => $orgCode,
+            'organization_name' => $orgName,
+            'holder_name' => $holderName,
+            'holder_code' => $holderCode,
             'matched_user_id' => $matchedUser['id'] ?? null,
             'matched_user_name' => $matchedUser['name'] ?? null,
+            'option_value' => $optionValue,
+            'option_label' => $optionLabel,
+            'auto_provision' => $matchedUser === null && $optionValue !== null,
             'vacant' => $vacant,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @return array<string, mixed>
+     */
+    private function stepOption(array $step): array
+    {
+        return [
+            'value' => $step['option_value'],
+            'label' => $step['option_label'],
+            'matched_user_id' => $step['matched_user_id'],
+            'auto_provision' => $step['auto_provision'],
+            'holder_code' => $step['holder_code'],
+            'holder_name' => $step['holder_name'],
+            'position_name' => $step['position_name'],
+            'organization_code' => $step['organization_code'],
+            'organization_name' => $step['organization_name'],
+        ];
+    }
+
+    /**
+     * Walk upward from the matched organization to check for an active establisher_settings override.
+     *
+     * @param  array<string, mixed>|null  $matchedOrg
+     * @param  array<int, array<string, mixed>>  $orgsById
+     * @param  array<int, array<string, mixed>>  $positionsById
+     * @return array<string, mixed>|null
+     */
+    private function resolveEstablisherFromSettings(?array $matchedOrg, array $orgsById, array $positionsById): ?array
+    {
+        if ($matchedOrg === null || ! Schema::hasTable('establisher_settings')) {
+            return null;
+        }
+
+        $settings = DB::table('establisher_settings')
+            ->whereNull('deleted_at')
+            ->orderByDesc('id')
+            ->get(['position_id', 'organization_id', 'organization_code']);
+
+        if ($settings->isEmpty()) {
+            return null;
+        }
+
+        $byOrgId = [];
+        $byOrgCode = [];
+        foreach ($settings as $row) {
+            $oId = (int) $row->organization_id;
+            if ($oId > 0 && ! isset($byOrgId[$oId])) {
+                $byOrgId[$oId] = (int) $row->position_id;
+            }
+            $oCode = strtoupper(trim((string) $row->organization_code));
+            if ($oCode !== '' && ! isset($byOrgCode[$oCode])) {
+                $byOrgCode[$oCode] = (int) $row->position_id;
+            }
+        }
+
+        $visited = [];
+        $currentOrg = $matchedOrg;
+        while ($currentOrg !== null) {
+            $oId = (int) ($currentOrg['id'] ?? 0);
+            if ($oId <= 0 || isset($visited[$oId])) {
+                break;
+            }
+            $visited[$oId] = true;
+
+            $oCode = strtoupper(trim((string) ($currentOrg['code'] ?? '')));
+            $positionId = $byOrgId[$oId] ?? ($oCode !== '' ? ($byOrgCode[$oCode] ?? null) : null);
+            if ($positionId !== null && isset($positionsById[$positionId])) {
+                return $positionsById[$positionId];
+            }
+
+            $parentId = $currentOrg['parent_id'] ?? null;
+            $currentOrg = ($parentId !== null && isset($orgsById[(int) $parentId]))
+                ? $orgsById[(int) $parentId]
+                : null;
+        }
+
+        return null;
     }
 
     /**

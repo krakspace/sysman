@@ -3,6 +3,7 @@
 namespace App\Http\Requests\SopSubmission;
 
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Services\MasterData\MasterDataUserProvisioner;
 use App\Services\Sop\SopProcedure;
 use App\Services\Sop\SopQueries;
 use Illuminate\Foundation\Http\FormRequest;
@@ -58,9 +59,13 @@ class SubmitSopDocumentRequest extends FormRequest
             'invited_unit_ids.*' => 'required|string|max:255|distinct',
             'organization_id' => ['nullable', 'string', Rule::in($organizations)],
             'reviewers' => $usesSimsop ? 'required|array|list|min:1|max:10' : 'required|array|list|max:20',
-            'reviewers.*' => 'required|uuid|distinct:ignore_case',
+            'reviewers.*' => $usesSimsop
+                ? ['required', 'string', 'distinct:ignore_case', 'regex:'.MasterDataUserProvisioner::TOKEN_REGEX]
+                : 'required|uuid|distinct:ignore_case',
             'establishers' => $usesSimsop ? 'required|array|list|min:1|max:1' : 'required|array|list|max:20',
-            'establishers.*' => 'required|uuid|distinct:ignore_case',
+            'establishers.*' => $usesSimsop
+                ? ['required', 'string', 'distinct:ignore_case', 'regex:'.MasterDataUserProvisioner::TOKEN_REGEX]
+                : 'required|uuid|distinct:ignore_case',
         ];
     }
 }

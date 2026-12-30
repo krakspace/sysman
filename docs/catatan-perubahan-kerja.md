@@ -134,3 +134,43 @@ Dokumen ini mencatat seluruh perubahan yang dikerjakan pada branch `dev`, besert
   - `resources/views/partials/sop/review/return-form.blade.php`
   - `lang/en.json`
   - `tests/Feature/Sop/SimsopSchemaTest.php`
+
+---
+
+## 30 Desember 2026
+
+### 8. Auto-Fill Reviewer & Establisher dari Pohon Organisasi + Auto-Provision Akun & Override `establisher_settings`
+- **Tujuan:** Memastikan kolom **Reviewer** dan **Establisher** pada dialog pengajuan SOP otomatis terisi langsung dari pohon struktur organisasi Master-Data-v2 meskipun pegawai tersebut belum memiliki akun lokal di tabel `users`, serta mendukung override Establisher dari tabel `establisher_settings`.
+- **Mekanisme:**
+  - Di `SopDefaultApprovalResolver`:
+    - Menambahkan pengecekan tabel `establisher_settings` (berjalan dari unit terpilih naik ke induknya) sebelum fallback ke aturan standar pohon organisasi (`Direktur Rumah Sakit` untuk cabang RS atau `Direktur PT` untuk non-RS).
+    - Menambahkan `option_value`, `option_label`, `auto_reviewers`, dan `auto_establishers` pada respons `/pengelolaan/draf-sop/rute-otomatis` menggunakan format `md:<employee_code>` bila pejabat dari Master-Data-v2 belum memiliki akun lokal (tetap menjaga `reviewer_ids` dan `establisher_ids` kompatibel dengan akun lokal yang sudah ada).
+  - Di `MasterDataUserProvisioner`, `SubmitSopDocumentRequest`, dan `SimsopSubmission`:
+    - Validasi menerima UUID akun lokal maupun token `md:<employee_code>` saat mode SIMSOP.
+    - Saat SOP diajukan, `SimsopSubmission` menarik struktur organisasi Master-Data-v2 sekali di luar transaksi database (bila terdapat token `md:`), lalu `MasterDataUserProvisioner::resolveIds()` memvalidasi kelayakan jabatan pegawai (`Establisher` / `Reviewer` di atas Staff & SPV) sebelum mencari atau membuatkan akun lokal beserta role & izin yang sesuai.
+  - Di `public/modul-sop-pdf/blade-sop.js`, `public/modul-sop-pdf/related-units.js`, `public/modul-sop-pdf/unit-access.js`, & `lang/en.json`:
+    - Menambahkan opsi dinamis (`data-master-data-option="1"`) ke Select2 `#submission-reviewers` dan `#submission-establishers`, mereset pilihan lama saat konteks draf/unit berubah, mengunci tombol pengajuan selama pemuatan rute otomatis, serta menambahkan pengurutan A-Z, `allowClear`, dan penanganan validasi `required` pada Select2 unit terkait.
+- **File terkait:**
+  - `app/Services/MasterData/MasterDataUserProvisioner.php`
+  - `app/Services/Sop/SopDefaultApprovalResolver.php`
+  - `app/Http/Requests/SopSubmission/SubmitSopDocumentRequest.php`
+  - `app/Services/Sop/SimsopSubmission.php`
+  - `public/modul-sop-pdf/blade-sop.js`
+  - `public/modul-sop-pdf/related-units.js`
+  - `public/modul-sop-pdf/unit-access.js`
+  - `lang/en.json`
+  - `tests/Feature/Sop/SopAutoApprovalRouteTest.php`
+
+### 9. Sinkronisasi Massal Pejabat Struktur Organisasi ke Tabel `users` (`master-data:sync --users`)
+- **Tujuan:** Memasukkan seluruh pejabat aktif dari struktur organisasi Master-Data-v2 ke tabel `users` lokal agar langsung terdeteksi sebagai **Reviewer**, **Establisher**, atau **Drafter** baik saat auto-fill maupun pencarian manual di dialog pengajuan SOP dan halaman Pengguna.
+- **Mekanisme:**
+  - Menambahkan `MasterDataUserProvisioner::syncFromOrganizationStructure()` dan flag `--users` pada command `php artisan master-data:sync --users`.
+  - Jabatan **Direktur Rumah Sakit**, **Direktur PT**, dan jabatan yang terdaftar di `establisher_settings` otomatis diberi role `Establisher` (`SOP_ESTABLISH`); hanya pejabat struktural **di atas Staff & Supervisor/SPV** (`level_sort` 1–4, mis. Manager/Chief, VP/VD, SEVP) yang diberi role `Reviewer` (`SOP_REVIEW`), sedangkan Staff & SPV disinkronkan dengan role `Drafter` tanpa role Reviewer/Establisher.
+  - Otomatis mencabut role lama (`Reviewer` ↔ `Establisher`) bila terjadi mutasi jabatan, menggunakan `$reviewerRole->getKeyName()` (`uuid`) untuk pengecekan role, dan menampilkan **nama organisasi** (bukan kode angka) di dropdown [submission-dialog.blade.php](file:///c:/Maganghub/studikasus/sysman/resources/views/partials/sop/submission-dialog.blade.php).
+  - Dioptimalkan (pre-hash password sekali, lookup username/email case-insensitive di memori, batch insert `model_has_roles`) sehingga sinkronisasi selesai dalam hitungan detik dan bersifat idempoten (aman dijalankan ulang tanpa duplikat).
+- **File terkait:**
+  - `app/Services/MasterData/MasterDataUserProvisioner.php`
+  - `app/Console/Commands/SyncMasterData.php`
+  - `app/Services/Sop/SopDefaultApprovalResolver.php`
+  - `resources/views/partials/sop/submission-dialog.blade.php`
+  - `tests/Feature/Sop/SopAutoApprovalRouteTest.php`

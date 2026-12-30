@@ -1,13 +1,19 @@
 (() => {
+  const compareLabel = (a, b) => String(a || "").localeCompare(String(b || ""), "id", { sensitivity: "base", numeric: true });
+
   function enhanceSelect(select) {
     const jquery = window.jQuery;
     if (!jquery?.fn?.select2 || select.classList.contains("select2-hidden-accessible")) return;
+    const sorted = [...select.options].sort((a, b) => compareLabel(a.text, b.text));
+    for (const option of sorted) select.append(option);
     jquery(select).select2({
       width: "100%",
+      allowClear: true,
       closeOnSelect: false,
       placeholder: select.dataset.placeholder || "",
       dropdownParent: select.closest("dialog") || document.body,
       language: window.__locale ?? "id",
+      sorter: data => [...data].sort((a, b) => compareLabel(a.text, b.text)),
       templateResult: item => (item.disabled ? null : item.text)
     }).on("change.sopUnitSelect", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));

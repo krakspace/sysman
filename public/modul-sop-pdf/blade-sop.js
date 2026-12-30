@@ -1216,176 +1216,67 @@
     const approverFields = [...submissionForm.querySelectorAll("[data-submission-approver]")];
     const jquery = window.jQuery;
     const hasSelect2 = typeof jquery?.fn.select2 === "function";
-    const autoBox = get("submissionAutoBox");
-    const autoBadge = get("submissionAutoBadge");
-    const autoApplyBtn = get("submissionApplyAuto");
-    const autoLoading = get("submissionAutoLoading");
-    const autoSummary = get("submissionAutoSummary");
-    const autoNote = get("submissionAutoNote");
     let approverDraftId;
     let approverOrgKey = null;
-    let currentAutoRoute = null;
     let applyingAuto = false;
     let manuallyEditedApprovers = false;
     let autoRouteRequestId = 0;
 
-    const applyIdsToSelect = (select, ids) => {
+    const getAutoItems = (routeData, fieldName) => {
+      const listKey = fieldName === "reviewers" ? "auto_reviewers" : "auto_establishers";
+      const fallbackKey = fieldName === "reviewers" ? "reviewer_ids" : "establisher_ids";
+      if (Array.isArray(routeData?.[listKey]) && routeData[listKey].length > 0) {
+        return routeData[listKey].filter(item => item && item.value);
+      }
+      return (routeData?.[fallbackKey] || []).map(id => ({ value: id, label: "" }));
+    };
+
+    const applyIdsToSelect = (select, items) => {
+      const normalized = items.map(item => (typeof item === "string" ? { value: item, label: "" } : item));
+      const keepValues = new Set(normalized.map(item => item.value));
+      for (const option of [...select.querySelectorAll("option[data-master-data-option]")]) {
+        if (!keepValues.has(option.value)) option.remove();
+      }
       const options = new Map([...select.options].map(option => [option.value, option]));
       for (const option of options.values()) option.selected = false;
-      for (const id of ids.filter(id => options.has(id)).slice(0, Number(select.dataset.limit))) {
-        const option = options.get(id);
+      for (const item of normalized.slice(0, Number(select.dataset.limit))) {
+        if (!item?.value) continue;
+        let option = options.get(item.value);
+        if (!option) {
+          option = document.createElement("option");
+          option.value = item.value;
+          option.textContent = item.label || item.value;
+          option.dataset.masterDataOption = "1";
+          select.append(option);
+          options.set(item.value, option);
+        } else if (option.dataset.masterDataOption === "1" && item.label) {
+          option.textContent = item.label;
+        }
         option.selected = true;
         select.append(option);
       }
       if (hasSelect2) jquery(select).trigger("change.select2");
     };
 
-    const getSelectedIds = select => Array.from(select.selectedOptions, option => option.value);
-
-    const sameIdOrder = (a, b) => a.length === b.length && a.every((id, idx) => id === b[idx]);
-
-    const updateAutoModeBadge = () => {
-      if (!autoApprovalUrl || !autoBox || !currentAutoRoute?.available) return;
-      const revSelect = approverFields.find(s => s.name === "reviewers");
-      const estSelect = approverFields.find(s => s.name === "establishers");
-      const autoRev = (currentAutoRoute.reviewer_ids || []).slice(0, Number(revSelect?.dataset.limit || 10));
-      const autoEst = (currentAutoRoute.establisher_ids || []).slice(0, Number(estSelect?.dataset.limit || 1));
-      const matchesAuto = sameIdOrder(revSelect ? getSelectedIds(revSelect) : [], autoRev)
-        && sameIdOrder(estSelect ? getSelectedIds(estSelect) : [], autoEst);
-
-      if (autoBadge) {
-        autoBadge.className = matchesAuto ? "badge bg-primary-lt text-primary" : "badge bg-warning-lt text-warning";
-        autoBadge.textContent = t(matchesAuto ? "Otomatis (Default)" : "Diedit manual");
-      }
-      if (autoApplyBtn) {
-        autoApplyBtn.hidden = matchesAuto || (autoRev.length === 0 && autoEst.length === 0);
-      }
-    };
-
     const applyAutoRouteSelection = routeData => {
       if (!routeData?.available) return;
       applyingAuto = true;
       for (const select of approverFields) {
-        const ids = select.name === "reviewers"
-          ? (routeData.reviewer_ids || [])
-          : (routeData.establisher_ids || []);
-        applyIdsToSelect(select, ids);
+        applyIdsToSelect(select, getAutoItems(routeData, select.name));
       }
       applyingAuto = false;
-      updateAutoModeBadge();
     };
-
-    const renderAutoRouteSummary = routeData => {
-      if (!autoBox || !autoLoading || !autoSummary || !autoNote) return;
-      autoLoading.hidden = true;
-      autoSummary.replaceChildren();
-      autoNote.hidden = true;
-      autoNote.textContent = "";
-
-      if (!routeData?.available) {
-        autoSummary.hidden = true;
-        if (autoBadge) {
-          autoBadge.className = "badge bg-secondary-lt text-secondary";
-          autoBadge.textContent = t("Manual");
-        }
-        if (autoApplyBtn) autoApplyBtn.hidden = true;
-        autoNote.textContent = t("Rute otomatis belum tersedia saat ini. Pilih Reviewer dan Establisher secara manual.");
-        autoNote.hidden = false;
-        return;
-      }
-
-      autoSummary.hidden = false;
-      if (routeData.branch_label) {
-        const branchLine = document.createElement("div");
-        branchLine.className = "text-secondary mb-1";
-        branchLine.textContent = routeData.branch_label;
-        autoSummary.append(branchLine);
-      }
-
-      const steps = Array.isArray(routeData.steps) ? routeData.steps : [];
-      const skippedVacant = Array.isArray(routeData.skipped_vacant) ? routeData.skipped_vacant : [];
-      if (steps.length > 0) {
-        const list = document.createElement("div");
-        list.className = "d-flex flex-wrap align-items-center gap-1";
-        let revIndex = 0;
-        steps.forEach((step, idx) => {
-          if (idx > 0) {
-            const arrow = document.createElement("span");
-            arrow.className = "text-secondary";
-            arrow.textContent = "→";
-            list.append(arrow);
-          }
-          const isEstablisher = step.type === "establisher";
-          if (!isEstablisher) revIndex++;
-          const labelPrefix = isEstablisher ? t("Establisher") : t("Reviewer :num", { num: revIndex });
-          const who = step.matched_user_name || step.holder_name || step.position_name;
-          const chip = document.createElement("span");
-          chip.className = step.matched_user_id
-            ? (isEstablisher ? "badge bg-success-lt text-success" : "badge bg-primary-lt text-primary")
-            : "badge bg-warning-lt text-warning";
-          chip.textContent = `${labelPrefix}: ${who}`;
-          chip.title = step.matched_user_id
-            ? `${step.position_name} (${step.organization_name})`
-            : step.vacant
-              ? t(":pos sedang kosong (vacant)", { pos: step.position_name })
-              : t(":pos belum terhubung ke akun lokal dengan izin yang sesuai", { pos: step.position_name });
-          list.append(chip);
-        });
-        autoSummary.append(list);
-      }
-
-      if (skippedVacant.length > 0) {
-        const skippedRow = document.createElement("div");
-        skippedRow.className = "d-flex flex-wrap align-items-center gap-1 mt-2 text-secondary";
-        const prefix = document.createElement("span");
-        prefix.textContent = t("Dilewati (vacant):");
-        skippedRow.append(prefix);
-        skippedVacant.forEach(item => {
-          const badge = document.createElement("span");
-          badge.className = "badge bg-secondary-lt text-secondary";
-          badge.textContent = item.organization_name
-            ? `${item.position_name} (${item.organization_name})`
-            : item.position_name;
-          skippedRow.append(badge);
-        });
-        autoSummary.append(skippedRow);
-      }
-
-      const unmatchedCount = steps.filter(s => !s.matched_user_id && !s.vacant).length;
-      if ((routeData.reviewer_ids || []).length === 0 && skippedVacant.length > 0) {
-        autoNote.textContent = t("Seluruh jabatan atasan pada jalur otomatis sedang kosong (vacant). Pilih minimal satu Reviewer secara manual.");
-        autoNote.hidden = false;
-      } else if (steps.some(s => s.type === "establisher" && s.vacant)) {
-        autoNote.textContent = t("Jabatan Establisher pada jalur otomatis sedang kosong (vacant). Pilih Establisher secara manual.");
-        autoNote.hidden = false;
-      } else if (unmatchedCount > 0) {
-        autoNote.textContent = t(":count posisi pada jalur otomatis belum memiliki akun lokal aktif yang cocok. Lengkapi pilihan secara manual bila diperlukan.", { count: unmatchedCount });
-        autoNote.hidden = false;
-      } else if (skippedVacant.length > 0) {
-        autoNote.textContent = t("Unit dengan jabatan kosong (vacant) dilewati otomatis. Anda dapat menambah atau mengubah Reviewer secara manual di bawah.");
-        autoNote.hidden = false;
-      } else {
-        autoNote.textContent = t("Rute terisi otomatis dari struktur organisasi. Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.");
-        autoNote.hidden = false;
-      }
-    };
-
-    if (autoApplyBtn) {
-      autoApplyBtn.addEventListener("click", () => {
-        if (currentAutoRoute?.available) {
-          manuallyEditedApprovers = false;
-          applyAutoRouteSelection(currentAutoRoute);
-        }
-      });
-    }
 
     if (hasSelect2) {
       for (const select of approverFields) {
         const widget = jquery(select).select2({
           width: "100%",
+          allowClear: true,
+          placeholder: select.dataset.placeholder || "",
           dropdownParent: select.parentElement,
           maximumSelectionLength: Number(select.dataset.limit),
-          language: window.__locale
+          language: window.__locale,
+          sorter: data => [...data].sort((a, b) => String(a.text || "").localeCompare(String(b.text || ""), "id", { sensitivity: "base", numeric: true }))
         });
         widget.next(".select2").find(".select2-search__field")
           .attr("aria-label", select.dataset.submissionApprover)
@@ -1397,18 +1288,12 @@
             select.append(option);
             widget.trigger("change.select2");
           }
-          if (!applyingAuto) {
-            manuallyEditedApprovers = true;
-            updateAutoModeBadge();
-          }
+          if (!applyingAuto) manuallyEditedApprovers = true;
         });
-        widget.on("select2:unselect", () => {
-          if (!applyingAuto) {
-            manuallyEditedApprovers = true;
-            updateAutoModeBadge();
-          }
+        widget.on("select2:unselect select2:clear", () => {
+          if (!applyingAuto) manuallyEditedApprovers = true;
         });
-        pageSignal?.addEventListener("abort", () => widget.off("select2:select select2:unselect").select2("destroy"), { once: true });
+        pageSignal?.addEventListener("abort", () => widget.off("select2:select select2:unselect select2:clear").select2("destroy"), { once: true });
       }
       submissionForm.addEventListener("invalid", event => {
         const select = event.target;
@@ -1422,10 +1307,7 @@
     } else {
       for (const select of approverFields) {
         select.addEventListener("change", () => {
-          if (!applyingAuto) {
-            manuallyEditedApprovers = true;
-            updateAutoModeBadge();
-          }
+          if (!applyingAuto) manuallyEditedApprovers = true;
         });
       }
     }
@@ -1436,6 +1318,11 @@
       const contextChanged = approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey;
       if (contextChanged) {
         manuallyEditedApprovers = false;
+        applyingAuto = true;
+        for (const select of approverFields) {
+          applyIdsToSelect(select, []);
+        }
+        applyingAuto = false;
       }
       approverDraftId = activeRecordId;
       approverOrgKey = nextOrgKey;
@@ -1452,22 +1339,24 @@
       }
 
       const requestId = ++autoRouteRequestId;
-      if (autoBox) autoBox.hidden = false;
-      if (autoLoading) autoLoading.hidden = false;
-      if (autoSummary) autoSummary.hidden = true;
-      if (autoNote) autoNote.hidden = true;
-      if (autoApplyBtn) autoApplyBtn.hidden = true;
+      const shouldLock = contextChanged || !manuallyEditedApprovers;
+      if (shouldLock) {
+        submit.disabled = true;
+        submit.classList.add("btn-loading");
+        approverFields.forEach(select => { select.disabled = true; });
+      }
+      try {
+        const routeData = await fetchAutoRoute(nextOrgKey);
+        if (pageSignal?.aborted || requestId !== autoRouteRequestId || approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey) return;
 
-      const routeData = await fetchAutoRoute(nextOrgKey);
-      if (pageSignal?.aborted || requestId !== autoRouteRequestId || approverDraftId !== activeRecordId || approverOrgKey !== nextOrgKey) return;
-
-      currentAutoRoute = routeData;
-      renderAutoRouteSummary(routeData);
-      if (routeData?.available) {
-        if (contextChanged || !manuallyEditedApprovers) {
+        if (routeData?.available && (contextChanged || !manuallyEditedApprovers)) {
           applyAutoRouteSelection(routeData);
-        } else {
-          updateAutoModeBadge();
+        }
+      } finally {
+        if (shouldLock && requestId === autoRouteRequestId) {
+          approverFields.forEach(select => { select.disabled = false; });
+          submit.disabled = false;
+          submit.classList.remove("btn-loading");
         }
       }
     };
@@ -1552,7 +1441,6 @@
         submissionForm.reset();
         approverDraftId = undefined;
         approverOrgKey = null;
-        currentAutoRoute = null;
         manuallyEditedApprovers = false;
         get("draftSearchInput").value = searchQuery = "";
         const label = result.number ? "SOP " + result.number : "SOP";

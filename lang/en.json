@@ -974,5 +974,9 @@
     "Seluruh jabatan atasan pada jalur otomatis sedang kosong (vacant). Pilih minimal satu Reviewer secara manual.": "All superior positions in the automatic route are currently vacant. Select at least one Reviewer manually.",
     "Jabatan Establisher pada jalur otomatis sedang kosong (vacant). Pilih Establisher secara manual.": "The Establisher position in the automatic route is currently vacant. Select an Establisher manually.",
     "Unit dengan jabatan kosong (vacant) dilewati otomatis. Anda dapat menambah atau mengubah Reviewer secara manual di bawah.": "Units with vacant manager positions are skipped automatically. You can manually add or change Reviewers below.",
-    "Rute terisi otomatis dari struktur organisasi. Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.": "Route is auto-filled from the organization structure. You can manually add, remove, or reorder Reviewers."
+    "Rute terisi otomatis dari struktur organisasi. Anda dapat menambah, menghapus, atau mengubah urutan Reviewer secara manual.": "Route is auto-filled from the organization structure. You can manually add, remove, or reorder Reviewers.",
+    "Establisher dari Pengaturan (:pos)": "Establisher from Settings (:pos)",
+    "Data struktur organisasi Master-Data-v2 tidak tersedia untuk memverifikasi akun.": "Master-Data-v2 organization structure data is unavailable to verify accounts.",
+    "Pejabat dengan kode pegawai :code tidak ditemukan di Master-Data-v2.": "Officer with employee code :code was not found in Master-Data-v2.",
+    "Pilih minimal satu unit terkait.": "Select at least one related unit."
 }

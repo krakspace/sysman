@@ -65,7 +65,7 @@ final class MasterDataCatalog
             }
         }
 
-        ksort($names);
+        natcasesort($names);
 
         return $names;
     }

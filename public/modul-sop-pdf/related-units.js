@@ -12,6 +12,14 @@
     return Array.from(select.selectedOptions, option => option.value);
   }
 
+  const compareLabel = (a, b) => String(a || "").localeCompare(String(b || ""), "id", { sensitivity: "base", numeric: true });
+
+  function sortOptions(select) {
+    if (!select) return;
+    const sorted = [...select.options].sort((a, b) => compareLabel(a.text, b.text));
+    for (const option of sorted) select.append(option);
+  }
+
   function addOptions(select, names) {
     if (!select || !Array.isArray(names) || names.length === 0) return;
     const existing = new Set([...select.options].map(option => option.value));
@@ -23,8 +31,11 @@
       select.add(new Option(name, name, false, false));
       added = true;
     }
-    if (added && window.jQuery?.fn.select2 && select.classList.contains("select2-hidden-accessible")) {
-      window.jQuery(select).trigger("change.select2");
+    if (added) {
+      sortOptions(select);
+      if (window.jQuery?.fn.select2 && select.classList.contains("select2-hidden-accessible")) {
+        window.jQuery(select).trigger("change.select2");
+      }
     }
   }
 
@@ -35,8 +46,8 @@
       ? options.fallbackValue.trim()
       : (select.dataset.ownUnit || defaultValue);
 
-    const setValues = values => {
-      const normalized = values.length ? values : [fallbackValue || defaultValue];
+    const setValues = (values, { allowEmpty = false } = {}) => {
+      const normalized = values.length ? values : (allowEmpty ? [] : [fallbackValue || defaultValue]);
       addOptions(select, normalized);
       for (const option of select.options) option.selected = normalized.includes(option.value);
       previous = normalized;
@@ -52,23 +63,52 @@
 
     const update = () => {
       let values = selectedValues(select);
-      if (values.length === 0) {
-        values = [fallbackValue || defaultValue];
-      } else if (values.length > 1 && values.includes(defaultValue)) {
+      if (values.length > 1 && values.includes(defaultValue)) {
         values = previous.includes(defaultValue) ? values.filter(value => value !== defaultValue) : [defaultValue];
       }
 
-      setValues(values);
+      setValues(values, { allowEmpty: true });
+      if (values.length > 0) {
+        select.parentElement?.querySelector("[data-related-units-error]")?.remove();
+      }
       onChange(values.join("\n"));
     };
+
+    sortOptions(select);
 
     if ($select) {
       $select.select2({
         width: "100%",
+        allowClear: true,
+        placeholder: select.dataset.placeholder || "",
         closeOnSelect: false,
         dropdownParent: select.closest("dialog") || document.body,
-        language: window.__locale ?? "id"
+        language: window.__locale ?? "id",
+        sorter: data => [...data].sort((a, b) => compareLabel(a.text, b.text))
       }).on("change.sopRelatedUnits", update);
+
+      const form = select.form;
+      if (form) {
+        const onInvalid = event => {
+          if (event.target !== select) return;
+          event.preventDefault();
+          if (form.querySelector(":invalid") !== select) return;
+          $select.select2("open");
+          $select.next(".select2").find(".select2-search__field")[0]?.focus();
+          let feedback = select.parentElement?.querySelector("[data-related-units-error]");
+          if (!feedback && select.parentElement) {
+            feedback = document.createElement("div");
+            feedback.className = "invalid-feedback d-block";
+            feedback.dataset.relatedUnitsError = "1";
+            select.parentElement.append(feedback);
+          }
+          if (feedback) {
+            feedback.textContent = (window.appText?.("Pilih minimal satu unit terkait.")) || "Pilih minimal satu unit terkait.";
+          }
+        };
+        form.addEventListener("invalid", onInvalid, true);
+        select._sopRelatedUnitsCleanup = () => form.removeEventListener("invalid", onInvalid, true);
+      }
     } else {
       select.addEventListener("change", update);
     }
@@ -83,6 +123,8 @@
 
   function destroy(container) {
     for (const select of container.querySelectorAll(selector + ".select2-hidden-accessible")) {
+      select._sopRelatedUnitsCleanup?.();
+      delete select._sopRelatedUnitsCleanup;
       window.jQuery(select).off(".sopRelatedUnits").select2("destroy");
     }
   }

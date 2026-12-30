@@ -122,11 +122,11 @@ class MasterDataClientTest extends TestCase
             '1020' => 'Quality Assurance',
         ], SopQueries::organizationNames());
 
-        // Subsequent call pulls fresh data from API without stale cache.
+        // Subsequent call pulls fresh data from API without stale cache (sorted ascending by name).
         $this->assertSame([
             '1000' => 'Direktorat Utama',
-            '1020' => 'Quality Management',
             '1030' => 'ICT',
+            '1020' => 'Quality Management',
         ], SopQueries::organizationNames());
 
         $this->artisan('master-data:sync')

@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\User;
 use App\Services\AdminActivity;
+use App\Services\MasterData\MasterDataUserProvisioner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -14,12 +15,23 @@ use stdClass;
 
 final class SimsopSubmission
 {
-    public function __construct(private SopVersionWorkflow $versions, private SimsopDrafters $drafters) {}
+    public function __construct(
+        private SopVersionWorkflow $versions,
+        private SimsopDrafters $drafters,
+        private MasterDataUserProvisioner $provisioner,
+    ) {}
 
     /** @return array{number: ?string, sop_id: int, version_id: int, awaiting_reviewer: bool} */
     public function submit(User $actor, array $input): array
     {
-        return DB::transaction(function () use ($actor, $input): array {
+        $externalField = MasterDataUserProvisioner::containsExternalToken($input['reviewers'])
+            ? 'reviewers'
+            : (MasterDataUserProvisioner::containsExternalToken($input['establishers']) ? 'establishers' : null);
+        $hierarchy = $externalField !== null
+            ? $this->provisioner->fetchHierarchyForIdentifiers([...$input['reviewers'], ...$input['establishers']], $externalField)
+            : null;
+
+        return DB::transaction(function () use ($actor, $input, $hierarchy): array {
             User::query()->whereKey($actor->id)->lockForUpdate()->firstOrFail();
             $existing = DB::table('sop_activities as event')->join('sops as s', 's.id', '=', 'event.sop_id')
                 ->where('event.actor_id', $actor->id)->where('event.action', 'submitted')
@@ -43,8 +55,8 @@ final class SimsopSubmission
             $organization = $input['organization_id'] ?? SopVersionWorkflow::organization($actor);
             $visibility = $input['visibility'];
             $units = $this->units($input, $organization);
-            $reviewers = array_map(strtolower(...), $input['reviewers']);
-            $establishers = array_map(strtolower(...), $input['establishers']);
+            $reviewers = $this->provisioner->resolveIds($input['reviewers'], EnsurePageAccess::SOP_REVIEW, 'reviewers', $actor, $hierarchy);
+            $establishers = $this->provisioner->resolveIds($input['establishers'], EnsurePageAccess::SOP_ESTABLISH, 'establishers', $actor, $hierarchy);
             $people = User::query()->whereIn('id', [...$reviewers, ...$establishers])->where('id', '!=', $actor->id)
                 ->with('roles.permissions')->get()->keyBy('id');
             foreach (['reviewers' => [$reviewers, EnsurePageAccess::SOP_REVIEW], 'establishers' => [$establishers, EnsurePageAccess::SOP_ESTABLISH]] as $field => [$assigned, $permission]) {

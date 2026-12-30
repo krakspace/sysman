@@ -8,24 +8,6 @@
         <div class="card-body">
             <div id="submissionError" class="alert alert-danger" role="alert" hidden></div>
 
-            <div id="submissionAutoBox" class="border rounded bg-body-tertiary p-3 mb-3" hidden>
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <strong class="small">{{ __('Rute persetujuan otomatis') }}</strong>
-                        <span id="submissionAutoBadge" class="badge bg-primary-lt text-primary">{{ __('Otomatis (Default)') }}</span>
-                    </div>
-                    <button type="button" id="submissionApplyAuto" class="btn btn-sm py-1 px-2" hidden>
-                        {{ __('Terapkan default otomatis') }}
-                    </button>
-                </div>
-                <div id="submissionAutoLoading" class="text-secondary small" role="status" hidden>
-                    <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                    {{ __('Menentukan rute persetujuan dari struktur organisasi…') }}
-                </div>
-                <div id="submissionAutoSummary" class="small" hidden></div>
-                <div id="submissionAutoNote" class="text-secondary small mt-1" hidden></div>
-            </div>
-
             @include('partials.sop.visibility', ['visibility' => 'Public'])
             @include('partials.sop.unit-fields', ['unitAccess' => $unitAccess ?? [], 'prefix' => 'submission', 'visibility' => 'Public'])
             @foreach ([
@@ -37,8 +19,15 @@
                     <select class="form-select" id="submission-{{ $field }}" name="{{ $field }}" multiple required
                         data-submission-approver="{{ $role }}" data-limit="{{ $limit }}" data-placeholder="{{ __('Cari :role', ['role' => $role]) }}"
                         aria-describedby="submission-{{ $field }}-help">
+                        @php
+                            $orgLookup = $relatedUnitOptions ?? $organizations ?? [];
+                        @endphp
                         @foreach ($people as $person)
-                            <option value="{{ $person['id'] }}">{{ $person['name'] }}@if ($person['organization_id']) · {{ $person['organization_id'] }}@endif</option>
+                            @php
+                                $orgCode = ($person['organization_code'] ?? null) ?: ($person['organization_id'] ?? null);
+                                $orgLabel = $orgCode ? ($orgLookup[$orgCode] ?? $orgCode) : null;
+                            @endphp
+                            <option value="{{ $person['id'] }}">{{ $person['name'] }}@if ($orgLabel) · {{ $orgLabel }}@endif</option>
                         @endforeach
                     </select>
                     <p class="form-hint mb-0" id="submission-{{ $field }}-help">
